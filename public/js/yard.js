@@ -13,7 +13,7 @@ export function addEquipment(scene) {
     g.setAttribute('color',new THREE.BufferAttribute(colors,3));parts.push(g);
   }
   const steel=0x383a39,rubber=0x212120,paint=0xc48728,worn=0x7a7974;
-  for(const [a,b,t] of [[12,19,1],[-18,-31,-1]]){
+  for(const [a,b,t] of []){ // forklifts are real models now (props.js)
     function block(x,y,z,w,h,d,c=steel){put(new THREE.BoxGeometry(w,h,d),c,a+t*x,y,b+t*z)}
     block(0,.59,0,2.55,.62,1.32,paint);
     block(.92,1,0,.82,.56,1.3,paint);

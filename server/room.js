@@ -381,7 +381,7 @@ export class Room {
       }
     }
     this.broadcast({ t: 'kill', killer: self ? null : attacker.id, victim: q.id, w: weapon, head: !!head });
-    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), respawnIn: PLAYER.respawnTime });
+    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), killerWeapon: self ? null : weapon, head: !!head, respawnIn: PLAYER.respawnTime });
     this.rosterDirty = true;
     this.checkWin();
   }

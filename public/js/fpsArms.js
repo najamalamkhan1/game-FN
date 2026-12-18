@@ -53,7 +53,7 @@ export const FPS_PACKS = {
     file: 'lmg', unit: 1, gun: /^base_LMG/,
     idle: ['allanims', F(378)],
     clips: { fire: ['allanims', F(0), F(10)], reload: ['allanims', F(11), F(164)], draw: ['allanims', F(331), F(377)], ambient: ['allanims', F(378), F(425)] },
-    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0.006, 0.004, -0.22], adsPitch: 0,
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0.006, 0.0075, -0.22], adsPitch: 0,
   },
 };
 

@@ -27,7 +27,10 @@ export function loadWeaponModels() {
   if (loadPromise) return loadPromise;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  loadPromise = Promise.all(Object.entries(WEAPON_MODELS).map(([id, cfg]) => new Promise((resolve) => {
+  // Guns now come from the first-person packs (fpsArms.js) for both the player and the
+  // fighters, so only the thrown grenade is downloaded here. The other entries stay as config.
+  const LOAD = ['grenade'];
+  loadPromise = Promise.all(Object.entries(WEAPON_MODELS).filter(([id]) => LOAD.includes(id)).map(([id, cfg]) => new Promise((resolve) => {
     loader.load(`/models/local/${cfg.file}.glb`, (gltf) => {
       templates.set(id, normalize(gltf.scene, cfg));
       resolve();

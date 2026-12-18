@@ -3,7 +3,10 @@ import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {Vector3,Matrix4} from 'three';
 import fs from 'node:fs';
-const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);
+import {MeshoptDecoder} from 'meshoptimizer';
+await MeshoptDecoder.ready;
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
+const tops=new Map(); // highest point of the geometry touching each low cell
 const cells=new Map(), key=(x,z)=>x+','+z, step=.32;
 for(const [file,scale,x,y,z] of [['factory',48,-26,.025,0],['hall',1.6,26,-.09,8.8]]){
  const root=(await io.read('public/models/district/'+file+'.glb')).getRoot();
@@ -29,6 +32,7 @@ for(const [file,scale,x,y,z] of [['factory',48,-26,.025,0],['hall',1.6,26,-.09,8
       if(Math.abs(v.x)>45.6||Math.abs(v.z)>45.6)continue;
       const id=key(gx,gz);
       cells.set(id,(cells.get(id)||0)|(1<<[.68,1.48,2.5,4.5,7].indexOf(h)));
+      tops.set(id,Math.max(tops.get(id)||0,tri[0].y,tri[1].y,tri[2].y));
      }
     }
    }
@@ -38,7 +42,9 @@ for(const [file,scale,x,y,z] of [['factory',48,-26,.025,0],['hall',1.6,26,-.09,8
 const boxes=[];
 for(const [k,bits] of cells){
  if(!(bits&3)){cells.delete(k);continue}
- cells.set(k,bits&16?8:bits&8?5:bits&4?3:bits&2?1.9:1);
+ const q=bits&16?8:bits&8?5:bits&4?3:bits&2?1.9:1;
+ // debris, kerbs and low clutter: collide at their real height instead of the next step up
+ cells.set(k,q>1.9?q:Math.min(q,Math.max(.7,Math.ceil(tops.get(k)*10)/10)));
 }
 for(let z=-145;z<=145;z++)for(let x=-145;x<=145;x++){
  const h=cells.get(key(x,z));if(!h)continue;

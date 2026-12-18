@@ -15,7 +15,7 @@ const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)
 
 import {dress} from './retarget.js';
 const skins=new Map();
-const outfits={sarge:'division',dash:'mask',atlas:'velikan',breach:'scout',whisper:'scout'};
+const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
 const clips = {};
 let loadPromise = null;
@@ -61,7 +61,9 @@ const retargeted = new Map();
 function clipsFor(fighter, inner) {
   if (retargeted.has(fighter)) return retargeted.get(fighter);
   const bones = new Map();
-  inner.traverse((o) => { if (o.isBone) bones.set(baseName(o.name), o.name); });
+  // first match wins: the animated Mixamo skeleton comes before any dressed outfit, whose
+  // own bones (e.g. Meshy rigs) can carry the very same names
+  inner.traverse((o) => { if (o.isBone && !bones.has(baseName(o.name))) bones.set(baseName(o.name), o.name); });
   const out = {};
   for (const [name, clip] of Object.entries(clips)) {
     const full = [], lower = [], upper = [];

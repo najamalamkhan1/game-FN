@@ -103,7 +103,8 @@ export function stepBody(b, input, dt, boxes) {
   const ny = b.y + b.vy * dt;
   const r = PLAYER.radius;
   if (b.vy <= 0) {
-    const hit = overlapsAny(boxes, b.x - r, ny, b.z - r, b.x + r, b.y + 0.01, b.z + r);
+    // reach a hair below the feet, so a body resting exactly on a floor stays grounded every frame
+    const hit = overlapsAny(boxes, b.x - r, Math.min(ny, b.y - 0.002), b.z - r, b.x + r, b.y + 0.01, b.z + r);
     if (hit && hit[4] <= b.y + 0.01) {
       b.y = hit[4]; b.vy = 0; b.onGround = true;
     } else if (ny <= PLATFORM) {

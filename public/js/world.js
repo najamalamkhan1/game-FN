@@ -91,8 +91,9 @@ export function buildWorld(scene, renderer) {
   const groups = {};
   const meshes = [];
   const meshesFor = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); };
-  const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab']);
-  for (const b of MAP_BOXES) if (!CUSTOM.has(b[6])) (groups[b[6]] ||= []).push(b);
+  const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
+  for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b)) (groups[b[6]] ||= []).push(b);
+  addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   const batches=new Map();
   addProps(scene,m=>{
     m.updateMatrix();
@@ -142,7 +143,9 @@ function addProps(scene, keep) {
   for (const b of MAP_BOXES) {
     const [x0, y0, z0, x1, y1, z1, t] = b;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (t === 'drum') {
+    if (t === 'drum' || t === 'truck_cab') {
+      continue; // real models: props.js
+    } else if (t === 'drum_old') {
       const m = drumMats[n++ % drumMats.length];
       const d = new THREE.Mesh(drumGeo, m); d.position.set(cx, y0 + 0.45, cz); d.rotation.y = n * 1.7; keep(d);
       const top = new THREE.Mesh(lidGeo, lid); top.rotation.x = -Math.PI / 2; top.position.set(cx, y0 + 0.9, cz); keep(top);
@@ -162,7 +165,7 @@ function addProps(scene, keep) {
           for(const q of [-.44,0,.44])box(.07,.55,.07,chrome,cx+side*.45,3.38,cz+len*q);
         }
         box(.7,.18,.68,dark,cx,3.48,cz);
-      }else box(2.44, 2.6, len-.03, trailerMat, cx, 2.4, cz);           // container
+      }                                                  // box container: real model in props.js
       box(1.2, 0.35, len, dark, cx, 0.95, cz);                // chassis rails
       for (const zz of [z0 + 1.2, z0 + 2.4, z1 - 2.4]) { wheel(cx - 1.0, zz); wheel(cx + 1.0, zz); }
       box(2.3, 0.5, 0.1, dark, cx, 0.6, z0 + 0.05); box(2.3, 0.5, 0.1, dark, cx, 0.6, z1 - 0.05); // bumpers
@@ -194,3 +197,4 @@ function addProps(scene, keep) {
 
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
 import {district} from './district.js';
+import {addRealProps, isSolidContainer} from './props.js';

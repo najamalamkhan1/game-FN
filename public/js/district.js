@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MAP_BOXES} from '/shared/map.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
@@ -69,10 +70,6 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     for(const z of [-16,16])detail(steel,26,7.9,z,15,.32,.42);
     for(let z=-16;z<=16;z+=4)detail(steel,26+7.18*s,4,z,.32,8.2,.34);
     for(let j=0;j<3;j++)detail(steel,26+7.17*s,1+j*2.8,0,.16,.2,34);
-    for(let x=-40;x<45;x+=14){
-      detail(0x626266,x,4,s*54,13,10+(x%5),10);
-      for(let k=0;k<5;k++)detail(0x272f33,x-5+2*k,6,s*48.95,1.5,2,.1);
-    }
   }
   // Repeated pallet stacks and timber slats, batched by finish.
   for(const [x,z] of [[-3,4],[12,6],[16,-18],[20,26],[-10,29],[38,-12],[-32,6],[2,16]]){
@@ -87,10 +84,12 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   }
   for(const [color,boxes] of parts)batch(boxes,new THREE.MeshStandardMaterial({color,roughness:.78}));
   addEquipment(scene);
+  backdrop(scene);
   const sky=loader.load(base+'sky.jpg');
   sky.colorSpace=THREE.SRGBColorSpace;
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
   const gltf=new GLTFLoader();
+  gltf.setMeshoptDecoder(MeshoptDecoder); // the district models ship meshopt-compressed
   const lighting=new RGBELoader().loadAsync(base+'yard.hdr').then(tex=>{
     tex.mapping=THREE.EquirectangularReflectionMapping;
     scene.environment=tex;
@@ -125,7 +124,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     if(name==='metro')station=root;else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
-  const wrecks=gltf.loadAsync('/models/local/wreck.glb').then(({scene:car})=>{
+  const wrecks=gltf.loadAsync('/models/props/covered_car.glb').then(({scene:car})=>{
     const bounds=new THREE.Box3().setFromObject(car,true);
     const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
     car.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z));
@@ -148,4 +147,63 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     if(station)station.visible=p.y<.4 || (Math.abs(p.x-6)<3.2 && Math.abs(p.z)>21 && Math.abs(p.z)<39);
   }
   return {sun,meshes,ready,update};
+}
+
+// ---------------- skyline beyond the boundary: textured blocks instead of bare grey boxes ----------------
+function facadeTexture(base, rows, cols, seed) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+  const g = c.getContext('2d');
+  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = base; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.06})`; g.fillRect(rnd() * 256, rnd() * 512, 2, 2); }
+  const cw = 256 / cols, rh = 512 / rows;
+  for (let y = 0; y < rows; y++) {
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y * rh + rh - 4, 256, 3); // floor line
+    for (let x = 0; x < cols; x++) {
+      const lit = rnd() < 0.12;
+      g.fillStyle = lit ? '#c9b98a' : rnd() < 0.5 ? '#2b3338' : '#38434a';
+      g.fillRect(x * cw + cw * 0.18, y * rh + rh * 0.2, cw * 0.64, rh * 0.52);
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x * cw + cw * 0.18, y * rh + rh * 0.2, cw * 0.64, 2);
+    }
+  }
+  const grad = g.createLinearGradient(0, 380, 0, 512); grad.addColorStop(0, 'rgba(30,25,20,0)'); grad.addColorStop(1, 'rgba(30,25,20,.45)');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+function backdrop(scene) {
+  const palette = ['#8d8478', '#a08f7d', '#7a7f84', '#94877a', '#6f6a66', '#9a9488'];
+  const mats = palette.map((p, i) => new THREE.MeshLambertMaterial({ map: facadeTexture(p, 8, 4, 1000 + i * 77) }));
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x4a4a4c });
+  const capMat = new THREE.MeshLambertMaterial({ color: 0x5e5a55 });
+  let k = 0;
+  const block = (x, z, w, d, h) => {
+    const mat = mats[k++ % mats.length];
+    const geo = new THREE.BoxGeometry(w, h, d);
+    // scale UVs so one window bay is about 3 m wide and one floor about 3.2 m tall
+    const uv = geo.attributes.uv, n = geo.attributes.normal;
+    for (let i = 0; i < uv.count; i++) {
+      const side = Math.abs(n.getX(i)) > 0.5 ? d : w;
+      uv.setXY(i, uv.getX(i) * side / 12, uv.getY(i) * h / 25.6);
+    }
+    const m = new THREE.Mesh(geo, [mat, mat, roofMat, roofMat, mat, mat]);
+    m.position.set(x, h / 2 - 0.5, z); scene.add(m);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.6, d + 0.4), capMat); // roof parapet
+    cap.position.set(x, h - 0.2, z); scene.add(cap);
+    if (k % 3 === 0) { // rooftop plant room
+      const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.3, 2.4, d * 0.3), capMat);
+      box.position.set(x + w * 0.15, h + 1.1, z - d * 0.1); scene.add(box);
+    }
+  };
+  for (const s of [-1, 1]) {
+    for (let x = -42; x <= 42; x += 12) block(x + (k % 2) * 1.5, s * (56 + (k % 3) * 2), 11, 12, 12 + ((k * 7) % 4) * 4);
+    for (let z = -36; z <= 36; z += 12) block(58 + (k % 3) * 2, z, 12, 11, 11 + ((k * 5) % 4) * 4); // east side
+  }
+  // ground beyond the walls, so the yard never looks like it floats
+  // only outside the walls: inside, the metro stairwells open below ground level
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0x5d5a55 });
+  for (const [x, z, w, d] of [[0, 123, 400, 154], [0, -123, 400, 154], [123, 0, 154, 92], [-123, 0, 154, 92]]) {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), groundMat);
+    g.rotation.x = -Math.PI / 2; g.position.set(x, -0.05, z); scene.add(g);
+  }
 }

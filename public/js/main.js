@@ -8,6 +8,7 @@ import { Effects } from './effects.js';
 import { loadWeaponModels, weaponModelsReady } from './weaponModels.js';
 import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, playFps, updateFps } from './fpsArms.js';
+import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,13 +38,12 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.14, 510);
 camera.rotation.order = 'YXZ';
 const world = buildWorld(scene, renderer);
-const matchButtons=['btnPlay','btnCreate','btnJoin'].map($);
-const playText=$('btnPlay').textContent;
+const matchButtons=['btnCreate','btnJoin'].map($);
 matchButtons.forEach(el=>el.disabled=true);
-$('btnPlay').textContent='Loading Industrial District…';
+$('btnPlay').disabled=true; $('btnPlay').textContent='Loading map…';
 world.ready.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
-  $('btnPlay').textContent=playText;
+  G.mapReady=true; renderParty();
 }).catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
@@ -107,10 +107,15 @@ function onMsg(m) {
       myId = m.id; myName = m.name; myAccount = m.account;
       $('loading').classList.add('hidden');
       updateUserBox();
-      const code = new URLSearchParams(location.search).get('room');
-      if (code && !G.inGame) { history.replaceState(null, '', '/'); send({ t: 'joinCode', code }); }
+      renderParty();
+      const qs = new URLSearchParams(location.search);
+      const code = qs.get('room'), party = qs.get('party');
+      if ((code || party) && !G.inGame) history.replaceState(null, '', '/');
+      if (party && !G.inGame) send({ t: 'partyJoin', code: party });
+      else if (code && !G.inGame) send({ t: 'joinCode', code });
       break;
     }
+    case 'party': G.party = m.code ? m : null; renderParty(); break;
     case 'joined': enterGame(m.room, m.you); break;
     case 'left': exitGame(); break;
     case 'error': $('menuError').textContent = m.text; break;
@@ -146,6 +151,7 @@ function enterGame(room, you) {
   G.inGame = true; G.room = room; G.team = you.team; G.matchEnded = false;
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
   $('menuError').textContent = '';
+  closeModals(); showcase.setActive(false); document.body.classList.remove('in-menu');
   $('matchEnd').classList.add('hidden');
   $('modeLabel').textContent = room.mode === 'tdm' ? 'Team deathmatch' : 'Free for all';
   updateRoomBadge(); updatePauseMenu();
@@ -161,6 +167,7 @@ function exitGame() {
   G.remotes.clear();
   effects.syncSmokes([]); effects.syncNades([]);
   $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
+  showcase.setActive(true); renderFighterList(); renderParty(); document.body.classList.add('in-menu');
   ['pause', 'loadout', 'death', 'board', 'matchEnd', 'scope'].forEach((id) => $(id).classList.add('hidden'));
   if (document.pointerLockElement) document.exitPointerLock();
   fetchMe();
@@ -289,7 +296,12 @@ function updateRemotes(dt) {
     m.visible = c.alive || (nowS() - (r.deadAt || 0) < 3);
     if (!c.alive && !r.deadAt) r.deadAt = nowS();
     if (c.alive) r.deadAt = 0;
-    if (r.tag) r.tag.visible = c.alive;
+    if (r.tag) {
+      r.tag.visible = c.alive;
+      // name tags keep roughly the same on-screen size up close instead of filling the view
+      const k = Math.min(1, Math.max(0.22, camera.position.distanceTo(m.position) / 14));
+      r.tag.scale.set(1.6 * k, 0.4 * k, 1);
+    }
   }
 }
 
@@ -326,8 +338,12 @@ function onDied(m) {
   G.fallStart=camera.position.y; G.fallPitch=camera.rotation.x; G.fallSign=Math.random()<.5?-1:1; G.alive = false; G.deadAt = nowS(); G.respawnAt = nowS() + m.respawnIn; G.killerId = m.killer;
   G.adsToggled = false; G.firing = false;
   $('deathBy').textContent = m.killerName || 'yourself';
-  $('deathHp').textContent = m.killerName ? `${m.killerName} had ${m.killerHp} HP left` : '';
+  const kw = m.killerWeapon && WEAPONS[m.killerWeapon];
+  $('deathWeapon').textContent = kw ? (FIGHTERS[m.killerWeapon] ? FIGHTERS[m.killerWeapon].name + ' · ' : '') + kw.name + (m.head ? ' · headshot' : '') : '';
+  $('deathHp').innerHTML = m.killerName ? `<span>HP left</span><b>${m.killerHp}</b><i><u style="width:${Math.max(0, Math.min(100, m.killerHp))}%"></u></i>` : '';
+  G.respawnTotal = m.respawnIn;
   $('death').classList.remove('hidden');
+  $('crosshair').style.opacity = 0; $('reddot').style.opacity = 0;
   $('scope').classList.add('hidden');
 }
 
@@ -407,6 +423,16 @@ function teamClass(p) { if (!p) return ''; return p.team === 'A' ? 'c-a' : p.tea
 function weaponNow() { return WEAPONS[G.weapon]; }
 function adsActive() { return G.alive && (settings.toggleAds ? G.adsToggled : G.adsHeld) && G.reloadEnd === 0 && nowS() > G.switchUntil; }
 
+// the cone a shot can land in right now; the crosshair draws the same number
+function currentSpread(w) {
+  const moving = Math.hypot(G.body.vx, G.body.vz) > 1.5;
+  let s = w.spreadHip + (w.spreadAds - w.spreadHip) * G.adsT;
+  if (moving) s *= G.adsT > 0.5 ? 1.6 : 1.35;
+  else if (G.body.crouch) s *= 0.75;
+  if (!G.body.onGround) s = s * 2 + 0.03;
+  if (w.scope && G.adsT < 0.95) return w.spreadHip;
+  return s + (G.bloom || 0) * (1 - 0.6 * G.adsT);
+}
 function tryFire() {
   const t = nowS();
   const w = weaponNow();
@@ -417,11 +443,9 @@ function tryFire() {
   G.nextFire = t + w.fireDelay;
   G.lastShotT = t;
   G.mags[G.weapon]--;
-  const moving = Math.hypot(G.body.vx, G.body.vz) > 1.5;
-  let spread = w.spreadHip + (w.spreadAds - w.spreadHip) * G.adsT;
-  if (moving) spread *= G.adsT > 0.5 ? 1.6 : 1.35;
-  if (!G.body.onGround) spread = spread * 2 + 0.03;
-  if (w.scope && G.adsT < 0.95) spread = w.spreadHip;
+  const spread = currentSpread(w);
+  // each shot opens the cone a little; it closes again within a moment of letting go
+  G.bloom = Math.min(w.spreadHip * 1.1, (G.bloom || 0) + w.spreadHip * 0.16);
   const yaw = G.yaw + G.recoilYaw, pitch = G.pitch + G.recoil;
   const dirs = [];
   for (let i = 0; i < w.pellets; i++) {
@@ -488,8 +512,9 @@ function throwNade(kind) {
 const fpsCache = new Map(); // weapon id -> first-person arms + gun (kept between switches)
 function buildViewmodel() {
   vmRoot.clear();
-  // first-person arms packs: hands animated around the real gun
-  if (!weaponModelsReady() && fpsArmsReady()) {
+  // first-person arms packs: hands animated around the real gun. Always preferred once
+  // loaded: the hands are authored around each gun, so the grip and the sights line up.
+  if (fpsArmsReady()) {
     let fv = fpsCache.get(G.weapon);
     if (!fv) { fv = makeFpsViewmodel(G.weapon); if (fv) fpsCache.set(G.weapon, fv); }
     if (fv) {
@@ -554,21 +579,56 @@ function buildViewmodel() {
 
 // ---------------- input ----------------
 // ?nolock=1 lets the game run without pointer lock (for testing in embedded browsers)
-const NOLOCK = new URLSearchParams(location.search).has('nolock');
+let NOLOCK = new URLSearchParams(location.search).has('nolock');
+// some embedded browsers (like an app's preview pane) never grant pointer lock: play without it there
+function noLockFallback() {
+  if (NOLOCK) return;
+  NOLOCK = true; lockRetry = false;
+  $('pause').classList.add('hidden'); A.initAudio();
+  toast('This browser cannot lock the mouse. Aim works while the cursor stays in the game. For the best aim, open the game in Chrome.', 7000);
+}
 function lockPointer() {
   if (!G.inGame) return;
   if (NOLOCK) { $('pause').classList.add('hidden'); A.initAudio(); }
-  // always lock the mouse on a real click (even in test mode), so it never leaves the window;
-  // raw input first (no Windows acceleration), plain lock if the browser refuses it
+  // always lock the mouse on a real click (even in test mode), so it never leaves the window
+  if (document.pointerLockElement === canvas || lockPending) return; // one request at a time: a second one makes Chrome drop the lock
+  lockPending = true;
+  const done = () => { lockPending = false; };
+  const fail = (e) => {
+    done();
+    if (NOLOCK || !G.inGame) return;
+    if (e && e.name === 'WrongDocumentError') return noLockFallback(); // this page can never be locked
+    // Chrome refuses a new lock for about a second after Esc: wait it out and retry once
+    if (!lockRetry) { lockRetry = true; setTimeout(() => { if (G.inGame && document.pointerLockElement !== canvas && $('pause').classList.contains('hidden')) lockPointer(); }, 1100); }
+    else { lockRetry = false; showPause(); }
+  };
+  const plain = () => { const q = canvas.requestPointerLock(); if (q && q.then) q.then(() => { done(); lockRetry = false; }, fail); else done(); };
+  // raw input first (no Windows acceleration); a plain lock if this browser refuses raw input
+  if (rawUnsupported) return plain();
   const p = canvas.requestPointerLock?.({ unadjustedMovement: true });
-  if (p && p.catch) p.catch(() => { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { if (!NOLOCK) showPause(); }); });
+  if (p && p.then) p.then(() => { done(); lockRetry = false; }, (e) => { if (e && e.name === 'SecurityError') return fail(e); rawUnsupported = true; plain(); }); // this browser refuses raw input: plain lock from now on
+  else done();
 }
+let lockPending = false, lockRetry = false, rawUnsupported = false;
 function locked() { return document.pointerLockElement === canvas || (NOLOCK && !document.pointerLockElement && G.inGame && $('pause').classList.contains('hidden') && $('loadout').classList.contains('hidden')); }
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { $('pause').classList.add('hidden'); A.initAudio(); }
   else if (G.inGame && document.activeElement !== $('chatInput') && $('loadout').classList.contains('hidden')) showPause();
 });
 canvas.addEventListener('click', () => { if (G.inGame && !locked()) lockPointer(); });
+// without pointer lock the cursor stops at the window edge: keep turning while it rests near an edge
+let cursorX = -1, cursorY = -1;
+document.addEventListener('mousemove', (e) => { cursorX = e.clientX; cursorY = e.clientY; });
+document.documentElement.addEventListener('mouseleave', () => { cursorX = cursorY = -1; });
+function edgeLook(dt) {
+  if (!NOLOCK || !G.inGame || !G.alive || !locked() || cursorX < 0) return;
+  const zx = innerWidth * 0.14, zy = innerHeight * 0.12;
+  const ex = cursorX < zx ? -(1 - cursorX / zx) : cursorX > innerWidth - zx ? (cursorX - (innerWidth - zx)) / zx : 0;
+  const ey = cursorY < zy ? -(1 - cursorY / zy) : cursorY > innerHeight - zy ? (cursorY - (innerHeight - zy)) / zy : 0;
+  const k = settings.sens * (adsActive() ? 0.45 : 1);
+  G.yaw -= ex * Math.abs(ex) * 3.2 * k * dt;
+  G.pitch = Math.max(-1.53, Math.min(1.53, G.pitch - ey * Math.abs(ey) * 1.6 * k * dt));
+}
 document.addEventListener('mousemove', (e) => {
   if (!locked() || !G.inGame) return;
   const w = weaponNow();
@@ -605,6 +665,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!G.inGame) return;
+  if (NOLOCK && e.key === 'Escape') { if ($('pause').classList.contains('hidden')) showPause(); else $('pause').classList.add('hidden'); return; }
   if (e.code === 'Tab') { e.preventDefault(); renderBoard($('board')); $('board').classList.remove('hidden'); return; }
   if (e.code === 'Enter') { openChat(); e.preventDefault(); return; }
   if (e.code === 'KeyB') { if ($('loadout').classList.contains('hidden')) openLoadout(); else closeLoadout(); return; }
@@ -631,7 +692,7 @@ function closeChat() { const c = $('chatInput'); c.blur(); c.classList.add('hidd
 
 // ---------------- main loop ----------------
 const meter=document.createElement('output');
-meter.style.cssText='position:fixed;bottom:8px;right:12px;z-index:99;color:white;background:#10151bbb;padding:3px 7px;font:12px monospace;pointer-events:none';
+meter.style.cssText='position:fixed;top:44px;left:16px;opacity:.55;z-index:99;color:white;background:#10151bbb;padding:3px 7px;font:12px monospace;pointer-events:none';
 document.body.append(meter);
 let frames=0,since=performance.now();
 let last = performance.now();
@@ -643,6 +704,7 @@ function frame() {
   frames++;
   if(tNow-since>=1000){
     meter.textContent=Math.round(1000*frames/(tNow-since))+' FPS';
+    meter.style.display=G.inGame?'':'none';
     const fps=1000*frames/(tNow-since);
     if(G.inGame&&!document.hidden){
       const next=Math.min(1,Math.max(.84,quality+(fps<34?-.095:fps>54?.035:0)));
@@ -650,12 +712,14 @@ function frame() {
     }
     frames=0;since=tNow;
   }
+  edgeLook(dt);
+  document.body.classList.toggle('hide-cursor', G.inGame && locked()); // the crosshair is the only pointer in play
   if (G.inGame) updateGame(dt); else menuCamera(tNow / 1000);
   effects.update(dt);
   world.update(camera.position);
   renderer.clear();
   renderer.render(scene, camera);
-  if (G.inGame && G.alive && vm && !(weaponNow().scope && G.adsT > 0.9)) {
+  if (G.inGame && G.alive && vm && !window.__fly && !(weaponNow().scope && G.adsT > 0.9)) {
     renderer.clearDepth();
     vmScene.environment=scene.environment;renderer.render(vmScene, vmCamera);
   }
@@ -713,13 +777,21 @@ function updateGame(dt) {
     const blendY=G.body.onGround&&Math.abs(goalY-camera.position.y)<.65 ? 1-Math.exp(-dt*20):1;
     camera.position.set(G.body.x,THREE.MathUtils.lerp(camera.position.y,goalY,blendY),G.body.z);
     camera.rotation.set(G.pitch + G.recoil, G.yaw + G.recoilYaw, G.body.slideT > 0 ? 0.04 : 0);
+    // debug only: window.__fly = {x,y,z,yaw,pitch} parks the camera for level checks
+    if (window.__fly) { const f = window.__fly; camera.position.set(f.x, f.y, f.z); camera.rotation.set(f.pitch || 0, f.yaw || 0, 0); }
     const fovTarget = settings.fov + (w.adsFov * (settings.fov / 85) - settings.fov) * G.adsT + (G.body.slideT > 0 ? 6 : 0);
     camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 16);
     camera.updateProjectionMatrix();
     updateViewmodel(dt, sp);
     $('scope').classList.toggle('hidden', !(w.scope && G.adsT > 0.9));
-    $('crosshair').style.opacity = G.adsT > 0.5 ? 0 : 1;
-    $('reddot').style.opacity = vm && vm.real && !vm.fps && !w.scope && G.adsT > 0.85 ? 1 : 0;
+    G.bloom = Math.max(0, (G.bloom || 0) - dt * w.spreadHip * 2.5);
+    // crosshair arms sit where the spread cone meets the screen, so they open while moving, jumping and spraying
+    const coneR = Math.tan(currentSpread(w)) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * innerHeight / 2;
+    G.chGap = THREE.MathUtils.lerp(G.chGap ?? 6, Math.max(3, Math.min(70, coneR)), Math.min(1, dt * 18));
+    const ch = $('crosshair'); ch.style.setProperty('--gap', G.chGap.toFixed(1) + 'px');
+    ch.style.opacity = G.adsT > 0.5 ? 0 : 1;
+    // aimed iron sights get a small red aim point, so you can see exactly where the shot goes
+    $('reddot').style.opacity = !w.scope && w.id !== 'shotgun' && G.adsT > 0.85 ? 1 : 0;
   } else {
     // death camera: look toward killer
     const k = G.killerId ? G.remotes.get(G.killerId) : null;
@@ -736,6 +808,7 @@ function updateGame(dt) {
     camera.fov += (settings.fov - camera.fov) * Math.min(1, dt * 8); camera.updateProjectionMatrix();
     const left = Math.max(0, G.respawnAt - t);
     $('deathTimer').textContent = left > 0 ? `Respawning in ${left.toFixed(1)}s` : 'Respawning';
+    $('deathBar').style.width = (100 * (1 - left / (G.respawnTotal || 1))).toFixed(1) + '%';
   }
   updateRemotes(dt);
   // smoke veil if camera inside smoke
@@ -869,7 +942,31 @@ function updateViewmodel(dt, speed) {
 
 // ---------------- HUD ----------------
 let lastHud = '';
+function updateReloadBar() {
+  const w = weaponNow(), el = $('reloadFill');
+  if (!el) return;
+  el.style.width = G.reloadEnd ? (100 * Math.min(1, 1 - (G.reloadEnd - nowS()) / w.reload)).toFixed(1) + '%' : '0%';
+}
+// menu: four bars that compare the five primaries on the same scale
+function renderWeaponStats(id) {
+  const prim = Object.values(WEAPONS).filter((w) => w.slot === 'primary');
+  const dps = (w) => (w.damage * w.pellets) / w.fireDelay;
+  const val = {
+    Damage: (w) => w.damage * w.pellets,
+    'Fire rate': (w) => 1 / w.fireDelay,
+    Range: (w) => w.range,
+    Mobility: (w) => w.moveMult,
+  };
+  const w = WEAPONS[id];
+  const rows = Object.entries(val).map(([label, f]) => {
+    const vs = prim.map(f), lo = Math.min(...vs), hi = Math.max(...vs);
+    const p = 12 + 88 * (hi === lo ? 1 : (f(w) - lo) / (hi - lo));
+    return `<div class="ws-row"><span>${label}</span><i><u style="width:${p.toFixed(0)}%"></u></i></div>`;
+  }).join('');
+  $('weaponStats').innerHTML = rows + `<div class="ws-meta"><span>${w.mag} rounds</span><span>${Math.round(dps(w))} dmg/s</span></div>`;
+}
 function updateHud() {
+  updateReloadBar();
   const w = weaponNow();
   const mag = G.mags[G.weapon] ?? w.mag;
   const s = [G.hp, G.weapon, mag, G.frags, G.smokes, !!G.reloadEnd].join('|');
@@ -882,6 +979,7 @@ function updateHud() {
   $('ammoNum').textContent = mag;
   $('ammoMax').textContent = w.mag;
   $('ammoNum').parentElement.classList.toggle('empty', mag <= 0);
+  $('ammoNum').parentElement.classList.toggle('low', mag > 0 && mag <= Math.max(1, Math.floor(w.mag * 0.25)));
   $('fragNum').textContent = G.frags; $('smokeNum').textContent = G.smokes;
   $('reloadHint').classList.toggle('hidden', !G.reloadEnd);
 }
@@ -899,22 +997,42 @@ function renderBoard(el, roster = G.roster) {
 function onMatchEnd(m) {
   G.matchEnded = true;
   const el = $('matchEnd');
-  let title, sub, win = false;
+  const me = m.roster.find((p) => p.id === myId) || { k: 0, d: 0, a: 0, s: 0 };
+  let title, score, cls = '';
   if (G.room.mode === 'tdm') {
-    title = m.winner === 'draw' ? 'Draw' : (m.winner === G.team ? 'Victory' : 'Defeat');
-    win = m.winner === G.team;
-    sub = `Blue <b>${m.teamScore.A}</b> – <b>${m.teamScore.B}</b> Red`;
+    const draw = m.winner === 'draw';
+    title = draw ? 'Draw' : (m.winner === G.team ? 'Victory' : 'Defeat');
+    cls = draw ? '' : (m.winner === G.team ? 'win' : 'loss');
+    score = `<div class="end-score"><span class="c-a">${m.teamScore.A}</span><span class="dash">–</span><span class="c-b">${m.teamScore.B}</span><small>Blue vs Red</small></div>`;
   } else {
     const w = m.roster.find((p) => p.id === m.winner);
     title = m.winner === myId ? 'You win' : `${w ? esc(w.name) : 'Nobody'} wins`;
-    win = m.winner === myId;
-    sub = 'Free for all';
+    cls = m.winner === myId ? 'win' : 'loss';
+    const place = [...m.roster].sort((x, y) => y.s - x.s).findIndex((p) => p.id === myId) + 1;
+    score = `<div class="end-score">#${place || '–'}<small>of ${m.roster.length} players</small></div>`;
   }
-  el.innerHTML = `<div class="result${win ? ' win' : ''}">${title}</div><div class="sub">${sub} · next match in <b id="nextIn">${m.restartIn}</b>s</div><div class="tbl" id="endBoard"></div>`;
+  const mvp = [...m.roster].sort((x, y) => y.s - x.s)[0];
+  const mvpLine = mvp ? `<b class="${teamClass(mvp)}">${esc(mvp.name)}${mvp.id === myId ? ' (you)' : ''}</b><span>${mvp.k} kills · ${mvp.s} points${FIGHTERS[mvp.w] ? ' · ' + FIGHTERS[mvp.w].name : ''}</span>` : '<span>No one scored</span>';
+  const kd = me.d ? (me.k / me.d).toFixed(2) : me.k.toFixed(2);
+  el.innerHTML = `<div class="end-wrap">
+    <div class="end-head"><div class="result ${cls}">${title}</div>${score}</div>
+    <div class="end-cards">
+      <div class="end-card"><div class="label">Your match</div><div class="end-stats">
+        <div><b>${me.k}</b><span>Kills</span></div><div><b>${me.d}</b><span>Deaths</span></div>
+        <div><b>${me.a}</b><span>Assists</span></div><div><b>${kd}</b><span>K/D</span></div></div></div>
+      <div class="end-card"><div class="label">Best player</div><div class="end-mvp">${mvpLine}</div></div>
+    </div>
+    <div class="end-board" id="endBoard"></div>
+    <div class="end-foot">
+      <div class="end-next"><span>Next match in <b id="nextIn">${m.restartIn}</b>s</span><div class="end-track"><div id="nextBar"></div></div></div>
+      <button id="endLeave" class="btn">Back to menu</button>
+    </div></div>`;
   renderBoard($('endBoard'), m.roster);
+  $('endLeave').onclick = () => send({ t: 'leave' });
   el.classList.remove('hidden');
   let n = m.restartIn;
-  const iv = setInterval(() => { n--; const s = $('nextIn'); if (s) s.textContent = Math.max(0, n); if (n <= 0) clearInterval(iv); }, 1000);
+  const bar = $('nextBar'); if (bar) { void bar.offsetWidth; bar.style.transitionDuration = n + 's'; bar.style.width = '0%'; } // reflow first so the bar drains instead of jumping
+  const iv = setInterval(() => { n--; const t = $('nextIn'); if (t) t.textContent = Math.max(0, n); if (n <= 0) clearInterval(iv); }, 1000);
 }
 
 function showBanner(text, pts) {
@@ -1005,6 +1123,75 @@ $('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', mode: settin
 $('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', code: c }); };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
 
+// ---- modals: settings and custom room ----
+function closeModals() { ['settingsModal', 'customModal'].forEach((id) => $(id).classList.add('hidden')); }
+$('btnSettings').onclick = () => { A.initAudio(); A.playUi(); $('settingsModal').classList.remove('hidden'); };
+$('btnCustom').onclick = () => { A.initAudio(); A.playUi(); $('customModal').classList.remove('hidden'); };
+document.querySelectorAll('#settingsModal, #customModal').forEach((m) => {
+  m.addEventListener('click', (e) => { if (e.target === m || e.target.hasAttribute('data-close')) m.classList.add('hidden'); });
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !G.inGame) closeModals(); });
+
+// ---- fighter roster + 3D stage ----
+const showcase = createShowcase($('fighterView'));
+function menuPrimary() { const p = localStorage.getItem('fl_primary'); return PRIMARIES.includes(p) ? p : 'ar'; }
+function renderFighterList() {
+  const cur = menuPrimary();
+  $('fighterList').innerHTML = PRIMARIES.map((id) => {
+    const f = FIGHTERS[id], w = WEAPONS[id];
+    return `<div class="fcard ${id === cur ? 'on' : ''}" data-id="${id}" role="button" tabindex="0"><div class="ico">${f.name[0]}</div><b>${f.name}</b><span>${w.name} · ${f.role}</span></div>`;
+  }).join('');
+  $('fighterList').querySelectorAll('.fcard').forEach((el) => {
+    const pick = () => { localStorage.setItem('fl_primary', el.dataset.id); A.initAudio(); A.playUi(); renderFighterList(); };
+    el.onclick = pick; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+  });
+  showcase.set(cur);
+  $('fighterName').textContent = FIGHTERS[cur].name;
+  $('fighterRole').textContent = `${WEAPONS[cur].name} · ${FIGHTERS[cur].role}`;
+  renderWeaponStats(cur);
+}
+renderFighterList();
+document.body.classList.add('in-menu');
+
+// ---- party: you + 2 friends, the leader starts and everyone goes in together ----
+function partyLink() { return G.party ? `${location.origin}/?party=${G.party.code}` : ''; }
+async function copyPartyLink() {
+  const link = partyLink();
+  try { await navigator.clipboard.writeText(link); $('partyHint').textContent = 'Invite link copied. Send it to your friends.'; }
+  catch { $('partyHint').textContent = 'Copy the link above and send it to your friends.'; }
+}
+function renderParty() {
+  const p = G.party;
+  const members = p ? p.members : [{ id: myId, name: myName || 'You' }];
+  const leader = p ? p.leaderId : myId;
+  const iLead = leader === myId;
+  const slots = [];
+  for (let i = 0; i < 3; i++) {
+    const m = members[i];
+    if (m) {
+      const me = m.id === myId;
+      slots.push(`<div class="slot ${me ? 'me' : ''}"><div class="av">${esc((m.name || '?')[0])}</div><span>${esc(m.name)}</span><small>${m.id === leader ? 'Leader' : me ? 'You' : ''}</small>${iLead && !me ? `<button class="btn small link kick" data-kick="${esc(m.id)}" aria-label="Remove from party">Remove</button>` : ''}</div>`);
+    } else slots.push('<div class="slot empty" data-invite role="button" tabindex="0">+ Invite a friend</div>');
+  }
+  $('partySlots').innerHTML = slots.join('');
+  $('partySize').textContent = `${members.length}/3`;
+  $('partySlots').querySelectorAll('[data-invite]').forEach((el) => {
+    el.onclick = () => { A.initAudio(); A.playUi(); if (G.party) copyPartyLink(); else { G.wantCopy = true; send({ t: 'partyCreate' }); } };
+  });
+  $('partySlots').querySelectorAll('[data-kick]').forEach((el) => { el.onclick = () => send({ t: 'partyKick', id: el.dataset.kick }); });
+  $('partyLink').classList.toggle('hidden', !p);
+  $('partyUrl').textContent = partyLink().replace(/^https?:\/\//, '');
+  $('btnLeaveParty').classList.toggle('hidden', !p || members.length < 2);
+  const waiting = p && !iLead;
+  $('btnPlay').disabled = waiting || !G.mapReady;
+  $('btnPlay').textContent = !G.mapReady ? 'Loading map…' : waiting ? 'Waiting for leader' : 'Play';
+  $('playHint').textContent = waiting ? 'Your party leader starts the match' : members.length > 1 ? `Public match · your party of ${members.length} plays on one team` : 'Public match · empty spots are filled with bots';
+  if (G.wantCopy && p) { G.wantCopy = false; copyPartyLink(); }
+}
+$('btnCopyParty').onclick = copyPartyLink;
+$('btnLeaveParty').onclick = () => send({ t: 'partyLeave' });
+renderParty();
+
 // settings sliders
 function bindRange(id, key, fmt, apply) {
   const el = $(id), out = $(id + 'Val');
@@ -1077,17 +1264,20 @@ function panFor(p) {
 loadFpsArms().then(() => {
   if (G.inGame && G.alive) buildViewmodel();
   for (const r of G.remotes.values()) r.model.userData.gunId = null; // characters take the same guns
+  showcase.refresh();
 });
 loadWeaponModels().then(() => {
   if (G.inGame && G.alive) buildViewmodel();
   for (const r of G.remotes.values()) r.model.userData.gunId = null;
 }).then(() => loadCharacters()).then(() => {
   for (const r of G.remotes.values()) { r.fighter = null; r.name = null; refreshRemoteTag(r); }
+  showcase.refresh();
   if (G.inGame && G.alive) buildViewmodel(); // switch to the character's own arms
 });
 document.title = GAME_NAME;
 window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
+window.__scene = scene; // debugging aid (level checks)
 connect();
 frame();
 

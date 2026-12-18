@@ -4,19 +4,19 @@ export const WEAPONS = {
   smg: {
     id: 'smg', name: 'SMG', slot: 'primary', auto: true,
     damage: 17, headMult: 1.6, fireDelay: 0.068, mag: 40, reload: 1.5,
-    spreadHip: 0.035, spreadAds: 0.014, pellets: 1, range: 60, falloffStart: 18, minDamageMult: 0.55,
+    spreadHip: 0.028, spreadAds: 0.012, pellets: 1, range: 60, falloffStart: 18, minDamageMult: 0.55,
     recoil: 0.010, adsFov: 60, moveMult: 1.0,
   },
   ar: {
     id: 'ar', name: 'Assault rifle', slot: 'primary', auto: true,
     damage: 25, headMult: 1.7, fireDelay: 0.1, mag: 30, reload: 1.7,
-    spreadHip: 0.04, spreadAds: 0.006, pellets: 1, range: 120, falloffStart: 40, minDamageMult: 0.7,
+    spreadHip: 0.03, spreadAds: 0.005, pellets: 1, range: 120, falloffStart: 40, minDamageMult: 0.7,
     recoil: 0.016, adsFov: 52, moveMult: 0.96,
   },
   lmg: {
     id: 'lmg', name: 'Machine gun', slot: 'primary', auto: true,
     damage: 23, headMult: 1.6, fireDelay: 0.085, mag: 100, reload: 3.6,
-    spreadHip: 0.06, spreadAds: 0.012, pellets: 1, range: 110, falloffStart: 35, minDamageMult: 0.7,
+    spreadHip: 0.045, spreadAds: 0.01, pellets: 1, range: 110, falloffStart: 35, minDamageMult: 0.7,
     recoil: 0.014, adsFov: 52, moveMult: 0.85,
   },
   shotgun: {
@@ -34,7 +34,7 @@ export const WEAPONS = {
   pistol: {
     id: 'pistol', name: 'Pistol', slot: 'secondary', auto: false,
     damage: 28, headMult: 1.8, fireDelay: 0.16, mag: 12, reload: 1.3,
-    spreadHip: 0.025, spreadAds: 0.008, pellets: 1, range: 60, falloffStart: 20, minDamageMult: 0.6,
+    spreadHip: 0.02, spreadAds: 0.007, pellets: 1, range: 60, falloffStart: 20, minDamageMult: 0.6,
     recoil: 0.025, adsFov: 62, moveMult: 1.05,
   },
 };

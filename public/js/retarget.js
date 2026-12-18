@@ -12,12 +12,18 @@ export function dress(target,template){
   });
   const sideNames={Clavicle:'Shoulder',UpperArm:'Arm',Forearm:'ForeArm',Hand:'Hand',Thigh:'UpLeg',Calf:'Leg',Foot:'Foot',Toe0:'ToeBase'};
   const spine={Pelvis:'Hips',Spine:'Spine',Spine1:'Spine1',Spine2:'Spine2',Spine4:'Spine2',Neck1:'Neck',Head1:'Head'};
+  // Meshy (Higgsfield) rigs use Mixamo-like names, with the spine numbered top-down
+  const meshy={Hips:'Hips',Spine02:'Spine',Spine01:'Spine1',Spine:'Spine2',neck:'Neck',Head:'Head'};
   src.traverse(o=>{
+    let name=null;
     const key=o.name.split('Bip01_')[1]?.replace(/_\d+$/,'');
-    if(!key)return;
-    const [side,part]=key.split('_');
-    const name=spine[key] || (sideNames[part] && (side==='L'?'Left':'Right')+sideNames[part]);
-    if(dest.has(name)){o.userData.joint=name;source.set(name,o)}
+    if(key){
+      const [side,part]=key.split('_');
+      name=spine[key] || (sideNames[part] && (side==='L'?'Left':'Right')+sideNames[part]);
+    }else if(o.isBone){
+      name=meshy[o.name] || (/^(Left|Right)(Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)$/.test(o.name)?o.name:null);
+    }
+    if(name&&dest.has(name)&&!source.has(name)){o.userData.joint=name;source.set(name,o)}
   });
   if(!source.has('Hips'))throw Error('Missing pelvis');
   const pos=b=>new T.Vector3().setFromMatrixPosition(b.matrixWorld);

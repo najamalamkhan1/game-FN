@@ -78,6 +78,48 @@ function findPublicRoom(mode) {
   }
   return best;
 }
+// ---------- parties: you + up to 2 friends, queue into matches together ----------
+const PARTY_MAX = 3;
+const parties = new Map(); // code -> { code, leaderId, members: [clientId] }
+function partyCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    let c = '';
+    for (let i = 0; i < 5; i++) c += chars[Math.floor(Math.random() * chars.length)];
+    if (!parties.has(c) && !rooms.has(c)) return c;
+  }
+}
+function sendParty(party) {
+  const msg = { t: 'party', code: party.code, leaderId: party.leaderId, members: party.members.map((id) => ({ id, name: clients.get(id)?.name || '?' })) };
+  for (const id of party.members) clients.get(id)?.ws.send(JSON.stringify(msg));
+}
+function leaveParty(c) {
+  const party = c.party;
+  if (!party) return;
+  c.party = null;
+  party.members = party.members.filter((id) => id !== c.id);
+  if (c.ws.readyState === 1) c.ws.send(JSON.stringify({ t: 'party', code: null, leaderId: null, members: [] }));
+  if (!party.members.length) { parties.delete(party.code); return; }
+  if (party.leaderId === c.id) party.leaderId = party.members[0];
+  sendParty(party);
+}
+// a public room with space for n humans together (on one team in TDM)
+function teamWithSpace(room, n) {
+  if (room.mode === 'ffa') return 'F';
+  const a = 5 - room.teamCount('A', true), b = 5 - room.teamCount('B', true);
+  if (a < n && b < n) return null;
+  return a >= b ? 'A' : 'B';
+}
+function findPublicRoomFor(mode, n) {
+  let best = null;
+  for (const r of rooms.values()) {
+    if (r.mode !== mode || !r.openToPublic || r.state !== 'playing') continue;
+    if (r.humanCount() + n > 10 || !teamWithSpace(r, n)) continue;
+    if (!best || r.humanCount() > best.humanCount()) best = r;
+  }
+  return best;
+}
+
 function leaveRoom(c) {
   if (!c.room) return;
   c.room.removePlayer(c.id);
@@ -85,7 +127,7 @@ function leaveRoom(c) {
 }
 
 wss.on('connection', (ws, req) => {
-  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null };
+  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null };
   clients.set(c.id, c);
   ws.on('message', (data) => {
     let m;
@@ -100,18 +142,49 @@ wss.on('connection', (ws, req) => {
     }
     if (!c.name) return;
     if (m.t === 'quick') {
-      leaveRoom(c);
       const mode = m.mode === 'ffa' ? 'ffa' : 'tdm';
-      let room = findPublicRoom(mode);
+      // in a party only the leader starts, and the whole party goes in together
+      if (c.party && c.party.leaderId !== c.id) return ws.send(JSON.stringify({ t: 'error', text: 'Your party leader starts the match.' }));
+      const group = (c.party ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
+      group.forEach(leaveRoom);
+      let room = findPublicRoomFor(mode, group.length);
       if (!room) { room = new Room({ code: newCode(), mode, isPrivate: false }); rooms.set(room.code, room); }
-      c.room = room; room.addHuman(c);
+      const team = teamWithSpace(room, group.length);
+      for (const g of group) { g.room = room; room.addHuman(g, team === 'F' ? undefined : team); }
+      return;
+    }
+    if (m.t === 'partyCreate') {
+      if (!c.party) {
+        const party = { code: partyCode(), leaderId: c.id, members: [c.id] };
+        parties.set(party.code, party); c.party = party;
+      }
+      sendParty(c.party);
+      return;
+    }
+    if (m.t === 'partyJoin') {
+      const party = parties.get(String(m.code || '').toUpperCase().trim());
+      if (!party) return ws.send(JSON.stringify({ t: 'error', text: 'That party is gone. Ask for a new invite link.' }));
+      if (party === c.party) return sendParty(party);
+      if (party.members.length >= PARTY_MAX) return ws.send(JSON.stringify({ t: 'error', text: 'That party is full (3 players).' }));
+      leaveParty(c);
+      party.members.push(c.id); c.party = party;
+      sendParty(party);
+      return;
+    }
+    if (m.t === 'partyLeave') { leaveParty(c); return; }
+    if (m.t === 'partyKick') {
+      if (c.party && c.party.leaderId === c.id && m.id !== c.id) { const k = clients.get(m.id); if (k && k.party === c.party) leaveParty(k); }
       return;
     }
     if (m.t === 'create') {
       leaveRoom(c);
-      const room = new Room({ code: newCode(), mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 4)) });
+      // custom room: no bots unless the host asks for them; the host's party comes along
+      const room = new Room({ code: newCode(), mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
       rooms.set(room.code, room);
+      const group = (c.party && c.party.leaderId === c.id ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
+      group.forEach(leaveRoom);
       c.room = room; room.addHuman(c, 'A');
+      for (const g of group) if (g !== c) { g.room = room; room.addHuman(g, 'A'); }
       return;
     }
     if (m.t === 'joinCode') {
@@ -132,6 +205,7 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('close', () => {
     leaveRoom(c);
+    leaveParty(c);
     if (c.guestN) usedGuestNumbers.delete(c.guestN);
     clients.delete(c.id);
   });

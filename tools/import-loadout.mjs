@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import fs from 'node:fs';
 await MeshoptSimplifier.ready;
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);
-const dir=process.env.USERPROFILE+'/Downloads/',dest='public/models/local/';
+const dir='../Industrial-District/original-loadout/',dest='public/models/local/';
 fs.mkdirSync(dest,{recursive:true});
 const files={velikan:'codmw2_',division:'eft_-_black',scout:'eft_-_shturman',mask:'hunk_',ar:'ak_47_',smg:'tpm_',lmg:'m60_',shotgun:'shotgun.',sniper:'sniper.',pistol:'g17_',grenade:'grenade.',wreck:'old_rusty_car_3'};
 for(const [id,start] of Object.entries(files)){

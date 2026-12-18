@@ -184,7 +184,8 @@ export function setPlayerGun(model, id) {
   if (u.gunId === id) return;
   if (u.char) {
     if (u.gun) model.remove(u.gun);
-    u.gun = makeGun(id).group; // the same gun as in first person, when loaded
+    // the same gun as in first person, placed by the pack's two hand grips; loose model as fallback
+    u.gun = makeTpGun(id) || makeGun(id).group;
     model.add(u.gun);
     u.gunId = id;
     return;
