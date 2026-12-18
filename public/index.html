@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIRELINE</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen">
+  <div class="menu-top">
+    <div class="logo">FIRE<span>LINE</span></div>
+    <div id="userBox" class="user-box">
+      <div class="user-line">Playing as <b id="userName">…</b><span id="userTag" class="tag"></span></div>
+      <div class="user-actions">
+        <button id="btnLogin" class="btn small link">Log in</button>
+        <button id="btnRegister" class="btn small">Save your name</button>
+        <button id="btnLogout" class="btn small link hidden">Log out</button>
+      </div>
+      <div id="userStats" class="user-stats"></div>
+    </div>
+  </div>
+  <div class="menu-body">
+    <div class="panel play-panel">
+      <div class="label">Mode</div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="tdm" class="on">Team deathmatch 5v5</button>
+        <button data-mode="ffa">Free for all</button>
+      </div>
+      <button id="btnPlay" class="btn huge primary">Play</button>
+      <div class="hint">Public match on Industrial District, empty spots filled with bots</div>
+      <div class="row">
+        <div class="col">
+          <div class="label">Play with friends</div>
+          <div class="row tight">
+            <select id="botCount" aria-label="Bots in your room">
+              <option value="0">No bots</option><option value="2">2 bots</option><option value="4" selected>4 bots</option>
+              <option value="6">6 bots</option><option value="8">8 bots</option><option value="9">9 bots</option>
+            </select>
+            <button id="btnCreate" class="btn">Create room</button>
+          </div>
+        </div>
+        <div class="col">
+          <div class="label">Join with code</div>
+          <div class="row tight">
+            <input id="codeInput" maxlength="5" placeholder="Code" autocomplete="off" aria-label="Room code">
+            <button id="btnJoin" class="btn">Join</button>
+          </div>
+        </div>
+      </div>
+      <div id="menuError" class="error"></div>
+    </div>
+    <div class="panel side-panel">
+      <div class="label">Settings</div>
+      <label class="setting">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05"><span id="sensVal"></span></label>
+      <label class="setting">Aim sensitivity <input id="adsSens" type="range" min="0.2" max="1.5" step="0.05"><span id="adsSensVal"></span></label>
+      <label class="setting">Field of view <input id="fov" type="range" min="70" max="110" step="1"><span id="fovVal"></span></label>
+      <label class="setting">Volume <input id="vol" type="range" min="0" max="1" step="0.05"><span id="volVal"></span></label>
+      <label class="setting check"><input id="toggleAds" type="checkbox"> Toggle aim instead of hold</label>
+      <div class="label" style="margin-top:20px">Controls</div>
+      <div class="controls">
+        <div><kbd>WASD</kbd>Move</div><div><kbd>LMB</kbd>Shoot</div>
+        <div><kbd>RMB</kbd>Aim</div><div><kbd>Space</kbd>Jump</div>
+        <div><kbd>Shift</kbd>Slide</div><div><kbd>C</kbd>Crouch</div>
+        <div><kbd>R</kbd>Reload</div><div><kbd>Q</kbd>Pistol / main gun</div>
+        <div><kbd>G</kbd>Grenade</div><div><kbd>T</kbd>Smoke</div>
+        <div><kbd>B</kbd>Change weapon</div><div><kbd>Tab</kbd>Scoreboard</div>
+        <div><kbd>Enter</kbd>Chat</div><div><kbd>Esc</kbd>Menu</div>
+      </div>
+    </div>
+  </div>
+  <div class="menu-foot"><span id="onlineCount"></span> · <a href="/credits.html" style="color:inherit">Credits</a></div>
+</div>
+
+<!-- ============ AUTH MODAL ============ -->
+<div id="auth" class="modal hidden">
+  <div class="modal-box">
+    <div class="seg" id="authSeg"><button data-tab="register" class="on">Create account</button><button data-tab="login">Log in</button></div>
+    <p id="authHelp" class="hint">Pick a name nobody else has. Optional: without it you play as Player_####.</p>
+    <input id="authName" maxlength="16" placeholder="Username" autocomplete="username">
+    <div id="nameCheck" class="hint"></div>
+    <input id="authPass" type="password" maxlength="100" placeholder="Password, 6 or more characters" autocomplete="current-password">
+    <div id="authError" class="error"></div>
+    <div class="row tight right">
+      <button id="authCancel" class="btn link">Cancel</button>
+      <button id="authSubmit" class="btn primary">Create account</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="scope" class="hidden"><div class="scope-ring"></div></div>
+  <div id="smokeVeil"></div>
+  <div id="vignette"></div>
+  <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+  <div id="reddot"></div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="dmgDirs"></div>
+  <div id="topBar">
+    <div class="team-score a" id="scoreA">0</div>
+    <div class="timer"><small id="modeLabel">Team deathmatch</small><span id="timer">6:00</span></div>
+    <div class="team-score b" id="scoreB">0</div>
+  </div>
+  <div id="roomBadge"></div>
+  <div id="killfeed"></div>
+  <div id="banner"></div>
+  <div id="toast"></div>
+  <div id="chatLog"></div>
+  <input id="chatInput" class="hidden" maxlength="120" placeholder="Message">
+  <div id="hpBox"><div class="hp-num"><span id="hpNum">100</span><small>HP</small></div><div class="hp-bar"><div id="hpFill"></div></div></div>
+  <div id="ammoBox">
+    <div id="weaponName">Assault rifle</div>
+    <div class="ammo"><span id="ammoNum">30</span><small> / <span id="ammoMax">30</span></small></div>
+    <div class="nades"><span><kbd>G</kbd>Grenade <b id="fragNum">2</b></span><span><kbd>T</kbd>Smoke <b id="smokeNum">2</b></span></div>
+    <div id="reloadHint" class="hidden">Reloading</div>
+  </div>
+  <div id="board" class="hidden"></div>
+  <div id="death" class="hidden">
+    <div class="death-title">Eliminated by</div>
+    <div id="deathBy"></div>
+    <div id="deathHp"></div>
+    <div id="deathTimer"></div>
+    <button id="deathLoadout" class="btn">Change weapon <kbd>B</kbd></button>
+  </div>
+  <div id="loadout" class="hidden">
+    <div class="label">Choose a fighter, the change applies right away</div>
+    <div id="loadoutList"></div>
+  </div>
+  <div id="pause" class="hidden">
+    <div class="pause-box">
+      <div class="logo small">FIRE<span>LINE</span></div>
+      <button id="pResume" class="btn huge primary">Resume</button>
+      <button id="pLoadout" class="btn">Change weapon</button>
+      <button id="pTeam" class="btn">Switch team</button>
+      <div id="hostControls" class="hidden">
+        <div class="label">Host controls</div>
+        <div class="row tight">
+          <span>Bots</span>
+          <button id="botMinus" class="btn small" aria-label="Fewer bots">−</button><b id="botNum">4</b><button id="botPlus" class="btn small" aria-label="More bots">+</button>
+        </div>
+        <label class="check"><input id="openPublic" type="checkbox"> Let random players join</label>
+        <button id="pRestart" class="btn small">Restart match</button>
+      </div>
+      <div id="inviteBox" class="hidden">
+        <div class="label">Room code <span id="roomCode" class="plate"></span></div>
+        <button id="pCopy" class="btn">Copy invite link</button>
+      </div>
+      <button id="pLeave" class="btn danger">Leave match</button>
+    </div>
+  </div>
+  <div id="matchEnd" class="hidden"></div>
+</div>
+
+<div id="loading" class="screen center"><div class="logo">FIRE<span>LINE</span></div><div class="hint">Connecting</div></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
+

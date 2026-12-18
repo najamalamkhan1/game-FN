@@ -1,0 +1,329 @@
+// First-person arms + weapon packs (CC Attribution, see credits.html).
+// Each pack is a rigged pair of arms holding one gun, authored together, with its own
+// animations (fire, reload, draw, idle). This is how shooters do first person: the hands
+// are animated around the real gun, so they actually hold it.
+//
+// The packs come from two authors with different conventions:
+//  - BarcodeGames (M4, Kriss Vector, Mark 23): named clips laid out on one shared timeline,
+//    so every clip has a long empty lead-in; only the [from, to] window below is used.
+//  - DJMaesen (sawn-off, sniper, LMG): one "allanims" clip, split by frame ranges (30 fps).
+// All packs face +Z, so they are turned 180 degrees to face the camera's -Z.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const F = (frame) => frame / 30;
+
+// Positions are of the gun's sight point in camera space (meters, x right, y up, -z ahead).
+// hip / hipRot: resting position and turn [pitch, yaw, roll]. ads: aimed position (x, y nudge
+// the measured sight onto the screen centre, z is its distance). adsPitch fixes the sight picture.
+export const FPS_PACKS = {
+  ar: {
+    file: 'm4', unit: 1, gun: /^Main_M4/,
+    idle: ['Fire', 7.53],
+    clips: { fire: ['Fire', 7.53, 8.3], reload: ['Reload', 0.03, 3.63], draw: ['Draw', 8.97, 10.0] },
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0, 0.0045, -0.15], adsPitch: -0.03,
+  },
+  smg: {
+    file: 'smg', unit: 0.01, gun: /^Object_10$/,
+    idle: ['Shoot', 3.37],
+    clips: { fire: ['Shoot', 3.37, 3.57], reload: ['Reload', 0.03, 3.33], draw: ['Draw', 4.17, 4.67] },
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0, 0.005, -0.17], adsPitch: 0,
+  },
+  pistol: {
+    file: 'pistol', unit: 0.01, gun: /^Object_10$/,
+    idle: ['Shoot', 3.77],
+    clips: { fire: ['Shoot', 3.77, 4.1], reload: ['Reload', 0.03, 3.77], draw: ['Draw', 4.5, 5.33] },
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0, -0.01, -0.32], adsPitch: 0,
+  },
+  shotgun: {
+    file: 'shotgun', unit: 0.01, gun: /^front_sawnoff/,
+    idle: ['allanims', F(0)], align: true,
+    clips: { fire: ['allanims', F(0), F(14)], reload: ['allanims', F(15), F(106)], draw: ['allanims', F(207), F(219)] },
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0, -0.012, -0.36], adsPitch: 0,
+  },
+  sniper: {
+    file: 'sniper', unit: 0.01, gun: /^base_sniper/,
+    idle: ['allanims', F(143)], align: true,
+    clips: { fire: ['allanims', F(0), F(60)], reload: ['allanims', F(61), F(115)], draw: ['allanims', F(127), F(142)], ambient: ['allanims', F(143), F(165)] },
+    hip: [0.15, -0.1, -0.42], hipRot: [0, 0.06, -0.04], ads: [0, 0.02, -0.25], adsPitch: 0,
+  },
+  lmg: {
+    file: 'lmg', unit: 1, gun: /^base_LMG/,
+    idle: ['allanims', F(378)],
+    clips: { fire: ['allanims', F(0), F(10)], reload: ['allanims', F(11), F(164)], draw: ['allanims', F(331), F(377)], ambient: ['allanims', F(378), F(425)] },
+    hip: [0.14, -0.075, -0.3], hipRot: [0, 0.06, -0.04], ads: [0.006, 0.004, -0.22], adsPitch: 0,
+  },
+};
+
+const packs = new Map(); // weapon id -> { scene, clips: {name: AnimationClip} }
+let ready = false;
+let loadPromise = null;
+
+export const fpsArmsReady = () => ready;
+
+export function loadFpsArms() {
+  if (loadPromise) return loadPromise;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loadPromise = Promise.all(Object.entries(FPS_PACKS).map(([id, cfg]) =>
+    loader.loadAsync(`/models/fps/${cfg.file}.glb`).then((g) => {
+      const byName = Object.fromEntries(g.animations.map((c) => [c.name, c]));
+      const clips = {};
+      for (const [k, [name, a, b]] of Object.entries(cfg.clips)) clips[k] = sampleClip(byName[name], a, b, `${id}:${k}`);
+      clips.idle = sampleClip(byName[cfg.idle[0]], cfg.idle[1], cfg.idle[1], `${id}:idle`);
+      g.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
+        const fix = (m) => { m.side = THREE.FrontSide; if (m.map) m.map.anisotropy = 4; return m; };
+        o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+      });
+      packs.set(id, { scene: g.scene, clips });
+    }).catch((e) => console.warn('fps pack failed', id, e)),
+  )).then(() => { ready = packs.size > 0; });
+  return loadPromise;
+}
+
+// Cut [a, b] seconds out of a clip by resampling every track at 30 fps, so tracks that are
+// static inside the window still hold their pose (AnimationUtils.subclip would drop them).
+function sampleClip(clip, a, b, name) {
+  const step = 1 / 30;
+  const n = Math.max(2, Math.round((b - a) / step) + 1);
+  const tracks = [];
+  for (const tr of clip.tracks) {
+    const interp = tr.createInterpolant();
+    const size = tr.getValueSize();
+    const times = new Float32Array(n);
+    const values = new Float32Array(n * size);
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(b, a + i * step);
+      times[i] = t - a;
+      values.set(interp.evaluate(t), i * size);
+    }
+    const Track = tr.constructor;
+    tracks.push(new Track(tr.name, times, values));
+  }
+  return new THREE.AnimationClip(name, n > 2 || b > a ? (n - 1) * step : step, tracks);
+}
+
+// Build a viewmodel for a weapon. Returns null if that pack is not loaded.
+export function makeFpsViewmodel(id) {
+  const pack = packs.get(id);
+  if (!pack) return null;
+  const cfg = FPS_PACKS[id];
+  const model = SkeletonUtils.clone(pack.scene);
+  const inner = new THREE.Group();
+  inner.rotation.y = Math.PI;
+  inner.scale.setScalar(cfg.unit);
+  inner.add(model);
+  // pivot: the sight sits at the holder's origin, so aiming rotations turn the gun around its sight
+  // align: turns packs whose gun is not authored straight along the view (cfg.align)
+  const align = new THREE.Group();
+  align.add(inner);
+  const pivot = new THREE.Group();
+  pivot.add(align);
+  const holder = new THREE.Group();
+  holder.add(pivot);
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const [k, clip] of Object.entries(pack.clips)) {
+    const a = mixer.clipAction(clip);
+    a.enabled = true;
+    if (k === 'idle' || k === 'ambient') { a.setLoop(THREE.LoopRepeat, Infinity); }
+    else { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    actions[k] = a;
+  }
+  // measure the gun in its idle pose (holder at the origin), then start the looping base pose
+  actions.idle.play(); actions.idle.setEffectiveWeight(1); mixer.update(0);
+  holder.updateMatrixWorld(true);
+  const m = measureGun(findGun(model, cfg.gun), holder, cfg.align);
+  align.quaternion.copy(m.q);
+  const base = actions.ambient || actions.idle;
+  if (base !== actions.idle) actions.idle.stop();
+  base.play(); base.setEffectiveWeight(1);
+
+  pivot.position.copy(m.sight).negate();
+  const hip = new THREE.Vector3(...cfg.hip);
+  const ads = new THREE.Vector3(...cfg.ads);
+  return {
+    fps: true, id, holder, model, mixer, actions, base,
+    hip, ads, adsRot: new THREE.Euler(cfg.adsPitch || 0, cfg.adsYaw || 0, 0), hipRot: new THREE.Euler(...(cfg.hipRot || [0, 0, 0])),
+    muzzle: m.muzzle.clone().sub(m.sight), // muzzle in holder space
+    oneShot: null, oneShotT: 0, oneShotDur: 0,
+  };
+}
+
+function findGun(root, re) {
+  let g = null;
+  root.traverse((o) => { if (!g && o.isMesh && re.test(o.name)) g = o; });
+  return g;
+}
+
+// main axis of a point cloud (power iteration on the covariance), pointing toward -Z
+function mainAxis(pts) {
+  const c = new THREE.Vector3();
+  for (const p of pts) c.add(p);
+  c.divideScalar(pts.length);
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+  for (const p of pts) {
+    const x = p.x - c.x, y = p.y - c.y, z = p.z - c.z;
+    xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z;
+  }
+  const d = new THREE.Vector3(0, 0, -1);
+  for (let i = 0; i < 40; i++) {
+    d.set(xx * d.x + xy * d.y + xz * d.z, xy * d.x + yy * d.y + yz * d.z, xz * d.x + yz * d.y + zz * d.z).normalize();
+  }
+  if (d.z > 0) d.negate();
+  return d;
+}
+
+// rear-top corner, sight point and muzzle of the gun, in holder space (after the optional
+// alignment that turns the barrel straight down -Z)
+function measureGun(mesh, holder, doAlign) {
+  const inv = new THREE.Matrix4().copy(holder.matrixWorld).invert();
+  const pos = mesh.geometry.attributes.position;
+  const v = new THREE.Vector3();
+  const pts = [];
+  const stride = Math.max(1, Math.floor(pos.count / 4000));
+  for (let i = 0; i < pos.count; i += stride) {
+    mesh.getVertexPosition(i, v); // applies skinning for skinned guns
+    v.applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
+    pts.push(v.clone());
+  }
+  const q = new THREE.Quaternion();
+  if (doAlign) {
+    q.setFromUnitVectors(mainAxis(pts), new THREE.Vector3(0, 0, -1));
+    for (const p of pts) p.applyQuaternion(q);
+  }
+  const box = new THREE.Box3().setFromPoints(pts);
+  const len = box.max.z - box.min.z; // muzzle at min z (the gun points down -Z)
+  const cx = (box.min.x + box.max.x) / 2;
+  // sight line: highest points over the middle of the gun, centred on their x
+  const zFrom = box.max.z - len * 0.85, zTo = box.max.z - len * 0.25;
+  let top = -Infinity;
+  for (const p of pts) if (p.z > zFrom && p.z < zTo && p.y > top) top = p.y;
+  let sx = 0, sn = 0;
+  for (const p of pts) if (p.z > zFrom && p.z < zTo && p.y > top - 0.012) { sx += p.x; sn++; }
+  const sightX = sn ? sx / sn : cx;
+  // barrel: centre of the front 6% of the gun
+  let my = 0, mx = 0, mn = 0;
+  for (const p of pts) if (p.z < box.min.z + len * 0.06) { my += p.y; mx += p.x; mn++; }
+  return {
+    q,
+    rearTop: new THREE.Vector3(cx, box.max.y, box.max.z),
+    sight: new THREE.Vector3(sightX, top, box.max.z - len * 0.35),
+    muzzle: new THREE.Vector3(mn ? mx / mn : cx, mn ? my / mn : box.max.y, box.min.z - 0.02),
+  };
+}
+
+// one-shot animations (fire, reload, draw) play over the idle pose
+export function playFps(vm, name, duration) {
+  const a = vm.actions[name];
+  if (!a) return;
+  if (vm.oneShot && vm.oneShot !== a) vm.oneShot.stop();
+  const len = a.getClip().duration;
+  a.reset();
+  a.timeScale = duration ? len / duration : 1;
+  a.play();
+  vm.oneShot = a;
+  vm.oneShotT = 0;
+  vm.oneShotDur = duration || len;
+  vm.oneShotName = name;
+}
+
+export function stopFps(vm, name) {
+  if (vm.oneShot && (!name || vm.oneShotName === name)) { vm.oneShot.stop(); vm.oneShot = null; }
+}
+
+// advance the animations; `adsT` softens the fire animation while aiming
+export function updateFps(vm, dt, adsT) {
+  if (vm.oneShot) {
+    vm.oneShotT += dt;
+    if (vm.oneShotT >= vm.oneShotDur) { vm.oneShot.stop(); vm.oneShot = null; }
+  }
+  const fade = vm.oneShot ? Math.min(1, vm.oneShotT / 0.05) : 0;
+  const shotW = vm.oneShot ? fade * (vm.oneShotName === 'fire' ? 1 - adsT * 0.7 : 1) : 0;
+  if (vm.oneShot) vm.oneShot.setEffectiveWeight(shotW);
+  vm.base.setEffectiveWeight(1 - shotW);
+  vm.mixer.update(dt);
+}
+
+// ---------------- third person: the same guns, held where the pack's hands hold them ----------------
+// The gun meshes are baked (static, idle pose) into a space whose origin is the right palm,
+// barrel along -Z. userData.leftGrip is where the left palm holds it, so a character's two
+// palms define where the gun goes and which way it points.
+const ARM_MAT = /arm|hand|glove/i;
+const R_WRIST = /^(RightHand|RightHand1|R_wrist)_\d+$/, R_KNUCKLE = /^(RightHandMiddle1|RightHandMiddle1_1|R_middle1)_\d+$/;
+const L_WRIST = /^(LeftHand|LeftHand1|L_wrist)_\d+$/, L_KNUCKLE = /^(LeftHandMiddle1|LeftHandMiddle1_1|L_middle1)_\d+$/;
+const tpTemplates = new Map();
+
+function bonePalm(root, wristRe, knuckleRe, out) {
+  let w = null, k = null;
+  root.traverse((o) => { if (!w && wristRe.test(o.name)) w = o; if (!k && knuckleRe.test(o.name)) k = o; });
+  if (!w) return null;
+  w.getWorldPosition(out);
+  if (k) out.lerp(k.getWorldPosition(new THREE.Vector3()), 0.55);
+  return out;
+}
+
+function bakeMesh(mesh, shift) {
+  const src = mesh.geometry;
+  const pos = src.attributes.position;
+  const n = pos.count;
+  const g = new THREE.BufferGeometry();
+  const P = new Float32Array(n * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    mesh.getVertexPosition(i, v); // skinned guns: posed by their bones
+    v.applyMatrix4(mesh.matrixWorld).sub(shift);
+    P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
+  if (src.index) g.setIndex(src.index);
+  if (src.attributes.normal && !mesh.isSkinnedMesh) {
+    const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const N = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(src.attributes.normal, i).applyMatrix3(nm).normalize();
+      N[i * 3] = v.x; N[i * 3 + 1] = v.y; N[i * 3 + 2] = v.z;
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  } else g.computeVertexNormals();
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, mesh.material);
+  m.castShadow = true;
+  return m;
+}
+
+function buildTpTemplate(id) {
+  const fv = makeFpsViewmodel(id);
+  if (!fv) return null;
+  fv.holder.updateMatrixWorld(true);
+  const R = bonePalm(fv.model, R_WRIST, R_KNUCKLE, new THREE.Vector3());
+  const L = bonePalm(fv.model, L_WRIST, L_KNUCKLE, new THREE.Vector3());
+  if (!R || !L) return null;
+  const group = new THREE.Group();
+  fv.model.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((m) => ARM_MAT.test(m.name || ''))) return;
+    group.add(bakeMesh(o, R));
+  });
+  group.userData.leftGrip = L.clone().sub(R);
+  group.userData.muzzle = fv.muzzle.clone().sub(R);
+  return group;
+}
+
+// a static copy of the pack's gun for characters (null until the packs are loaded)
+export function makeTpGun(id) {
+  if (!packs.has(id)) return null;
+  if (!tpTemplates.has(id)) tpTemplates.set(id, buildTpTemplate(id));
+  const t = tpTemplates.get(id);
+  if (!t) return null;
+  const g = t.clone();
+  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, tp: true };
+  return g;
+}

@@ -1,0 +1,694 @@
+// One match room: players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
+import { MAP_BOXES, SPAWNS, PLATFORM, MAP_HALF } from '../shared/map.js';
+import { WEAPONS, PRIMARIES, GRENADES, PLAYER, damageAtDistance } from '../shared/weapons.js';
+import { bodyCollides, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
+import { findPath, randomOpenPoint } from './nav.js';
+import { addStats } from './accounts.js';
+
+export const TICK = 20;
+const DT = 1 / TICK;
+const MAX_PLAYERS = 10;
+const MATCH_TIME = 6 * 60;
+const SCORE_LIMIT = { tdm: 60, ffa: 30 };
+const INTERP_DELAY = 0.1;
+const BOT_NAMES = ['Hawk', 'Viper', 'Raven', 'Cobra', 'Falcon', 'Tiger', 'Wolf', 'Shadow', 'Blaze', 'Storm', 'Ghost', 'Ace', 'Rocket', 'Bolt', 'Nova', 'Fury', 'Titan', 'Jinx', 'Rex', 'Echo'];
+const now = () => performance.now() / 1000;
+const r2 = (v) => Math.round(v * 100) / 100;
+
+let nextEntityId = 1;
+
+export class Room {
+  constructor({ code, mode, isPrivate, hostId, botCount }) {
+    this.code = code;
+    this.mode = mode === 'ffa' ? 'ffa' : 'tdm';
+    this.isPrivate = !!isPrivate;
+    this.openToPublic = !isPrivate;
+    this.hostId = hostId || null;
+    this.players = new Map();
+    this.nades = [];
+    this.smokes = [];
+    this.teamScore = { A: 0, B: 0 };
+    this.targetBots = isPrivate ? (botCount ?? 4) : MAX_PLAYERS;
+    this.state = 'playing';
+    this.endsAt = now() + MATCH_TIME;
+    this.restartAt = 0;
+    this.emptySince = now();
+    this.rosterDirty = true;
+    this.lastRosterAt = 0;
+    this.botNameIdx = Math.floor(Math.random() * BOT_NAMES.length);
+    this.timer = setInterval(() => this.tick(), 1000 / TICK);
+  }
+
+  destroy() { clearInterval(this.timer); }
+
+  humanCount() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
+  isFullForHumans() { return this.humanCount() >= MAX_PLAYERS; }
+
+  // ---------- membership ----------
+  addHuman(client, preferredTeam) {
+    const p = this.newPlayer({ id: client.id, name: client.name, bot: false, ws: client.ws, accountKey: client.accountKey });
+    p.team = this.pickTeam(preferredTeam, false);
+    this.players.set(p.id, p);
+    if (!this.hostId) this.hostId = p.id;
+    this.emptySince = 0;
+    this.balanceBots(p.team);
+    this.spawn(p);
+    this.rosterDirty = true;
+    this.send(p, { t: 'joined', room: this.info(), you: { id: p.id, team: p.team } });
+    this.broadcast({ t: 'chat', from: null, text: `${p.name} joined the match` }, p.id);
+    return p;
+  }
+
+  removePlayer(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    if (!p.bot) {
+      if (p.accountKey && !p.statsSaved) addStats(p.accountKey, p.kills, p.deaths);
+      this.broadcast({ t: 'chat', from: null, text: `${p.name} left the match` });
+      if (this.hostId === id) {
+        const next = [...this.players.values()].find((q) => !q.bot);
+        this.hostId = next ? next.id : null;
+        this.broadcastInfo();
+      }
+      if (this.humanCount() === 0) this.emptySince = now();
+      this.balanceBots();
+    }
+    this.rosterDirty = true;
+  }
+
+  info() {
+    return { code: this.code, mode: this.mode, isPrivate: this.isPrivate, openToPublic: this.openToPublic, hostId: this.hostId, targetBots: this.targetBots, endsIn: Math.max(0, this.endsAt - now()), state: this.state };
+  }
+  broadcastInfo() { this.broadcast({ t: 'roomInfo', room: this.info() }); }
+
+  newPlayer({ id, name, bot, ws, accountKey }) {
+    const primary = bot ? PRIMARIES[Math.floor(Math.random() * PRIMARIES.length)] : 'ar';
+    return {
+      id, name, bot, ws, accountKey: accountKey || null, team: 'A',
+      body: makeBody(0, 0, 0), yaw: 0, pitch: 0, ads: false,
+      hp: PLAYER.maxHp, alive: false, respawnAt: 0, lastDamage: 0, spawnedAt: 0,
+      primary, weapon: primary, mags: { [primary]: WEAPONS[primary].mag, pistol: WEAPONS.pistol.mag },
+      reloadUntil: 0, nextFireAt: 0, frags: GRENADES.frag.perLife, smokes: GRENADES.smoke.perLife, nextNadeAt: 0,
+      kills: 0, deaths: 0, assists: 0, score: 0, damagers: new Map(),
+      history: [], ping: 0, lastStateAt: now(), msgCount: 0, msgWindow: now(),
+      ai: bot ? { target: null, path: null, pathIdx: 0, goalAt: 0, strafe: 1, strafeUntil: 0, react: 0, lastSeen: null, stuckX: 0, stuckZ: 0, stuckT: 0, perceiveAt: 0, aimYaw: 0, aimPitch: 0, crouchUntil: 0, jump: false } : null,
+    };
+  }
+
+  pickTeam(preferred, isBot) {
+    if (this.mode === 'ffa') return 'F';
+    if ((preferred === 'A' || preferred === 'B') && this.teamCount(preferred, true) < 5) return preferred;
+    const ha = this.teamCount('A', true), hb = this.teamCount('B', true);
+    if (!isBot && ha !== hb) return ha < hb ? 'A' : 'B';
+    const ta = this.teamCount('A', false), tb = this.teamCount('B', false);
+    if (ta !== tb) return ta < tb ? 'A' : 'B';
+    return Math.random() < 0.5 ? 'A' : 'B';
+  }
+  teamCount(team, humansOnly) {
+    let n = 0;
+    for (const p of this.players.values()) if (p.team === team && (!humansOnly || !p.bot)) n++;
+    return n;
+  }
+
+  balanceBots(preferRemoveFrom) {
+    const humans = this.humanCount();
+    const want = humans === 0 ? 0 : Math.max(0, Math.min(this.targetBots, MAX_PLAYERS - humans));
+    let bots = [...this.players.values()].filter((p) => p.bot);
+    while (bots.length > want) {
+      let victim = null;
+      if (this.mode === 'tdm') {
+        const ta = this.teamCount('A', false), tb = this.teamCount('B', false);
+        const heavy = preferRemoveFrom && this.teamCount(preferRemoveFrom, false) > 5 ? preferRemoveFrom : (ta >= tb ? 'A' : 'B');
+        victim = bots.find((b) => b.team === heavy) || bots[0];
+      } else victim = bots[0];
+      this.players.delete(victim.id);
+      bots = bots.filter((b) => b !== victim);
+      this.rosterDirty = true;
+    }
+    while (bots.length < want) {
+      const name = BOT_NAMES[this.botNameIdx++ % BOT_NAMES.length];
+      const b = this.newPlayer({ id: 'b' + (nextEntityId++), name, bot: true });
+      b.team = this.pickTeam(null, true);
+      this.players.set(b.id, b);
+      this.spawn(b);
+      bots.push(b);
+      this.rosterDirty = true;
+    }
+    // keep TDM teams even: move bots from the bigger team
+    if (this.mode === 'tdm') {
+      for (let i = 0; i < 10; i++) {
+        const ta = this.teamCount('A', false), tb = this.teamCount('B', false);
+        if (Math.abs(ta - tb) <= 1) break;
+        const big = ta > tb ? 'A' : 'B';
+        const b = [...this.players.values()].find((p) => p.bot && p.team === big);
+        if (!b) break;
+        b.team = big === 'A' ? 'B' : 'A';
+        this.spawn(b);
+        this.rosterDirty = true;
+      }
+    }
+  }
+
+  // ---------- spawning ----------
+  spawn(p) {
+    const list = this.mode === 'ffa' ? SPAWNS.FFA : SPAWNS[p.team];
+    let best = list[0], bestScore = -1;
+    for (const s of list) {
+      let minD = 1e9, crowded = false;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive) continue;
+        const d = Math.hypot(q.body.x - s[0], q.body.z - s[1]);
+        if (d < 3) crowded = true; // never spawn on top of anyone
+        if (this.mode === 'tdm' && q.team === p.team) continue;
+        minD = Math.min(minD, d);
+      }
+      const score = Math.min(minD, 200) + Math.random() * 6 - (crowded ? 1000 : 0);
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    p.body = makeBody(best[0] + (Math.random() - 0.5), 0, best[1] + (Math.random() - 0.5));
+    p.yaw = this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
+    p.pitch = 0;
+    p.hp = PLAYER.maxHp; p.alive = true; p.spawnedAt = now(); p.lastDamage = 0;
+    p.mags = { [p.primary]: WEAPONS[p.primary].mag, pistol: WEAPONS.pistol.mag };
+    p.weapon = p.primary; p.reloadUntil = 0; p.nextFireAt = 0;
+    p.frags = GRENADES.frag.perLife; p.smokes = GRENADES.smoke.perLife;
+    p.damagers.clear(); p.history = [];
+    if (p.ai) { p.ai.target = null; p.ai.path = null;
+      const mates=[...this.players.values()].filter(q=>q.bot && q.team===p.team);
+      p.ai.crossing=mates.indexOf(p)%3===0 || Math.random()<.18;
+      p.ai.exitSide=-Math.sign(best[1] || 1); p.ai.aimYaw = p.yaw; p.ai.aimPitch = 0; }
+    this.send(p, { t: 'spawn', x: p.body.x, y: p.body.y, z: p.body.z, yaw: p.yaw, primary: p.primary, mags: p.mags, frags: p.frags, smokes: p.smokes });
+  }
+
+  // ---------- messages from clients ----------
+  handle(p, m) {
+    const t = now();
+    if (t - p.msgWindow > 1) { p.msgWindow = t; p.msgCount = 0; }
+    if (++p.msgCount > 150) return;
+    switch (m.t) {
+      case 'state': return this.onState(p, m);
+      case 'shoot': return this.onShoot(p, m);
+      case 'reload': return this.startReload(p);
+      case 'switch': return this.onSwitch(p, m.weapon);
+      case 'loadout': return this.onLoadout(p, m.primary);
+      case 'nade': return this.onNade(p, m);
+      case 'chat': {
+        const text = String(m.text || '').slice(0, 120).trim();
+        if (text) this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
+        return;
+      }
+      case 'team': {
+        if (this.mode !== 'tdm') return;
+        const to = p.team === 'A' ? 'B' : 'A';
+        if (this.teamCount(to, true) >= 5) return this.send(p, { t: 'toast', text: 'That team is full' });
+        p.team = to;
+        this.balanceBots();
+        this.kill(p, null, 'switch', false, true);
+        this.rosterDirty = true;
+        return;
+      }
+      case 'bots': {
+        if (!this.isPrivate || p.id !== this.hostId) return;
+        this.targetBots = Math.max(0, Math.min(9, m.count | 0));
+        this.balanceBots(); this.broadcastInfo();
+        return;
+      }
+      case 'open': {
+        if (!this.isPrivate || p.id !== this.hostId) return;
+        this.openToPublic = !!m.value; this.broadcastInfo();
+        return;
+      }
+      case 'restart': {
+        if (!this.isPrivate || p.id !== this.hostId) return;
+        this.restartMatch();
+        return;
+      }
+      case 'pong': p.ping = Math.max(0, Math.min(999, Math.round(performance.now() - m.ts))); return;
+    }
+  }
+
+  onState(p, m) {
+    if (!p.alive) return;
+    const t = now();
+    const dt = Math.max(0.016, Math.min(0.5, t - p.lastStateAt));
+    p.lastStateAt = t;
+    const x = +m.x, y = +m.y, z = +m.z;
+    if (![x, y, z].every(Number.isFinite)) return;
+    const b = p.body;
+    const horiz = Math.hypot(x - b.x, z - b.z);
+    const maxMove = PLAYER.slideSpeed * 1.35 * dt + 0.6;
+    // Allow rounding at stair edges, reject positions inside a solid wall.
+    const inside = bodyCollides(MAP_BOXES,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012);
+    if (inside || horiz > maxMove || y > 30 || y < PLATFORM - .1 || Math.abs(x) > MAP_HALF || Math.abs(z) > MAP_HALF) {
+      this.send(p, { t: 'correct', x: b.x, y: b.y, z: b.z });
+      return;
+    }
+    b.x = x; b.y = y; b.z = z;
+    b.crouch = !!m.c;
+    p.yaw = +m.yaw || 0; p.pitch = Math.max(-1.55, Math.min(1.55, +m.pitch || 0));
+    p.ads = !!m.ads;
+  }
+
+  onSwitch(p, w) {
+    if (w !== p.primary && w !== 'pistol') return;
+    if (p.weapon !== w) { p.weapon = w; p.reloadUntil = 0; p.nextFireAt = Math.max(p.nextFireAt, now() + 0.35); }
+  }
+
+  onLoadout(p, primary) {
+    if (!PRIMARIES.includes(primary)) return;
+    p.primary = primary;
+    p.mags[primary] = WEAPONS[primary].mag;
+    p.weapon = primary; p.reloadUntil = 0; p.nextFireAt = now() + 0.5;
+    this.send(p, { t: 'loadout', primary, mag: p.mags[primary] });
+    this.rosterDirty = true;
+  }
+
+  startReload(p) {
+    const w = WEAPONS[p.weapon];
+    if (!p.alive || p.reloadUntil > now() || p.mags[p.weapon] >= w.mag) return;
+    p.reloadUntil = now() + w.reload;
+  }
+
+  finishReloads() {
+    const t = now();
+    for (const p of this.players.values()) {
+      if (p.reloadUntil && t >= p.reloadUntil) {
+        p.mags[p.weapon] = WEAPONS[p.weapon].mag;
+        p.reloadUntil = 0;
+        this.send(p, { t: 'ammo', weapon: p.weapon, mag: p.mags[p.weapon] });
+      }
+    }
+  }
+
+  onShoot(p, m) {
+    if (!p.alive || this.state !== 'playing') return;
+    const w = WEAPONS[m.weapon];
+    if (!w || (m.weapon !== p.primary && m.weapon !== 'pistol')) return;
+    if (p.weapon !== m.weapon) this.onSwitch(p, m.weapon);
+    const t = now();
+    if (p.reloadUntil > t) return;
+    if (t < p.nextFireAt - Math.min(0.05, w.fireDelay * 0.5)) return;
+    if ((p.mags[m.weapon] | 0) <= 0) { this.send(p, { t: 'ammo', weapon: m.weapon, mag: 0 }); return; }
+    const ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
+    if (![ox, oy, oz].every(Number.isFinite)) return;
+    const eyeY = p.body.y + eyeHeight(p.body);
+    if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
+    const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets) : [];
+    if (!dirs.length) return;
+    this.fire(p, w, [ox, oy, oz], dirs, t - (p.ping / 2000) - INTERP_DELAY);
+  }
+
+  // Shared by humans and bots. rewindTime: when the shooter saw the world.
+  fire(p, w, origin, dirs, rewindTime) {
+    const t = now();
+    p.nextFireAt = Math.max(p.nextFireAt, t) + w.fireDelay;
+    if (p.nextFireAt < t + w.fireDelay * 0.5) p.nextFireAt = t + w.fireDelay;
+    p.mags[p.weapon] -= 1;
+    const [ox, oy, oz] = origin;
+    const dmgBy = new Map();
+    const ends = [];
+    for (const d of dirs) {
+      let dx = +d[0], dy = +d[1], dz = +d[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (!Number.isFinite(len) || len < 0.5) continue;
+      dx /= len; dy /= len; dz /= len;
+      const mh = raycastMap(MAP_BOXES, ox, oy, oz, dx, dy, dz, w.range);
+      let bestT = mh ? mh.t : w.range, bestP = null, head = false;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive) continue;
+        if (this.mode === 'tdm' && q.team === p.team) continue;
+        const pos = this.rewound(q, rewindTime);
+        const hb = hitboxes(pos);
+        const th = rayBox(ox, oy, oz, dx, dy, dz, hb.head, bestT);
+        if (th >= 0 && th < bestT) { bestT = th; bestP = q; head = true; }
+        const tb = rayBox(ox, oy, oz, dx, dy, dz, hb.body, bestT);
+        if (tb >= 0 && tb < bestT) { bestT = tb; bestP = q; head = false; }
+      }
+      ends.push([r2(ox + dx * bestT), r2(oy + dy * bestT), r2(oz + dz * bestT), bestP ? 1 : (mh ? 0 : 2), mh && !bestP && mh.normal ? mh.normal : 0]);
+      if (bestP) {
+        let dmg = damageAtDistance(w, bestT) * (head ? w.headMult : 1);
+        const e = dmgBy.get(bestP) || { dmg: 0, head: false };
+        e.dmg += dmg; e.head = e.head || head;
+        dmgBy.set(bestP, e);
+      }
+    }
+    this.broadcast({ t: 'shot', id: p.id, w: w.id, o: [r2(ox), r2(oy), r2(oz)], e: ends });
+    for (const [q, e] of dmgBy) this.damage(q, Math.round(e.dmg), p, w.id, e.head);
+  }
+
+  rewound(q, time) {
+    const h = q.history;
+    if (!h.length || time >= h[h.length - 1].t) return { x: q.body.x, y: q.body.y, z: q.body.z, crouch: q.body.crouch };
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1], b = h[i];
+      if (a.t <= time && time <= b.t) {
+        const k = (time - a.t) / Math.max(1e-6, b.t - a.t);
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, crouch: b.crouch };
+      }
+    }
+    const o = h[0];
+    return { x: o.x, y: o.y, z: o.z, crouch: o.crouch };
+  }
+
+  damage(q, dmg, attacker, weapon, head) {
+    if (!q.alive || dmg <= 0) return;
+    if (now() - q.spawnedAt < 1.5 && attacker && attacker !== q) return; // short spawn protection
+    q.hp -= dmg;
+    q.lastDamage = now();
+    if (attacker && attacker !== q) q.damagers.set(attacker.id, (q.damagers.get(attacker.id) || 0) + dmg);
+    const killed = q.hp <= 0;
+    if (attacker && attacker !== q) this.send(attacker, { t: 'hit', target: q.id, dmg, head, killed });
+    this.send(q, { t: 'dmg', from: attacker ? [r2(attacker.body.x), r2(attacker.body.z)] : null, hp: Math.max(0, q.hp) });
+    if (q.ai && attacker && attacker !== q && !q.ai.target) { q.ai.lastSeen = [attacker.body.x, attacker.body.z]; q.ai.path = null; }
+    if (killed) this.kill(q, attacker, weapon, head);
+  }
+
+  kill(q, attacker, weapon, head, silent) {
+    if (!q.alive) return;
+    q.alive = false; q.hp = 0;
+    q.respawnAt = now() + (silent ? 0.5 : PLAYER.respawnTime);
+    if (silent) { this.rosterDirty = true; return; }
+    q.deaths++;
+    const self = !attacker || attacker === q;
+    if (!self) {
+      attacker.kills++; attacker.score += 100 + (head ? 25 : 0);
+      if (this.mode === 'tdm') this.teamScore[attacker.team]++;
+      for (const [aid, d] of q.damagers) {
+        if (aid === attacker.id || d < 20) continue;
+        const a = this.players.get(aid);
+        if (a) { a.assists++; a.score += 50; this.send(a, { t: 'assist', victim: q.name }); }
+      }
+    }
+    this.broadcast({ t: 'kill', killer: self ? null : attacker.id, victim: q.id, w: weapon, head: !!head });
+    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), respawnIn: PLAYER.respawnTime });
+    this.rosterDirty = true;
+    this.checkWin();
+  }
+
+  // ---------- grenades ----------
+  onNade(p, m) {
+    if (!p.alive || this.state !== 'playing') return;
+    const kind = m.kind === 'smoke' ? 'smoke' : 'frag';
+    const t = now();
+    if (t < p.nextNadeAt) return;
+    if (kind === 'frag' ? p.frags <= 0 : p.smokes <= 0) return;
+    const d = dirFromAngles(+m.yaw || p.yaw, +m.pitch || p.pitch);
+    this.throwNade(p, kind, d);
+  }
+  throwNade(p, kind, d) {
+    if (kind === 'frag') p.frags--; else p.smokes--;
+    p.nextNadeAt = now() + 0.8;
+    const ey = p.body.y + eyeHeight(p.body);
+    const sp = 17;
+    this.nades.push({
+      id: nextEntityId++, kind, owner: p.id, team: p.team,
+      x: p.body.x + d[0] * 0.5, y: ey - 0.1, z: p.body.z + d[2] * 0.5,
+      vx: d[0] * sp + p.body.vx * 0.5, vy: d[1] * sp + 3, vz: d[2] * sp + p.body.vz * 0.5,
+      fuseAt: now() + GRENADES[kind].fuse,
+    });
+    this.send(p, { t: 'nades', frags: p.frags, smokes: p.smokes });
+  }
+
+  stepNades() {
+    const t = now();
+    const sub = 4, dt = DT / sub;
+    const solid = (x, y, z) => {
+      if (y < PLATFORM + 0.08) return true;
+      for (const b of MAP_BOXES) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
+      return false;
+    };
+    for (const n of this.nades) {
+      for (let i = 0; i < sub; i++) {
+        n.vy -= 20 * dt;
+        let nx = n.x + n.vx * dt;
+        if (solid(nx, n.y, n.z)) { n.vx *= -0.4; nx = n.x; }
+        let nz = n.z + n.vz * dt;
+        if (solid(nx, n.y, nz)) { n.vz *= -0.4; nz = n.z; }
+        let ny = n.y + n.vy * dt;
+        if (solid(nx, ny, nz)) { n.vy *= -0.35; n.vx *= 0.65; n.vz *= 0.65; ny = n.y; }
+        n.x = nx; n.y = ny; n.z = nz;
+      }
+    }
+    const done = this.nades.filter((n) => t >= n.fuseAt);
+    if (!done.length) return;
+    this.nades = this.nades.filter((n) => t < n.fuseAt);
+    for (const n of done) {
+      this.broadcast({ t: 'boom', kind: n.kind, x: r2(n.x), y: r2(n.y), z: r2(n.z) });
+      if (n.kind === 'smoke') {
+        this.smokes.push({ id: n.id, x: n.x, y: n.y + 0.45, z: n.z, r: GRENADES.smoke.radius, until: t + GRENADES.smoke.duration });
+        continue;
+      }
+      const owner = this.players.get(n.owner);
+      const g = GRENADES.frag;
+      for (const q of this.players.values()) {
+        if (!q.alive) continue;
+        const cy = q.body.y + 1;
+        const dist = Math.hypot(q.body.x - n.x, cy - n.y, q.body.z - n.z);
+        if (dist > g.radius) continue;
+        if (this.mode === 'tdm' && owner && q !== owner && q.team === owner.team) continue;
+        if (!hasLineOfSight(MAP_BOXES, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
+        let dmg = g.damage * Math.pow(1 - dist / g.radius, 0.7);
+        if (q === owner) dmg *= 0.6;
+        this.damage(q, Math.round(dmg), owner || null, 'frag', false);
+      }
+    }
+  }
+
+  smokeBlocks(ax, ay, az, bx, by, bz) {
+    for (const s of this.smokes) {
+      // segment-sphere test
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const fx = ax - s.x, fy = ay - s.y, fz = az - s.z;
+      const a = dx * dx + dy * dy + dz * dz;
+      const b = 2 * (fx * dx + fy * dy + fz * dz);
+      const c = fx * fx + fy * fy + fz * fz - s.r * s.r * 0.8;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const sq = Math.sqrt(disc);
+      const t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a);
+      if ((t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1) || (t1 < 0 && t2 > 1)) return true;
+    }
+    return false;
+  }
+
+  // ---------- bots ----------
+  botThink(p, t) {
+    const ai = p.ai;
+    const b = p.body;
+    const eye = b.y + eyeHeight(b);
+    let mx = 0, mz = 0, jump = false, crouch = false;
+
+    // perception
+    if (t >= ai.perceiveAt) {
+      ai.perceiveAt = t + 0.2 + Math.random() * 0.1;
+      let best = null, bestD = 1e9;
+      for (const q of this.players.values()) {
+        if (q === p || !q.alive) continue;
+        if (this.mode === 'tdm' && q.team === p.team) continue;
+        const dx = q.body.x - b.x, dz = q.body.z - b.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 85 || d >= bestD) continue;
+        const ang = Math.abs(angleDiff(Math.atan2(-dx, -dz), p.yaw));
+        if (d > 18 && ang > 1.3) continue; // outside field of view
+        const qy = q.body.y + (q.body.crouch ? 0.8 : 1.2);
+        if (!hasLineOfSight(MAP_BOXES, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
+        if (this.smokeBlocks(b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
+        best = q; bestD = d;
+      }
+      if (best && ai.target !== best.id) ai.react = t + 0.3 + Math.random() * 0.45;
+      ai.target = best ? best.id : null;
+      if (best) ai.lastSeen = [best.body.x, best.body.z];
+    }
+
+    const target = ai.target ? this.players.get(ai.target) : null;
+    const w = WEAPONS[p.weapon];
+    if (target && target.alive) {
+      const dx = target.body.x - b.x, dz = target.body.z - b.z;
+      const dist = Math.hypot(dx, dz);
+      const aimY = target.body.y + (target.body.crouch ? 0.75 : 1.25) + (Math.random() < 0.15 ? 0.4 : 0);
+      const wantYaw = Math.atan2(-dx, -dz);
+      const wantPitch = Math.atan2(aimY - eye, dist);
+      const turn = 7 * DT;
+      ai.aimYaw += clamp(angleDiff(wantYaw, ai.aimYaw), -turn, turn);
+      ai.aimPitch += clamp(wantPitch - ai.aimPitch, -turn, turn);
+      p.yaw = ai.aimYaw; p.pitch = ai.aimPitch;
+      // movement: strafe, keep preferred range
+      if (t > ai.strafeUntil) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeUntil = t + 0.5 + Math.random() * 1.1; }
+      const pref = p.weapon === 'sniper' ? 40 : p.weapon === 'shotgun' ? 6 : 18;
+      const fwd = dist > pref + 6 ? 1 : dist < pref - 6 ? -0.6 : 0;
+      const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      mx = fx * fwd + rx * ai.strafe * 0.8; mz = fz * fwd + rz * ai.strafe * 0.8;
+      if (p.weapon === 'sniper') { mx *= 0.3; mz *= 0.3; }
+      if (t < ai.crouchUntil) crouch = true;
+      else if (Math.random() < 0.004) ai.crouchUntil = t + 1 + Math.random();
+      // shooting
+      const err = Math.abs(angleDiff(wantYaw, ai.aimYaw)) + Math.abs(wantPitch - ai.aimPitch);
+      if (p.mags[p.weapon] <= 0) this.startReload(p);
+      else if (t >= ai.react && err < 0.12 && t >= p.nextFireAt && p.reloadUntil <= t && this.state === 'playing') {
+        const extra = p.weapon === 'sniper' ? 0.012 : 0.022 + dist * 0.0006;
+        const spread = w.spreadAds + extra;
+        const dirs = [];
+        for (let i = 0; i < w.pellets; i++) {
+          const yaw = ai.aimYaw + (Math.random() - 0.5) * 2 * spread;
+          const pitch = ai.aimPitch + (Math.random() - 0.5) * 2 * spread;
+          dirs.push(dirFromAngles(yaw, pitch));
+        }
+        this.fire(p, w, [b.x, eye, b.z], dirs, t);
+        if (p.weapon === 'sniper' || p.weapon === 'shotgun') p.nextFireAt += 0.3 + Math.random() * 0.4;
+        else if (Math.random() < 0.08) p.nextFireAt += 0.25 + Math.random() * 0.35; // burst pauses
+      }
+      // occasional grenade at a target behind cover is skipped in v1; throw at close groups
+      if (p.frags > 0 && dist > 10 && dist < 22 && Math.random() < 0.004) {
+        this.throwNade(p, 'frag', dirFromAngles(ai.aimYaw, ai.aimPitch + 0.35));
+      }
+      ai.path = null;
+    } else {
+      // navigate
+      if (!ai.path || ai.pathIdx >= ai.path.length || t > ai.goalAt) {
+        let goal;
+        if (ai.lastSeen && Math.random() < 0.7) { goal = ai.lastSeen; ai.lastSeen = null; }
+        else if (this.mode === 'tdm') {
+          const enemySide = p.team === 'A' ? 1 : -1;
+          const zMin = Math.random() < 0.6 ? -40 : enemySide * 20, zMax = Math.random() < 0.6 ? 40 : enemySide * (MAP_HALF - 3);
+          goal = randomOpenPoint(Math.random, [3-MAP_HALF, Math.min(zMin, zMax), MAP_HALF-3, Math.max(zMin, zMax)]);
+        } else goal = randomOpenPoint();
+        if(b.y<-.12 || ai.crossing){
+          const end=ai.exitSide || 1;
+          if(b.y<-.12){
+            // Recover the route after a firefight in the station.
+            ai.path=[[5.65,b.z],[5.65,end*33.6]];
+          }else{
+            const entry=-end*33.7;
+            ai.path=findPath(b.x,b.z,5.65,entry);
+            if(ai.path)ai.path.push([5.65,entry],[5.65,end*33.6]);
+          }
+          ai.crossing=false;
+        }else ai.path = findPath(b.x, b.z, goal[0], goal[1]);
+        ai.pathIdx = 0;
+        ai.goalAt = t + 25;
+        if (!ai.path) { ai.path = [randomOpenPoint()]; }
+      }
+      const wp = ai.path[ai.pathIdx];
+      const dx = wp[0] - b.x, dz = wp[1] - b.z;
+      const d = Math.hypot(dx, dz);
+      if (d < .48) ai.pathIdx++;
+      else { mx = dx / d; mz = dz / d; }
+      const wantYaw = Math.atan2(-dx, -dz);
+      ai.aimYaw += clamp(angleDiff(wantYaw, ai.aimYaw), -5 * DT, 5 * DT);
+      ai.aimPitch *= 0.9;
+      p.yaw = ai.aimYaw; p.pitch = ai.aimPitch;
+      if (p.mags[p.weapon] < WEAPONS[p.weapon].mag * 0.5) this.startReload(p);
+    }
+    // stuck detection
+    if (t - ai.stuckT > 1.5) {
+      if (Math.hypot(b.x - ai.stuckX, b.z - ai.stuckZ) < 0.6 && (mx || mz)) { jump = true; ai.path = null; ai.strafe *= -1; }
+      ai.stuckX = b.x; ai.stuckZ = b.z; ai.stuckT = t;
+    }
+    stepBody(b, { mx, mz, jump, crouch, slide: false, speedMult: w.moveMult * 0.92 }, DT, MAP_BOXES);
+  }
+
+  // ---------- match flow ----------
+  checkWin() {
+    if (this.state !== 'playing') return;
+    const lim = SCORE_LIMIT[this.mode];
+    let over = now() >= this.endsAt;
+    if (this.mode === 'tdm' && (this.teamScore.A >= lim || this.teamScore.B >= lim)) over = true;
+    if (this.mode === 'ffa') for (const p of this.players.values()) if (p.kills >= lim) over = true;
+    if (!over) return;
+    this.state = 'ended';
+    this.restartAt = now() + 12;
+    let winner;
+    if (this.mode === 'tdm') winner = this.teamScore.A === this.teamScore.B ? 'draw' : (this.teamScore.A > this.teamScore.B ? 'A' : 'B');
+    else {
+      const top = [...this.players.values()].sort((a, b) => b.score - a.score)[0];
+      winner = top ? top.id : null;
+    }
+    for (const p of this.players.values()) if (!p.bot && p.accountKey) { addStats(p.accountKey, p.kills, p.deaths); p.statsSaved = true; }
+    this.broadcast({ t: 'matchEnd', winner, teamScore: this.teamScore, roster: this.roster(), restartIn: 12 });
+  }
+
+  restartMatch() {
+    this.state = 'playing';
+    this.endsAt = now() + MATCH_TIME;
+    this.teamScore = { A: 0, B: 0 };
+    this.nades = []; this.smokes = [];
+    for (const p of this.players.values()) {
+      if (p.statsSaved) p.statsSaved = false;
+      p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0;
+      this.spawn(p);
+    }
+    this.rosterDirty = true;
+    this.broadcast({ t: 'matchStart', room: this.info() });
+  }
+
+  roster() {
+    return [...this.players.values()].map((p) => ({
+      id: p.id, name: p.name, team: p.team, bot: p.bot, acct: !!p.accountKey,
+      k: p.kills, d: p.deaths, a: p.assists, s: p.score, ping: p.bot ? 0 : p.ping, w: p.primary,
+    }));
+  }
+
+  tick() {
+    const t = now();
+    if (this.state === 'ended' && t >= this.restartAt) this.restartMatch();
+    if (this.state === 'playing') this.checkWin();
+    this.finishReloads();
+
+    for (const p of this.players.values()) {
+      if (!p.alive) {
+        if (t >= p.respawnAt && this.state === 'playing') { this.spawn(p); this.rosterDirty = true; }
+        continue;
+      }
+      if (p.bot) this.botThink(p, t);
+      if (p.hp < PLAYER.maxHp && t - p.lastDamage > PLAYER.regenDelay) {
+        p.hp = Math.min(PLAYER.maxHp, p.hp + PLAYER.regenRate * DT);
+        if (!p.bot && Math.floor(p.hp) % 10 === 0) this.send(p, { t: 'hp', hp: Math.round(p.hp) });
+      }
+      if (p.body.y < PLATFORM - 1) this.kill(p, null, 'fall', false);
+      p.history.push({ t, x: p.body.x, y: p.body.y, z: p.body.z, crouch: p.body.crouch });
+      while (p.history.length && t - p.history[0].t > 1.2) p.history.shift();
+    }
+    this.stepNades();
+    if (this.smokes.length) this.smokes = this.smokes.filter((s) => t < s.until);
+
+    // snapshot
+    const pl = [];
+    for (const p of this.players.values()) {
+      pl.push([p.id, r2(p.body.x), r2(p.body.y), r2(p.body.z), r2(p.yaw), r2(p.pitch),
+        (p.alive ? 1 : 0) | (p.body.crouch ? 2 : 0) | (p.ads ? 4 : 0) | (p.reloadUntil > t ? 8 : 0),
+        Math.max(0, Math.round(p.hp)), p.weapon]);
+    }
+    const snap = {
+      t: 'snap', ts: r2(t), p: pl,
+      n: this.nades.map((n) => [n.id, n.kind, r2(n.x), r2(n.y), r2(n.z)]),
+      s: this.smokes.map((s) => [s.id, r2(s.x), r2(s.y), r2(s.z), s.r, r2(s.until - t)]),
+      time: Math.max(0, Math.round(this.endsAt - t)), score: this.teamScore,
+    };
+    const json = JSON.stringify(snap);
+    for (const p of this.players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(json);
+
+    if (this.rosterDirty || t - this.lastRosterAt > 2) {
+      this.rosterDirty = false; this.lastRosterAt = t;
+      this.broadcast({ t: 'roster', list: this.roster(), host: this.hostId });
+      for (const p of this.players.values()) if (p.ws) this.send(p, { t: 'ping', ts: performance.now() });
+    }
+  }
+
+  send(p, obj) {
+    if (p && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(obj));
+  }
+  broadcast(obj, exceptId) {
+    const s = JSON.stringify(obj);
+    for (const p of this.players.values()) if (p.ws && p.id !== exceptId && p.ws.readyState === 1) p.ws.send(s);
+  }
+}
+
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FIRELINE fighters</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
+<style>
+  .names { position: fixed; left: 50%; transform: translateX(-50%); width: min(100vw, 1120px); bottom: 32px; display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; }
+  .names b { display: block; font-weight: 500; font-size: 18px; }
+  .names span { color: var(--text-3); font-size: 13px; }
+  .team { position: fixed; top: 24px; right: 24px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="names" id="names"></div>
+<div class="team seg"><button data-t="A" class="on">Blue</button><button data-t="B">Red</button></div>
+<script type="module">
+import * as THREE from 'three';
+import { makePlayer, setPlayerGun, posePlayer, TEAM_COLORS } from '/js/models.js';
+import { FIGHTERS, WEAPONS, PRIMARIES } from '/shared/weapons.js';
+import { loadWeaponModels } from '/js/weaponModels.js';
+import { loadCharacters } from '/js/characterModels.js';
+import { loadFpsArms } from '/js/fpsArms.js';
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x141415);
+scene.add(new THREE.HemisphereLight(0xdcebf8, 0x4a4238, 1.6));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(4, 8, 6); sun.castShadow = true; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+camera.position.set(0, 1.6, 10.5); camera.lookAt(0, 1.0, 0);
+let models = [];
+function build(team) {
+  models.forEach((m) => scene.remove(m)); models = [];
+  PRIMARIES.forEach((w, i) => {
+    const m = makePlayer(TEAM_COLORS[team], FIGHTERS[w].id);
+    setPlayerGun(m, w);
+    m.position.set((i - 2) * 2.3, 0, 0);
+    m.rotation.y = Math.PI + 0.35;
+    scene.add(m); models.push(m);
+  });
+}
+document.getElementById('names').innerHTML = PRIMARIES.map((w) => `<div><b>${FIGHTERS[w].name}</b><span>${WEAPONS[w].name} · ${FIGHTERS[w].role}</span></div>`).join('');
+document.querySelectorAll('.team button').forEach((b) => b.onclick = () => { document.querySelectorAll('.team button').forEach((x) => x.classList.toggle('on', x === b)); build(b.dataset.t); });
+await loadWeaponModels();
+await loadCharacters();
+await loadFpsArms();
+build('A');
+window.__fx = { camera, get models() { return models; }, spin: true };
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now();
+(function loop() {
+  requestAnimationFrame(loop);
+  const t = performance.now(), dt = (t - last) / 1000; last = t;
+  models.forEach((m, i) => { if (window.__fx.spin) m.rotation.y = Math.PI + Math.sin(t / 1600 + i) * 0.5; posePlayer(m, { speed: 0, crouch: false, pitch: 0, dt, alive: true }); });
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
