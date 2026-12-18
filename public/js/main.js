@@ -25,6 +25,9 @@ A.setVolume(settings.vol);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 let quality=1;
+// the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
+// so the canvas is not rebuilt (flicker) every second
+let qualityHoldUntil=0, lowStreak=0, highStreak=0;
 const baseRatio=()=>Math.min(devicePixelRatio,1.25,1440/innerWidth,900/innerHeight);
 renderer.setPixelRatio(baseRatio());
 renderer.shadowMap.enabled = true;
@@ -149,6 +152,7 @@ function onMsg(m) {
 // ---------------- entering / leaving ----------------
 function enterGame(room, you) {
   G.inGame = true; G.room = room; G.team = you.team; G.matchEnded = false;
+  qualityHoldUntil = performance.now() + 5000; lowStreak = highStreak = 0;
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
   $('menuError').textContent = '';
   closeModals(); showcase.setActive(false); document.body.classList.remove('in-menu');
@@ -707,8 +711,15 @@ function frame() {
     meter.style.display=G.inGame?'':'none';
     const fps=1000*frames/(tNow-since);
     if(G.inGame&&!document.hidden){
-      const next=Math.min(1,Math.max(.84,quality+(fps<34?-.095:fps>54?.035:0)));
-      if(next!==quality){quality=next;resize();}
+      if(tNow<qualityHoldUntil){lowStreak=highStreak=0;} // shader and model loading right after Play is not a real FPS reading
+      else{
+        lowStreak=fps<34?lowStreak+1:0;
+        highStreak=fps>54?highStreak+1:0;
+        let next=quality;
+        if(lowStreak>=3)next=Math.max(.84,quality-.095);
+        else if(highStreak>=6)next=Math.min(1,quality+.035);
+        if(next!==quality){quality=next;resize();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
+      }
     }
     frames=0;since=tNow;
   }
@@ -1260,12 +1271,55 @@ function panFor(p) {
   return right.dot(d.divideScalar(len)) * 0.8;
 }
 
+// Compile the shaders a match needs (skinned characters, first-person arms and gun, name tags) while the
+// player is still in the menu. Otherwise the first frame after Play compiles them all at once and freezes.
+let warmPending = 2;
+async function warmShaders() {
+  const temp = [];
+  try {
+    await world.ready;
+    if (G.inGame) return; // a match already started: nothing to gain
+    // every fighter with every gun a bot can carry, as seen in third person
+    const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
+    for (const w of PRIMARIES) {
+      const m = makePlayer(playerColor('A', 'warm'), fighterOf(w));
+      m.position.copy(ahead);
+      scene.add(m); temp.push(m);
+      for (const g of Object.keys(WEAPONS)) setPlayerGun(m, g);
+    }
+    const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
+    await renderer.compileAsync(scene, camera);
+    drawProbe(scene, camera);
+    // first-person arms and gun for every weapon (kept in the cache, so Play does not have to build them either)
+    if (fpsArmsReady() && !G.inGame) { // (never touch the viewmodel of a match that is already running)
+      vmScene.environment = scene.environment;
+      const holders = [];
+      for (const g of Object.keys(WEAPONS)) {
+        let fv = fpsCache.get(g);
+        if (!fv) { fv = makeFpsViewmodel(g); if (fv) fpsCache.set(g, fv); }
+        if (fv) { vmScene.add(fv.holder); holders.push(fv.holder); }
+      }
+      vmScene.add(vmFlash); holders.push(vmFlash);
+      await renderer.compileAsync(vmScene, vmCamera);
+      if (!G.inGame) drawProbe(vmScene, vmCamera);
+      for (const h of holders) vmScene.remove(h);
+    }
+  } catch (e) { console.warn('shader warm-up skipped', e); }
+  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; probe.dispose(); }
+}
+// draws into a 1x1 target: puts textures and geometry on the GPU without showing anything on screen
+const probe = new THREE.WebGLRenderTarget(1, 1);
+function drawProbe(sc, cam) {
+  renderer.setRenderTarget(probe); renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(null);
+}
+const warmDone = () => { if (--warmPending === 0) warmShaders(); };
+
 // swap in the real weapon models and rigged characters once they arrive
 loadFpsArms().then(() => {
   if (G.inGame && G.alive) buildViewmodel();
   for (const r of G.remotes.values()) r.model.userData.gunId = null; // characters take the same guns
   showcase.refresh();
-});
+}).finally(warmDone);
 loadWeaponModels().then(() => {
   if (G.inGame && G.alive) buildViewmodel();
   for (const r of G.remotes.values()) r.model.userData.gunId = null;
@@ -1273,7 +1327,7 @@ loadWeaponModels().then(() => {
   for (const r of G.remotes.values()) { r.fighter = null; r.name = null; refreshRemoteTag(r); }
   showcase.refresh();
   if (G.inGame && G.alive) buildViewmodel(); // switch to the character's own arms
-});
+}).finally(warmDone);
 document.title = GAME_NAME;
 window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
