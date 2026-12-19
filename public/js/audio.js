@@ -32,7 +32,7 @@ function loadSamples() {
 }
 // which recording and playback rate each weapon uses
 const SAMPLE_FOR = {
-  smg: ['smg_shot', 1.0], pistol: ['smg_shot', 1.22],
+  smg: ['ar_shot', 1.14], pistol: ['smg_shot', 1.22],
   ar: ['ar_shot', 1.0], lmg: ['ar_shot', 0.8],
   shotgun: ['shotgun_shot', 1.0], sniper: ['sniper_shot', 1.0],
 };
@@ -102,6 +102,10 @@ export function playShot(weapon, dist = 0, pan = 0) {
   if (sm && samples[sm[0]]) {
     const att0 = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
     playSample(sm[0], { rate: sm[1], vol: s.vol * att0 * 0.9, pan, dist, send: Math.min(0.9, 0.25 + (near ? 0 : dist / 80)) });
+    if (weapon === 'smg') { // the thin "tak" recording only as a light top layer over the fuller rifle shot + a body thump
+      playSample('smg_shot', { rate: 0.9, vol: s.vol * att0 * 0.35, pan, dist, send: 0.2 });
+      tone(out(s.vol * att0 * 0.55, pan), { f0: 190, f1: 70, dur: 0.09, vol: 0.7 });
+    }
     if (weapon === 'lmg' || weapon === 'shotgun') tone(out(s.vol * att0 * 0.5, pan), { f0: s.thump[0], f1: s.thump[1], dur: s.thump[2], vol: 0.6 }); // extra low end
     if (near && s.pump) playSample('sniper_bolt', { rate: 1.15, vol: 0.55, delay: 0.5 });
     return;
