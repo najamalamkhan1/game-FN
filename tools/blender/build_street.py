@@ -18,16 +18,16 @@ def flat_mat(name, color, rough=0.6, metal=0.0, emit=None):
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = color
     b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
-    if emit: b.inputs["Emission Color"].default_value = emit; b.inputs["Emission Strength"].default_value = 1.2
+    if emit: b.inputs["Emission Color"].default_value = emit; b.inputs["Emission Strength"].default_value = 0.55
     return m
 
 M = {
-  'asphalt': img_mat('asphalt', 'asphalt.jpg', 0.95),
-  'pave': img_mat('pave', 'pavement.jpg', 0.9),
-  'brick1': img_mat('brick1', 'brick.jpg', 0.9),
-  'brick2': img_mat('brick2', 'brick.jpg', 0.9, (0.78, 0.72, 0.68, 1)),
-  'plaster1': img_mat('plaster1', 'plaster.jpg', 0.95, (0.95, 0.88, 0.76, 1)),
-  'plaster2': img_mat('plaster2', 'plaster.jpg', 0.95, (0.72, 0.8, 0.82, 1)),
+  'asphalt': img_mat('asphalt', 'asphalt.jpg', 0.95, (0.5, 0.52, 0.58, 1)),
+  'pave': img_mat('pave', 'pave.jpg', 0.9, (0.8, 0.82, 0.88, 1)),
+  'brick1': img_mat('brick1', 'brick1.jpg', 0.9),
+  'brick2': img_mat('brick2', 'brick2.jpg', 0.9),
+  'plaster1': img_mat('plaster1', 'plaster1.jpg', 0.95),
+  'plaster2': img_mat('plaster2', 'plaster2.jpg', 0.95),
   'frame': flat_mat('frame', (0.78, 0.76, 0.7, 1), 0.7),
   'dark': flat_mat('dark', (0.08, 0.08, 0.09, 1), 0.7, 0.4),
   'glass': flat_mat('glass', (0.07, 0.1, 0.13, 1), 0.12),
@@ -36,7 +36,7 @@ M = {
   'metal': flat_mat('metal', (0.16, 0.17, 0.18, 1), 0.5, 0.7),
   'roof': flat_mat('roof', (0.12, 0.12, 0.13, 1), 0.95),
 }
-TILE = {'asphalt': 6.0, 'pave': 4.0, 'brick1': 2.0, 'brick2': 2.0, 'plaster1': 4.0, 'plaster2': 4.0}
+TILE = {'asphalt': 3.0, 'pave': 2.0, 'brick1': 2.0, 'brick2': 2.0, 'plaster1': 2.5, 'plaster2': 2.5}
 bms = {k: bmesh.new() for k in M}
 uvl = {k: bms[k].loops.layers.uv.new("UVMap") for k in M}
 
