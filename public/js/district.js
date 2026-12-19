@@ -14,7 +14,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     return t;
   }
   const map=tile('Diffuse');map.colorSpace=THREE.SRGBColorSpace;
-  const pavement=new THREE.MeshStandardMaterial({map,normalMap:tile('nor_gl'),normalScale:new THREE.Vector2(.65,.65),roughnessMap:tile('Rough')});
+  const pavement=new THREE.MeshStandardMaterial({map,color:0x9a9692,/* tint the beige mock ground towards the factory asphalt so the seams blend */normalMap:tile('nor_gl'),normalScale:new THREE.Vector2(.65,.65),roughnessMap:tile('Rough')});
   function batch(list,material,tile=1){
     const m=new THREE.Mesh(boxGeometry(list,tile),material);
     m.castShadow=m.receiveShadow=true;scene.add(m);meshes.push(m);return m;
