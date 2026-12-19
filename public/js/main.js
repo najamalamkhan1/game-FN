@@ -47,6 +47,7 @@ $('btnPlay').disabled=true; $('btnPlay').textContent='Loading map…';
 world.ready.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
   G.mapReady=true; renderParty();
+  window.__mapReady=Math.round(performance.now()); // debugging aid: when the Play button unlocked
 }).catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
