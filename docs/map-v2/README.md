@@ -252,7 +252,8 @@ Real FPS (second run): metro steps from the top 23, broken steps 25, platform 27
 5. Hall rebuilt (shell; interior kept) ✔
 6. Factory exterior shell (interior and collision unchanged)
 7. Metro entrances; unified lighting and materials
-8. Performance pass, full checks, switch default (`?map=v1` kept for a week)
+8. Performance pass, full checks, switch default (`?map=v1` kept for a week). The default was switched early,
+   on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map; the performance pass is still to do
 
 ### Phase 4 follow-up: the tankers as battlefield wrecks (user request)
 

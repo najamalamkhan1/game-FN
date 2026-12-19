@@ -3,21 +3,19 @@
 Browser multiplayer FPS. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
 Client: Three.js r170 in `public/js`. Shared map, weapons and physics in `shared/`.
 
-## The new map (map v2) is behind a URL flag
+## The new map (map v2) is the default
 
-The realistic rebuild of the map is in the repo but is NOT the default yet. To see it, open the game with
-`?map=v2`:
+Since 2026-12-19 the realistic rebuild of the map (map v2) is what the game shows: http://localhost:3000
+The old map is still there for comparison with `?map=v1`: http://localhost:3000/?map=v1
 
-- http://localhost:3000/?map=v2
-
-Without the flag you get the old map (v1). When a developer pulls and asks "where is the new map", tell them
-this first. The flag is read in `public/js/district.js` (`MAP_V2`).
+The flag is read in `public/js/district.js` and `public/js/props.js` (`MAP_V2` is true unless `?map=v1`).
+When a developer pulls and asks where the old map went, tell them `?map=v1`.
 
 ## Rules for map v2 work
 
 - Never change collision or spawns in `shared/map.js` (`MAP_BOXES`, 753 boxes). Map v2 is visual only;
   server and client share that file. Every v2 piece sits on the same boxes.
-- Keep v2 code behind `MAP_V2` (`if (MAP_V2) ...`), so `?map=v1` (no flag) still shows the old map.
+- Keep v2 code behind `MAP_V2` (`if (MAP_V2) ...`), so `?map=v1` still shows the old map.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.
 - Plan, phases, checks, FPS numbers and screenshots: `docs/map-v2/README.md`. Read it before changing
@@ -40,8 +38,9 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 
 ## Checking a change
 
-- Headless screenshots: `node tools/mapv2/shots.mjs <label> map=v2` writes `docs/map-v2/shots/<label>/`.
-- Look at the result in the real game with `?map=v2`, and check the browser console for errors.
+- Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/` (add `map=v1`
+  for the old map).
+- Look at the result in the real game, and check the browser console for errors.
 
 ## Git
 

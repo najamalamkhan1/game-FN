@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
 
-const MAP_V2 = new URLSearchParams(globalThis.location?.search ?? '').get('map') === 'v2';
+const MAP_V2 = new URLSearchParams(globalThis.location?.search ?? '').get('map') !== 'v1'; // v2 is the default
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
   'cement_bag', 'plastic_crate_01', 'street_lamp_01'];

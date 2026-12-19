@@ -7,8 +7,8 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
 const base='/models/district/';
-// Map v2 (realistic rebuild, docs/map-v2): ?map=v2 swaps in the rebuilt pieces; collision is unchanged.
-export const MAP_V2=new URLSearchParams(location.search).get('map')==='v2';
+// Map v2 (realistic rebuild, docs/map-v2) is the default; ?map=v1 shows the old map. Collision is the same in both.
+export const MAP_V2=new URLSearchParams(location.search).get('map')!=='v1';
 export function district(scene,renderer,sun,meshes,boxGeometry){
   const loader=new THREE.TextureLoader();
   function tile(file){
