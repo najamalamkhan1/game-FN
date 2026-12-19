@@ -93,7 +93,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   const lighting=new RGBELoader().loadAsync(base+'yard.hdr').then(tex=>{
     tex.mapping=THREE.EquirectangularReflectionMapping;
     scene.environment=tex;
-    scene.environmentIntensity=.36;
+    scene.environmentIntensity=.55;
   });
   let station;
   const outside=[];
