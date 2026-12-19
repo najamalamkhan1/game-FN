@@ -150,37 +150,56 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
 }
 
 // ---------------- skyline beyond the boundary: textured blocks instead of bare grey boxes ----------------
-function facadeTexture(base, rows, cols, seed) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+function facadeTexture(base, rows, cols, seed, brick) {
+  const W = 512, H = 1024;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = base; g.fillRect(0, 0, 256, 512);
-  for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.06})`; g.fillRect(rnd() * 256, rnd() * 512, 2, 2); }
-  const cw = 256 / cols, rh = 512 / rows;
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  // brick or render surface with per-brick colour variation and mortar
+  const bw = 16, bh = 8;
+  for (let y = 0; y < H / bh; y++) for (let x = -1; x < W / bw; x++) {
+    const o = (y % 2) * bw / 2, v = (rnd() - 0.5) * (brick ? 46 : 14);
+    g.fillStyle = v > 0 ? `rgba(255,235,210,${v / 255})` : `rgba(0,0,0,${-v / 255})`;
+    g.fillRect(x * bw + o + 1, y * bh + 1, bw - 1, bh - 1);
+  }
+  if (brick) { g.fillStyle = 'rgba(40,32,28,.35)'; for (let y = 0; y < H / bh; y++) g.fillRect(0, y * bh, W, 1); }
+  const cw = W / cols, rh = H / rows;
   for (let y = 0; y < rows; y++) {
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y * rh + rh - 4, 256, 3); // floor line
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, y * rh + rh - 6, W, 5);      // floor band
+    g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, y * rh + rh - 11, W, 2);
     for (let x = 0; x < cols; x++) {
-      const lit = rnd() < 0.12;
-      g.fillStyle = lit ? '#c9b98a' : rnd() < 0.5 ? '#2b3338' : '#38434a';
-      g.fillRect(x * cw + cw * 0.18, y * rh + rh * 0.2, cw * 0.64, rh * 0.52);
-      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x * cw + cw * 0.18, y * rh + rh * 0.2, cw * 0.64, 2);
+      const wx = x * cw + cw * 0.2, wy = y * rh + rh * 0.16, ww = cw * 0.6, wh = rh * 0.56;
+      const lit = rnd() < 0.1, state = rnd();
+      const gl = g.createLinearGradient(0, wy, 0, wy + wh);        // sky reflection on the glass
+      if (lit) { gl.addColorStop(0, '#e8d6a0'); gl.addColorStop(1, '#b8a070'); }
+      else { gl.addColorStop(0, state < 0.5 ? '#5d7684' : '#465a66'); gl.addColorStop(1, '#1d262c'); }
+      g.fillStyle = '#d9d3c7'; g.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);   // frame
+      g.fillStyle = gl; g.fillRect(wx, wy, ww, wh);
+      if (!lit && state > 0.75) { g.fillStyle = 'rgba(200,190,170,.55)'; g.fillRect(wx, wy, ww, wh * (0.3 + rnd() * 0.4)); } // curtain
+      g.fillStyle = '#d9d3c7'; g.fillRect(wx + ww / 2 - 2, wy, 4, wh); g.fillRect(wx, wy + wh * 0.45, ww, 3); // mullions
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(wx - 8, wy + wh + 5, ww + 16, 6);   // sill + shadow
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(wx - 5, wy - 5, ww + 10, 4);
     }
   }
-  const grad = g.createLinearGradient(0, 380, 0, 512); grad.addColorStop(0, 'rgba(30,25,20,0)'); grad.addColorStop(1, 'rgba(30,25,20,.45)');
-  g.fillStyle = grad; g.fillRect(0, 0, 256, 512);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  // rain streaks and a dirty base
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(20,16,12,${0.04 + rnd() * 0.07})`; g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 3, 40 + rnd() * 160); }
+  const grad = g.createLinearGradient(0, H * 0.75, 0, H); grad.addColorStop(0, 'rgba(30,25,20,0)'); grad.addColorStop(1, 'rgba(30,25,20,.5)');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   return t;
 }
 function backdrop(scene) {
-  const palette = ['#8d8478', '#a08f7d', '#7a7f84', '#94877a', '#6f6a66', '#9a9488'];
-  const mats = palette.map((p, i) => new THREE.MeshLambertMaterial({ map: facadeTexture(p, 8, 4, 1000 + i * 77) }));
-  const roofMat = new THREE.MeshLambertMaterial({ color: 0x4a4a4c });
-  const capMat = new THREE.MeshLambertMaterial({ color: 0x5e5a55 });
+  const palette = [['#8a5a46', 1], ['#a08f7d', 0], ['#7a7f84', 0], ['#7d4c3c', 1], ['#9a9488', 0], ['#6e5a50', 1]];
+  const mats = palette.map(([p, br], i) => new THREE.MeshLambertMaterial({ map: facadeTexture(p, 8, 4, 1000 + i * 77, br) }));
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x3e3e40 });
+  const capMat = new THREE.MeshLambertMaterial({ color: 0x77716a });
   let k = 0;
+  // blocks sit exactly one bay-multiple wide with a 2 m gap, so no faces overlap or fight
   const block = (x, z, w, d, h) => {
     const mat = mats[k++ % mats.length];
     const geo = new THREE.BoxGeometry(w, h, d);
-    // scale UVs so one window bay is about 3 m wide and one floor about 3.2 m tall
+    // one texture tile = 12 m wide x 25.6 m tall (4 bays, 8 floors)
     const uv = geo.attributes.uv, n = geo.attributes.normal;
     for (let i = 0; i < uv.count; i++) {
       const side = Math.abs(n.getX(i)) > 0.5 ? d : w;
@@ -188,17 +207,19 @@ function backdrop(scene) {
     }
     const m = new THREE.Mesh(geo, [mat, mat, roofMat, roofMat, mat, mat]);
     m.position.set(x, h / 2 - 0.5, z); scene.add(m);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.6, d + 0.4), capMat); // roof parapet
-    cap.position.set(x, h - 0.2, z); scene.add(cap);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.5, d + 0.3), capMat); // cornice
+    cap.position.set(x, h - 0.5 + 0.25 + 0.01, z); scene.add(cap);
     if (k % 3 === 0) { // rooftop plant room
       const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.3, 2.4, d * 0.3), capMat);
-      box.position.set(x + w * 0.15, h + 1.1, z - d * 0.1); scene.add(box);
+      box.position.set(x + w * 0.15, h + 0.95, z - d * 0.1); scene.add(box);
     }
   };
+  const hs = [12.8, 19.2, 16, 22.4, 12.8, 25.6, 16];
   for (const s of [-1, 1]) {
-    for (let x = -42; x <= 42; x += 12) block(x + (k % 2) * 1.5, s * (56 + (k % 3) * 2), 11, 12, 12 + ((k * 7) % 4) * 4);
-    for (let z = -36; z <= 36; z += 12) block(58 + (k % 3) * 2, z, 12, 11, 11 + ((k * 5) % 4) * 4); // east side
+    let i = 0;
+    for (let x = -42; x <= 42; x += 14) block(x, s * (58 + (i % 3) * 2), 12, 12, hs[(i++ * 3 + (s > 0 ? 2 : 0)) % hs.length]);
   }
+  { let i = 0; for (let z = -35; z <= 35; z += 14) block(60 + (i % 3) * 2, z, 12, 12, hs[(i++ * 5 + 1) % hs.length]); } // east side, built once
   // ground beyond the walls, so the yard never looks like it floats
   // only outside the walls: inside, the metro stairwells open below ground level
   const groundMat = new THREE.MeshLambertMaterial({ color: 0x5d5a55 });
