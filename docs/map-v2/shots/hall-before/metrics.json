@@ -1,0 +1,31 @@
+{
+  "label": "hall-before",
+  "query": "?map=v2",
+  "metrics": {
+    "h1-out-west": {
+      "calls": 444,
+      "triangles": 2148418
+    },
+    "h2-out-sw": {
+      "calls": 531,
+      "triangles": 2398808
+    },
+    "h3-in-centre": {
+      "calls": 397,
+      "triangles": 2168782
+    },
+    "h4-in-roof": {
+      "calls": 269,
+      "triangles": 1830342
+    },
+    "h5-in-south": {
+      "calls": 479,
+      "triangles": 2500564
+    },
+    "h6-out-east": {
+      "calls": 547,
+      "triangles": 2757550
+    }
+  },
+  "errors": []
+}

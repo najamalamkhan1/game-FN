@@ -92,7 +92,7 @@ export function buildWorld(scene, renderer) {
   const meshes = [];
   const meshesFor = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); };
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
-  if (MAP_V2) CUSTOM.add('boundary'); // drawn by mapv2/ground.glb
+  if (MAP_V2) { CUSTOM.add('boundary'); CUSTOM.add('warehouse'); } // drawn by mapv2/ground.glb and mapv2/hall.glb
   const modelled = new Set(MAP_V2 ? hollowContainers().flatMap((s) => s.boxes) : []); // v2: container model (props.js)
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
   addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));

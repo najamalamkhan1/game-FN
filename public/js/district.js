@@ -69,9 +69,11 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       detail(steel,45.64*s,2.65,i,.25,5.3,.24);
       detail(0xa79c79,i,.008,s*39,3.4,.012,.14);
     }
-    for(const z of [-16,16])detail(steel,26,7.9,z,15,.32,.42);
-    for(let z=-16;z<=16;z+=4)detail(steel,26+7.18*s,4,z,.32,8.2,.34);
-    for(let j=0;j<3;j++)detail(steel,26+7.17*s,1+j*2.8,0,.16,.2,34);
+    if(!MAP_V2){ // v2: the hall's walls, columns and rails are mapv2/hall.glb
+      for(const z of [-16,16])detail(steel,26,7.9,z,15,.32,.42);
+      for(let z=-16;z<=16;z+=4)detail(steel,26+7.18*s,4,z,.32,8.2,.34);
+      for(let j=0;j<3;j++)detail(steel,26+7.17*s,1+j*2.8,0,.16,.2,34);
+    }
   }
   // Repeated pallet stacks and timber slats, batched by finish.
   for(const [x,z] of [[-3,4],[12,6],[16,-18],[20,26],[-10,29],[38,-12],[-32,6],[2,16]]){
@@ -116,6 +118,10 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         }
         mat.metalness=.08;mat.roughness=.82;
         mat.color.setScalar(name==='factory'?1.28:1.18);
+        if(MAP_V2&&name==='hall'&&mat.name==='Material.001'){ // v2: the sloped roof soffits were cracked rock, now the wall cladding
+          const t=loader.load('/models/mapv2/hall_cladding.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;
+          t.repeat.set(6,3);t.anisotropy=4;mat.map=t;mat.color.setScalar(.95);
+        }
         if(mat.map && !mat.transparent && !mat.emissiveMap){
           m.material=new THREE.MeshLambertMaterial({map:mat.map,color:mat.color,side:mat.side,
             alphaTest:mat.alphaTest,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
@@ -156,6 +162,17 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     });
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   }) : null;
+  // v2: the hall's shell (its eight wall boxes), see docs/map-v2
+  const v2Hall=MAP_V2 ? gltf.loadAsync('/models/mapv2/hall.glb').then(({scene:h})=>{
+    h.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=o.receiveShadow=true;
+      const m=o.material;
+      for(const t of [m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=8;
+      m.side=THREE.FrontSide;
+    });
+    scene.add(h);renderer.shadowMap.needsUpdate=true;
+  }) : null;
   // v2: modular-kit city ring outside the wall (replaces backdrop(), see docs/map-v2)
   const v2City=MAP_V2 ? gltf.loadAsync('/models/mapv2/city.glb').then(({scene:c})=>{
     // Seen from 50 m and more: cheap Lambert shading (colour map only) and no shadow lookups,
@@ -177,7 +194,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     });
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   }) : null;
-  const ready=Promise.all([v2Ground,v2City,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
+  const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;

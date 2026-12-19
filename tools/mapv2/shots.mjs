@@ -11,7 +11,14 @@ const query = process.argv[3] ? '?' + process.argv[3] : '';
 const out = new URL(`../../docs/map-v2/shots/${label}/`, import.meta.url);
 mkdirSync(out, { recursive: true });
 
-export const POSES = [
+export const POSES = process.env.HALLPOSES ? [
+  ['h1-out-west', [11, 1.7, 1], [26, 4, 1]],
+  ['h2-out-sw', [13, 2, -25], [26, 3, -10]],
+  ['h3-in-centre', [26, 1.7, 0], [26, 2.2, 14]],
+  ['h4-in-roof', [26, 1.7, -2], [26, 8, 5]],
+  ['h5-in-south', [26, 1.7, 14], [26, 2, -12]],
+  ['h6-out-east', [43, 2, 14], [30, 4, 0]],
+] : [
   ['01-spawn-a', [0, 1.7, -42], [0, 1.5, 0]],
   ['02-spawn-b', [0, 1.7, 42], [0, 1.5, 0]],
   ['03-yard-east', [2, 1.7, -2], [20, 1.5, -2]],

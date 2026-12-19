@@ -175,6 +175,31 @@ Real FPS (browser pane shown, bots match; second run, the first run after loadin
 
 Left for later: crates are still textured boxes (the Poly Haven crate models are long and flat, they would need stacking to fill the 1.3–2.4 m crate boxes); wrecks stay the covered car until the rusty car source is decided.
 
+## Phase 5: hall
+
+The hall's interior (machinery, roof trusses, floor) stays `public/models/district/hall.glb`, which the
+169 hall proxy boxes were made from. Its shell, the eight `warehouse` boxes, is rebuilt:
+
+Build: `bash tools/mapv2/build.sh hall <kit_dir> warehouse <kitwork_dir>` (script `tools/blender/build_mapv2_hall.py`).
+`kitwork_dir` holds `cladding_{diff,nor,arm}.jpg`, the corrugated sheet cut from Poly Haven's
+rollershutter_door maps (x 4..690, y 262..630 of the 1k maps, resized to 1024x512). Output
+`public/models/mapv2/hall.glb`, 1.2 MB, 14k triangles.
+
+- Each wall is one object exactly on its box (validator: warehouse 8/8, PASS). Painted steel cladding
+  (graphite below 2.6 m, light grey above, light grey inside) with grime and rain streaks by vertex colour,
+  concrete plinth to 0.6 m, steel columns every 4.25 m and glazing bars standing 4 cm proud,
+  a clerestory strip at 5.3–6.5 m on the long walls (lit from inside), fascia, hazard-striped door jambs
+  and lintel, shutter housings over both doorways.
+- Decor: gutters, eight downpipes, six floodlights (Poly Haven security_light).
+- In the game (`?map=v2`): the box-drawn walls and the old steel frame details are not built
+  (`world.js` CUSTOM, `district.js`), and the sloped roof soffits of hall.glb (`Material.001`, a cracked rock
+  texture) get the cladding texture (`public/models/mapv2/hall_cladding.jpg`).
+- Shot poses for the hall: `HALLPOSES=1 node tools/mapv2/shots.mjs <label> map=v2` (h1..h6);
+  before and after in `shots/hall-before`, `shots/hall-after`.
+
+Real FPS (second run): hall inside 29, hall centre 39, hall south 33, outside south-west 39, yard east 33,
+truck lane 28; level with phase 4.
+
 ## Phases
 
 0. Baseline ✔
@@ -182,7 +207,7 @@ Left for later: crates are still textured boxes (the Poly Haven crate models are
 2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire ✔
 3. Outer city ring from the modular kit (replaces the canvas backdrop) ✔
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins ✔ (crates and wrecks pending, see above)
-5. Hall rebuilt
+5. Hall rebuilt (shell; interior kept) ✔
 6. Factory exterior shell (interior and collision unchanged)
 7. Metro entrances; unified lighting and materials
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week)
