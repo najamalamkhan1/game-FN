@@ -1,5 +1,5 @@
 // Synthesized sound effects with Web Audio (no audio files).
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, verb = null;
 export const audioSettings = { volume: 0.6 };
 
 export function initAudio() {
@@ -12,6 +12,12 @@ export function initAudio() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // short synthetic room/outdoor tail shared by all gunshots (decaying stereo noise)
+  const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const ch = ir.getChannelData(c); for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  verb = ctx.createConvolver(); verb.buffer = ir;
+  const wet = ctx.createGain(); wet.gain.value = 0.55;
+  verb.connect(wet); wet.connect(master);
 }
 export function setVolume(v) { audioSettings.volume = v; if (master) master.gain.value = v; }
 
@@ -47,26 +53,43 @@ function tone(dest, { f0, f1, dur, type = 'sine', vol = 1, delay = 0 }) {
   o.start(t); o.stop(t + dur + 0.02);
 }
 
+// Every gun is three layers: a sharp "crack" (high band, very short), a "body" (mid noise) and a
+// "thump" (falling sine), plus a tail sent into the shared reverb. Numbers are per weapon.
 const GUN = {
-  smg: { freq: 2600, dur: 0.11, thump: 140, vol: 0.55 },
-  ar: { freq: 1900, dur: 0.16, thump: 110, vol: 0.7 },
-  lmg: { freq: 1500, dur: 0.18, thump: 95, vol: 0.75 },
-  shotgun: { freq: 1100, dur: 0.32, thump: 70, vol: 0.95 },
-  sniper: { freq: 1300, dur: 0.5, thump: 60, vol: 1.0 },
-  pistol: { freq: 2300, dur: 0.12, thump: 160, vol: 0.55 },
+  smg:     { crack: [5200, 0.025], body: [1400, 0.09], thump: [210, 85, 0.07],  tail: 0.35, vol: 0.5,  pitch: 1.12 },
+  ar:      { crack: [4200, 0.03],  body: [900, 0.14],  thump: [150, 58, 0.1],   tail: 0.55, vol: 0.68 },
+  lmg:     { crack: [3300, 0.035], body: [620, 0.18],  thump: [110, 42, 0.16],  tail: 0.65, vol: 0.78, rattle: true },
+  shotgun: { crack: [2600, 0.05],  body: [420, 0.3],   thump: [90, 34, 0.26],   tail: 0.9,  vol: 1.0,  pump: true },
+  sniper:  { crack: [7000, 0.05],  body: [520, 0.34],  thump: [80, 28, 0.4],    tail: 1.6,  vol: 1.0,  bolt: true },
+  pistol:  { crack: [3600, 0.025], body: [1700, 0.1],  thump: [240, 100, 0.07], tail: 0.4,  vol: 0.55 },
 };
 
 // dist in meters (0 = local player), pan -1..1
 export function playShot(weapon, dist = 0, pan = 0) {
   if (!ctx) return;
   const s = GUN[weapon] || GUN.ar;
-  const att = dist <= 0 ? 1 : Math.max(0.03, 1 / (1 + dist * 0.06));
-  const muffle = dist <= 0 ? 1 : Math.max(0.25, 1 - dist / 140);
+  const near = dist <= 0;
+  const att = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
+  const air = near ? 1 : Math.max(0.18, 1 - dist / 120);          // distance eats the highs first
+  const vary = 0.94 + Math.random() * 0.12;                         // no two shots identical
   const o = out(s.vol * att, pan);
-  noise(o, { dur: s.dur, freq: s.freq * muffle, q: 0.7, vol: 1 });
-  noise(o, { dur: s.dur * 1.8, freq: 600 * muffle, q: 0.5, vol: 0.5 });
-  tone(o, { f0: s.thump * 2, f1: s.thump * 0.6, dur: 0.12, vol: 0.9 });
-  if (weapon === 'sniper' && dist <= 0) noise(o, { dur: 0.08, freq: 3000, type: 'highpass', vol: 0.3, delay: 0.45 });
+  // send to the reverb: far shots are mostly tail
+  const send = ctx.createGain(); send.gain.value = Math.min(1, s.tail * (near ? 0.5 : 0.5 + dist / 60));
+  o.connect(send); send.connect(verb);
+  const p = (s.pitch || 1) * vary;
+  noise(o, { dur: s.crack[1], freq: s.crack[0] * air, type: 'highpass', attack: 0.0006, vol: 0.7 * (near ? 1 : 0.8) });
+  noise(o, { dur: s.body[1], freq: s.body[0] * air * vary, q: 0.8, attack: 0.001, vol: 0.6 });
+  noise(o, { dur: s.body[1] * 2.4, freq: 260 * air, q: 0.5, attack: 0.004, vol: 0.4 });
+  tone(o, { f0: s.thump[0] * p, f1: s.thump[1] * p, dur: s.thump[2], vol: 0.8 });
+  if (s.rattle) noise(o, { dur: 0.05, freq: 1800 * air, type: 'bandpass', q: 2, vol: 0.35, delay: 0.035 }); // belt-fed clatter
+  if (near && s.pump) { // shotgun action
+    noise(o, { dur: 0.05, freq: 1800, type: 'bandpass', q: 3, vol: 0.5, delay: 0.42 });
+    noise(o, { dur: 0.06, freq: 1300, type: 'bandpass', q: 3, vol: 0.6, delay: 0.55 });
+  }
+  if (near && s.bolt) { // sniper bolt
+    noise(o, { dur: 0.04, freq: 2600, type: 'bandpass', q: 3, vol: 0.45, delay: 0.55 });
+    noise(o, { dur: 0.05, freq: 2100, type: 'bandpass', q: 3, vol: 0.55, delay: 0.8 });
+  }
 }
 export function playHit(head) {
   if (!ctx) return;
