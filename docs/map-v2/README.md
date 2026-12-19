@@ -186,3 +186,14 @@ Left for later: crates are still textured boxes (the Poly Haven crate models are
 6. Factory exterior shell (interior and collision unchanged)
 7. Metro entrances; unified lighting and materials
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week)
+
+### Phase 4 follow-up: the tankers as battlefield wrecks (user request)
+
+The two fuel tankers and their cabs (`?map=v2` only) now look burnt out instead of new:
+
+- Barrel: rust texture (`public/models/props/tanker_rust.jpg` and `tanker_burnt.jpg`, crops of Poly Haven's Metal Trash Can rust map, CC0), random dents, the front quarter crushed, a jagged hole blown open on the upper side with the metal peeled outward and a charred inside, burn darkening by vertex colour. Front end cap caved in.
+- Walkway half gone (the front piece hangs off the side), rails bent, a manhole lid blown off, the red stripe faded and only on the rear half, a locker door torn open, lower ladder rungs missing, rear bumper bent.
+- Wheels: tyres flat, or gone with the rim on the ground and rubber scraps beside it. Torn plates on the ground under the nose.
+- Cabs (`wreckedCab` in `props.js`): paint replaced by rust, lights dead, the front pushed in by up to 0.55 m with the hood sagging.
+
+Everything stays inside the trailer and cab collision boxes. Shots: `16-tanker`, `17-tanker-front`, `18-tanker-top`.

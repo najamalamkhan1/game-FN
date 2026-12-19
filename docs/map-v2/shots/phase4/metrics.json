@@ -3,68 +3,76 @@
   "query": "?map=v2",
   "metrics": {
     "01-spawn-a": {
-      "calls": 572,
-      "triangles": 2993130
+      "calls": 670,
+      "triangles": 2989614
     },
     "02-spawn-b": {
-      "calls": 569,
-      "triangles": 2963528
+      "calls": 573,
+      "triangles": 2895610
     },
     "03-yard-east": {
-      "calls": 425,
-      "triangles": 2364578
+      "calls": 529,
+      "triangles": 2374800
     },
     "04-yard-west": {
-      "calls": 477,
-      "triangles": 2600560
+      "calls": 377,
+      "triangles": 2356396
     },
     "05-hall-inside": {
-      "calls": 479,
-      "triangles": 2581728
+      "calls": 573,
+      "triangles": 2576916
     },
     "06-truck-lane": {
-      "calls": 551,
-      "triangles": 2878208
+      "calls": 655,
+      "triangles": 2888430
     },
     "07-factory-front": {
-      "calls": 329,
-      "triangles": 2083546
+      "calls": 323,
+      "triangles": 2065522
     },
     "08-factory-street": {
       "calls": 271,
       "triangles": 1865478
     },
     "09-wreck-car": {
-      "calls": 295,
-      "triangles": 1929722
+      "calls": 289,
+      "triangles": 1911698
     },
     "10-metro-steps": {
-      "calls": 539,
-      "triangles": 3113302
+      "calls": 543,
+      "triangles": 3045384
     },
     "11-metro-platform": {
-      "calls": 507,
-      "triangles": 3020792
+      "calls": 511,
+      "triangles": 2952874
     },
     "12-overview": {
-      "calls": 613,
-      "triangles": 3253514
+      "calls": 717,
+      "triangles": 3263736
     },
     "13-east-wall-gate": {
-      "calls": 329,
-      "triangles": 1747540
+      "calls": 327,
+      "triangles": 1665906
     },
     "14-north-wall": {
-      "calls": 265,
-      "triangles": 1495538
+      "calls": 261,
+      "triangles": 1326874
     },
     "15-open-container": {
       "calls": 423,
-      "triangles": 2381714
+      "triangles": 2215690
     },
     "16-tanker": {
-      "calls": 305,
-      "triangles": 1686538
+      "calls": 303,
+      "triangles": 1604904
+    },
+    "17-tanker-front": {
+      "calls": 577,
+      "triangles": 2584410
+    },
+    "18-tanker-top": {
+      "calls": 393,
+      "triangles": 2129144
     }
   },
   "errors": []

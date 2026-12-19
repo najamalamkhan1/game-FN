@@ -104,7 +104,7 @@ export async function addRealProps(scene) {
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
-      const t = T.truck; if (!t) continue;
+      const t = MAP_V2 && z0 < 0 ? wreckedCab(T) : T.truck; if (!t) continue; // v2: the two tanker cabs are wrecks
       const size = t.box.getSize(new THREE.Vector3()), s = (x1 - x0) / size.x;
       const o = t.scene.clone(true), holder = new THREE.Group();
       const c = t.box.getCenter(new THREE.Vector3());
@@ -195,6 +195,56 @@ function instanceAll(root) {
   }
   root.clear();
   for (const im of out) root.add(im);
+}
+
+let rustTex;
+const rustMap = () => {
+  if (!rustTex) {
+    rustTex = new THREE.TextureLoader().load('/models/props/tanker_burnt.jpg');
+    rustTex.wrapS = rustTex.wrapT = THREE.RepeatWrapping; rustTex.colorSpace = THREE.SRGBColorSpace; rustTex.anisotropy = 4;
+  }
+  return rustTex;
+};
+// v2: the truck cab as a battlefield wreck — paint burnt to rust, lights dead, the front pushed in
+function wreckedCab(T) {
+  if (T.truck_wreck !== undefined || !T.truck) return T.truck_wreck;
+  const src = T.truck, scene = src.scene.clone(true), box = src.box;
+  scene.updateMatrixWorld(true);
+  const size = box.getSize(new THREE.Vector3()), unit = size.x / 2.5; // template units per metre
+  const crush = 1.0 * unit, push = 0.55 * unit;
+  const nz = (a, b, c) => Math.sin(a * 2.7 + b * 1.3) * Math.sin(b * 2.1 - c * 3.3) + 0.5 * Math.sin(a * 6.1 - c * 4.7);
+  const mats = new Map(), v = new THREE.Vector3(), inv = new THREE.Matrix4();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry = o.geometry.clone();
+    const p = o.geometry.attributes.position;
+    inv.copy(o.matrixWorld).invert();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      const dz = box.max.z - v.z;
+      if (dz < crush) {
+        const k = (1 - dz / crush) ** 1.4, n = 0.65 + 0.35 * nz(v.x / unit, v.y / unit, 0);
+        v.z -= push * k * n;
+        v.y -= 0.12 * unit * k * Math.max(0, (v.y - box.min.y) / size.y); // hood sags
+        v.x += (v.x - (box.min.x + box.max.x) / 2) * 0.06 * k * nz(0, v.y / unit, v.x / unit);
+        v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+    o.geometry.computeVertexNormals();
+    o.material = [].concat(o.material).map((m) => {
+      if (!mats.has(m)) {
+        const c = m.clone(), light = /light|loght/i.test(m.name), darkPart = /dark/i.test(m.name);
+        if (light || darkPart) { c.map = null; c.color.set(light ? 0x1a1814 : 0x1c1a18); }
+        else { c.map = rustMap(); c.color.set(/grey|metalic/i.test(m.name) ? 0x8d847c : 0xb59c88); } // the blue paint lived in the map
+        c.roughness = 0.88; c.metalness = 0.22; if (light) { c.emissive?.set(0); c.emissiveIntensity = 0; }
+        mats.set(m, c);
+      }
+      return mats.get(m);
+    });
+    if (o.material.length === 1) o.material = o.material[0];
+  });
+  T.truck_wreck = { scene, box };
+  return T.truck_wreck;
 }
 
 // drop large triangles lying in an end plane of the mesh's long axis (an end wall panel); the
