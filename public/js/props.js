@@ -3,6 +3,7 @@
 //   Poly Haven (CC0): barrels, road barriers, covered car, generator, tyres, tanks, boxes...
 //   Sketchfab (CC BY): shipping container, MAN TGX cab, dumpster, forklift, wood pallet
 import * as THREE from 'three';
+import { addDecay } from './decay.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
@@ -162,7 +163,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  if (MAP_V2) instanceAll(root);
+  if (MAP_V2) { addDecay(scene, T, root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 

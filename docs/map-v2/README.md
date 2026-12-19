@@ -200,6 +200,20 @@ rollershutter_door maps (x 4..690, y 262..630 of the 1k maps, resized to 1024x51
 Real FPS (second run): hall inside 29, hall centre 39, hall south 33, outside south-west 39, yard east 33,
 truck lane 28; level with phase 4.
 
+## Abandoned look: broken floor, oil, fallen drums
+
+- Hall floor: `ground.glb` draws the hall's floor as an old poured slab (Poly Haven concrete_wall_003, dark
+  grey) instead of the paving slabs; the paving elsewhere is weathered darker.
+- Decals (`public/js/decay.js`, v2 only, no collision): oil pools and splashes, crack networks and broken-out
+  concrete, all flat quads on the ground, instanced (12 draw calls). On the hall floor, the yard and roads, the
+  paving over the metro tunnel, round the wrecked tankers and under every other drum. Placement is seeded and
+  stays clear of collision boxes and the metro stairwells. The textures are made by
+  `node tools/mapv2/make_decals.mjs` (procedural, 2x2 variants per atlas, `public/models/mapv2/decals/`).
+- Eleven crushed drums lie on their side, rusted (the tanker rust texture), each in its own oil pool. They are
+  0.47 m tall, under the validator's 0.5 m cover limit, so none looks like cover that isn't there.
+
+Real FPS (second run): hall inside 27, hall centre 33, hall south 30, yard east 29, truck lane 31, spawn 26.
+
 ## Phases
 
 0. Baseline ✔

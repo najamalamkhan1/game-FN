@@ -33,7 +33,8 @@ def kit_tex(model, name):
 
 # ---------------------------------------------------------------- materials
 ASPHALT = M.pbr('v2_asphalt', *tex('asphalt_02'), tint=(0.86, 0.86, 0.86, 1), vcol=True)
-SLABS = M.pbr('v2_slabs', *tex('concrete_pavement'), tint=(0.9, 0.9, 0.88, 1), vcol=True)
+SLABS = M.pbr('v2_slabs', *tex('concrete_pavement'), tint=(0.68, 0.67, 0.64, 1), vcol=True)
+FLOOR = M.pbr('v2_hall_floor', *tex('concrete_wall_003'), tint=(0.15, 0.148, 0.142, 1), vcol=True)  # old poured slab, no pavers
 BRICK = M.pbr('v2_brick', *kit_tex('modular_factory_facade', 'modular_factory_facade_brick'), tint=(0.8, 0.78, 0.76, 1))
 CONCRETE = M.pbr('v2_wall_concrete', *tex('concrete_wall_003'), tint=(0.78, 0.76, 0.72, 1))
 COPING = M.pbr('v2_coping', *tex('concrete_wall_003'), tint=(0.6, 0.59, 0.57, 1))
@@ -86,7 +87,11 @@ def slab_zone(x, z):
     return False
 
 
-ground_mats = {'asphalt': (ASPHALT, 3.5, 3.5), 'slabs': (SLABS, 2.4, 2.4)}
+ground_mats = {'asphalt': (ASPHALT, 3.5, 3.5), 'slabs': (SLABS, 2.4, 2.4), 'floor': (FLOOR, 3.0, 3.0)}
+
+
+def in_hall(x, z):
+    return 19.35 < x < 32.65 and abs(z) < 17
 for k, b in enumerate(M.boxes_of(data, 'paving')):
     (x0, _, z0), (x1, y1, z1) = b['min'], b['max']
     xs = sorted({x0, x1, *range(math.ceil(x0), math.floor(x1) + 1)}); zs = sorted({z0, z1, *range(math.ceil(z0), math.floor(z1) + 1)})
@@ -95,7 +100,8 @@ for k, b in enumerate(M.boxes_of(data, 'paving')):
         for j in range(len(zs) - 1):
             a, c, e, f = xs[i], xs[i + 1], zs[j], zs[j + 1]
             if c - a < 1e-4 or f - e < 1e-4: continue
-            key = 'slabs' if slab_zone((a + c) / 2, (e + f) / 2) else 'asphalt'
+            mx, mz = (a + c) / 2, (e + f) / 2
+            key = 'floor' if in_hall(mx, mz) else 'slabs' if slab_zone(mx, mz) else 'asphalt'
             B.quad(key, [(a, y1, f), (c, y1, f), (c, y1, e), (a, y1, e)], (0, 1, 0))
     M.tag(B.build(), b['i'], fit='top')
 
