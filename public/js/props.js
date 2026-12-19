@@ -7,12 +7,25 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
 
+const MAP_V2 = new URLSearchParams(globalThis.location?.search ?? '').get('map') === 'v2';
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
   'cement_bag', 'plastic_crate_01', 'street_lamp_01'];
 
 // solid containers are drawn as models; the thin walls of the open "hollow" containers stay boxes
 export const isSolidContainer = (b) => b[6].startsWith("cont_") && b[3] - b[0] >= 2 && b[5] - b[2] >= 2 && b[4] - b[1] >= 2;
+// open-ended containers: two thin cont_* side walls under a roof slab. Returns the boxes of each set
+// and their outline [x0,0,z0,x1,roofTop,z1]; v2 draws them with the container model, doors left out.
+export function hollowContainers() {
+  const sets = [];
+  for (const r of MAP_BOXES) {
+    if (r[6] !== 'roof' || Math.abs(r[1] - 2.6) > 0.05) continue;
+    const walls = MAP_BOXES.filter((b) => b[6].startsWith('cont_') && b[1] === 0 && !isSolidContainer(b)
+      && b[0] >= r[0] - 0.01 && b[3] <= r[3] + 0.01 && b[2] >= r[2] - 0.01 && b[5] <= r[5] + 0.01);
+    if (walls.length === 2) sets.push({ boxes: [r, ...walls], type: walls[0][6], outline: [r[0], 0, r[2], r[3], r[4], r[5]] });
+  }
+  return sets;
+}
 export const PALLET_STACKS = [[-3, 4], [12, 6], [16, -18], [20, 26], [-10, 29], [38, -12], [-32, 6], [2, 16]];
 export const FORKLIFTS = [[12, 19, 1], [-18, -31, -1]];
 const TINT = { cont_red: 0xd08a78, cont_blue: 0x8fa9d6, cont_green: 0xffffff, cont_orange: 0xe0a46a };
@@ -37,12 +50,18 @@ export async function addRealProps(scene) {
     } catch (e) { console.warn('prop failed', f, e); }
   }));
   const root = new THREE.Group(); root.name = 'realProps'; scene.add(root);
+  const tinted = new Map();
 
   // place a template so its visible box fills [x0..x1]x[y0..y1]x[z0..z1]; long axis follows the box
   function fit(name, x0, y0, z0, x1, y1, z1, { uniform = false, turn = 0, tint } = {}) {
     const t = T[name]; if (!t) return null;
     const o = t.scene.clone(true);
-    if (tint !== undefined) o.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.multiply(new THREE.Color(tint)); } });
+    if (tint !== undefined) o.traverse((m) => {
+      if (!m.isMesh) return;
+      const key = m.material.uuid + tint; // one material per tint, so the copies can be instanced together
+      if (!tinted.has(key)) { const c = m.material.clone(); c.color.multiply(new THREE.Color(tint)); tinted.set(key, c); }
+      m.material = tinted.get(key);
+    });
     const size = t.box.getSize(new THREE.Vector3()), c = t.box.getCenter(new THREE.Vector3());
     const W = x1 - x0, H = y1 - y0, D = z1 - z0;
     const modelLongX = size.x >= size.z, boxLongX = W >= D;
@@ -96,6 +115,16 @@ export async function addRealProps(scene) {
       root.add(holder);
     }
   }
+  if (MAP_V2 && T.container) { // open containers: the same model without its doors, open at both ends
+    const open = T.container.scene.clone(true);
+    open.traverse((o) => {
+      if (!o.isMesh) return;
+      if (/door/i.test(o.name)) o.visible = false;
+      else o.geometry = withoutEnds(o.geometry); // the closed back end panel (part of the frame mesh)
+    });
+    T.container_open = { scene: open, box: visibleBox(open) };
+    for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers()) fit('container_open', a, b, c, d, e, f, { tint: TINT[type] });
+  }
   for (const [x, z, t] of FORKLIFTS) fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });
   for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 });
 
@@ -133,7 +162,63 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
+  if (MAP_V2) instanceAll(root);
   return root;
+}
+
+// Every copy of a template shares its geometry and material: draw each such pair once as an
+// InstancedMesh instead of once per copy (hundreds of draw calls fewer, same picture).
+function instanceAll(root) {
+  root.updateMatrixWorld(true);
+  const sets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    const key = o.geometry.uuid + '|' + o.material.uuid;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(o);
+  });
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const out = [];
+  for (const list of sets.values()) {
+    // heavy meshes keep one object per copy, so copies off screen are still culled one by one
+    const tris = (list[0].geometry.index ? list[0].geometry.index.count : list[0].geometry.attributes.position.count) / 3;
+    if (list.length < 2 || tris * list.length > 40000) {
+      for (const o of list) { o.updateWorldMatrix(true, false); o.matrix.multiplyMatrices(inv, o.matrixWorld); o.matrix.decompose(o.position, o.quaternion, o.scale); out.push(o); }
+      continue;
+    }
+    const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+    list.forEach((o, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
+    im.castShadow = true; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    out.push(im);
+  }
+  root.clear();
+  for (const im of out) root.add(im);
+}
+
+// drop large triangles lying in an end plane of the mesh's long axis (an end wall panel); the
+// frame's corner posts and rails at the ends are small and stay
+function withoutEnds(geo) {
+  const g = geo.clone();
+  g.computeBoundingBox();
+  const bb = g.boundingBox, size = bb.getSize(new THREE.Vector3());
+  const axes = ['x', 'y', 'z'];
+  const ax = axes.reduce((a, b) => (size[b] > size[a] ? b : a));
+  const [u, v] = axes.filter((a) => a !== ax);
+  const lo = bb.min[ax], hi = bb.max[ax], eps = 0.03 * (hi - lo);
+  const pos = g.attributes.position, src = g.index ? Array.from(g.index.array) : [...Array(pos.count).keys()];
+  const P = (i) => new THREE.Vector3().fromBufferAttribute(pos, i);
+  const end = (p) => (p[ax] < lo + eps ? -1 : p[ax] > hi - eps ? 1 : 0);
+  const span = (ps, a) => Math.max(...ps.map((p) => p[a])) - Math.min(...ps.map((p) => p[a]));
+  const keep = [];
+  for (let t = 0; t < src.length; t += 3) {
+    const ps = [P(src[t]), P(src[t + 1]), P(src[t + 2])], e = ps.map(end);
+    if (e[0] !== 0 && e[0] === e[1] && e[1] === e[2] && span(ps, u) > 0.5 * size[u] && span(ps, v) > 0.5 * size[v]) continue;
+    keep.push(src[t], src[t + 1], src[t + 2]);
+  }
+  g.setIndex(keep);
+  return g;
 }
 
 function visibleBox(scene) {

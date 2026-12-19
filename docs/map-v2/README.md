@@ -147,13 +147,41 @@ The city costs some frames where it fills the view (factory front, north wall: a
 
 Validator: PASS, everything is decor and none of it inside the yard.
 
+## Phase 4: yard props
+
+All behind `?map=v2`, collision unchanged (the fingerprint passes).
+
+- Instancing (`instanceAll` in `public/js/props.js`): after placement, every copy of a prop template that shares geometry and material becomes one `InstancedMesh`. Tinted containers now share one material per tint, so they instance too. Heavy sets (more than 40k triangles over all copies, e.g. the truck cab) keep one object per copy, so off-screen copies are still culled. Headless draw calls: spawn A 830 → 562, overview 1039 → 599.
+- Open containers: the six walk-through containers (two `cont_*` side walls under a `roof` slab, found by `hollowContainers()`) are drawn with the container model, doors hidden and the closed end panel removed (`withoutEnds`). Their wall and roof boxes are no longer drawn as textured boxes; the floor (`catwalk`) still is.
+- Fuel tankers (the two trailers on the -z side): brushed steel barrel with domed ends, seams, manhole lids, walkway with rails, red stripe, hose lockers, side ladder. Replaces the textured cylinder.
+- New shot poses: `15-open-container`, `16-tanker`.
+
+Real FPS (browser pane shown, bots match; second run, the first run after loading compiles shaders and reads low):
+
+| Point | v1 | v2 phase 3 | v2 phase 4 |
+|---|---|---|---|
+| 01 spawn A | 21 | 22 | 28 |
+| 03 yard east | 36 | 34 | 35 |
+| 05 hall inside | 24 | 30 | 31 * |
+| 06 truck lane | 20 | 27 | 30 |
+| 07 factory front | 40 | 25–35 | 36 |
+| 10 metro steps | 24 | 24 | 29 * |
+| 11 metro platform | 27 | 28 | 38 |
+| 13 east wall gate | 48 | 48 | 49 * |
+| 14 north wall | 60 | 47–51 | 51 |
+| 16 tanker | – | – | 48 * |
+
+\* from the run with instancing only, or the first full run.
+
+Left for later: crates are still textured boxes (the Poly Haven crate models are long and flat, they would need stacking to fill the 1.3–2.4 m crate boxes); wrecks stay the covered car until the rusty car source is decided.
+
 ## Phases
 
 0. Baseline ✔
 1. Data bridge: export `MAP_BOXES` to JSON for Blender, build validator for visual vs collision bounds ✔
 2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire ✔
 3. Outer city ring from the modular kit (replaces the canvas backdrop) ✔
-4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins
+4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins ✔ (crates and wrecks pending, see above)
 5. Hall rebuilt
 6. Factory exterior shell (interior and collision unchanged)
 7. Metro entrances; unified lighting and materials

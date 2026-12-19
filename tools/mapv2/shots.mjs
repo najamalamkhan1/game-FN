@@ -26,6 +26,8 @@ export const POSES = [
   ['12-overview', [0, 95, 0.01], [0, 0, 0]],
   ['13-east-wall-gate', [34, 1.7, 9], [46, 2.2, -2]],
   ['14-north-wall', [12, 1.7, 33], [24, 2.6, 46]],
+  ['15-open-container', [1, 1.6, 5], [1, 1.3, 20]],
+  ['16-tanker', [27, 1.7, -17], [33, 2, -26]],
 ];
 
 process.env.FIRELINE_HOST = '127.0.0.1';

@@ -93,7 +93,8 @@ export function buildWorld(scene, renderer) {
   const meshesFor = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); };
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
   if (MAP_V2) CUSTOM.add('boundary'); // drawn by mapv2/ground.glb
-  for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b)) (groups[b[6]] ||= []).push(b);
+  const modelled = new Set(MAP_V2 ? hollowContainers().flatMap((s) => s.boxes) : []); // v2: container model (props.js)
+  for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
   addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   const batches=new Map();
   addProps(scene,m=>{
@@ -152,7 +153,33 @@ function addProps(scene, keep) {
       const top = new THREE.Mesh(lidGeo, lid); top.rotation.x = -Math.PI / 2; top.position.set(cx, y0 + 0.9, cz); keep(top);
     } else if (t === 'truck_trailer') {
       const len = z1 - z0;
-      if(z0<0){
+      if(z0<0&&MAP_V2){ // fuel tanker: brushed steel barrel with domed ends, walkway, ladder, hose lockers
+        const steel=new THREE.MeshStandardMaterial({color:0x9da2a6,metalness:.55,roughness:.42});
+        const R=1.18,y=2.28,dome=.5,body=len-2*dome;
+        const barrel=new THREE.Mesh(new THREE.CylinderGeometry(R,R,body,40,1,true),steel);
+        barrel.rotation.x=Math.PI/2;barrel.position.set(cx,y,cz);keep(barrel);
+        for(const s of [-1,1]){
+          const cap=new THREE.Mesh(new THREE.SphereGeometry(R,40,10,0,Math.PI*2,0,Math.PI/2),steel);
+          cap.scale.set(1,dome/R,1);cap.rotation.x=s*Math.PI/2;cap.position.set(cx,y,cz+s*body/2);keep(cap);
+          const seam=new THREE.Mesh(new THREE.TorusGeometry(R+.005,.025,6,40),dark);seam.position.set(cx,y,cz+s*body/2);keep(seam);
+        }
+        for(const q of [-.25,0,.25]){const r=new THREE.Mesh(new THREE.TorusGeometry(R+.005,.02,6,40),dark);r.position.set(cx,y,cz+body*q);keep(r);}
+        for(const q of [-.3,0,.3]){ // manhole lids
+          const lid=new THREE.Mesh(new THREE.CylinderGeometry(.26,.26,.1,20),chrome);lid.position.set(cx,y+R+.02,cz+body*q);keep(lid);
+        }
+        box(.62,.05,body,dark,cx,y+R+.08,cz); // walkway grating
+        for(const side of [-1,1]){
+          box(.05,.05,body,chrome,cx+side*.45,3.72,cz);
+          for(const q of [-.45,-.15,.15,.45])box(.04,.36,.04,chrome,cx+side*.45,3.54,cz+body*q);
+          const stripe=new THREE.Mesh(new THREE.CylinderGeometry(R+.006,R+.006,body,40,1,true,side>0?1.95:4.13,.2),new THREE.MeshStandardMaterial({color:0xc2391f,roughness:.5}));
+          stripe.rotation.x=Math.PI/2;stripe.position.set(cx,y,cz);keep(stripe);
+          box(.36,.5,1.6,dark,cx+side*.95,1.25,cz+len*.08); // hose lockers between the axles
+          box(.02,.46,1.56,chrome,cx+side*1.13,1.25,cz+len*.08);
+        }
+        const lz=z1-1.1; // side ladder at the rear (the cab is on the -z end of these trailers)
+        for(const dz of [-.22,.22])box(.045,2.5,.045,chrome,cx+1.2,2.3,lz+dz);
+        for(let i=0;i<7;i++)box(.035,.035,.44,chrome,cx+1.2,1.3+i*.33,lz);
+      }else if(z0<0){
         const tankMat=trailerMat.clone();tankMat.map=surface('worn_corrugated_iron');
         tankMat.color.setHex(0xb5997d);
         const tank=(radius,length,offset,mat)=>{
@@ -198,4 +225,4 @@ function addProps(scene, keep) {
 
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
 import {district, MAP_V2} from './district.js';
-import {addRealProps, isSolidContainer} from './props.js';
+import {addRealProps, isSolidContainer, hollowContainers} from './props.js';
