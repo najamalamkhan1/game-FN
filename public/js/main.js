@@ -5,9 +5,9 @@ import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/share
 import { buildWorld } from './world.js';
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
 import { Effects } from './effects.js';
-import { loadWeaponModels, weaponModelsReady } from './weaponModels.js';
+import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
 import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
-import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, playFps, updateFps } from './fpsArms.js';
+import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 
@@ -1285,11 +1285,30 @@ async function warmShaders() {
       const m = makePlayer(playerColor('A', 'warm'), fighterOf(w));
       m.position.copy(ahead);
       scene.add(m); temp.push(m);
-      for (const g of Object.keys(WEAPONS)) setPlayerGun(m, g);
+    }
+    // each third-person gun on its own (a character only holds one gun at a time)
+    for (const g of Object.keys(WEAPONS)) {
+      const gun = makeTpGun(g) || makeGun(g).group;
+      gun.position.copy(ahead);
+      scene.add(gun); temp.push(gun);
     }
     const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
+    // effects: tracer line, bullet-hole decal, grenades in flight (their sprites are the same shader as the name tag)
+    const fxObjs = [
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints([ahead.clone(), ahead.clone().add(new THREE.Vector3(0, 0, 1))]), effects.tracerMat.clone()),
+      new THREE.Mesh(effects.decalGeo, effects.decalMat),
+      ...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)),
+      weaponModel('grenade'),
+    ].filter(Boolean);
+    for (const o of fxObjs) { o.position.add(ahead); scene.add(o); temp.push(o); }
     await renderer.compileAsync(scene, camera);
     drawProbe(scene, camera);
+    // an explosion adds a point light, which makes every lit material in the scene compile a new variant:
+    // do that now (without drawing) so the first grenade does not freeze the game
+    if (!G.inGame) {
+      const boom = new THREE.PointLight(0xffa040, 0, 20, 2); scene.add(boom); temp.push(boom);
+      await renderer.compileAsync(scene, camera);
+    }
     // first-person arms and gun for every weapon (kept in the cache, so Play does not have to build them either)
     if (fpsArmsReady() && !G.inGame) { // (never touch the viewmodel of a match that is already running)
       vmScene.environment = scene.environment;
@@ -1305,7 +1324,7 @@ async function warmShaders() {
       for (const h of holders) vmScene.remove(h);
     }
   } catch (e) { console.warn('shader warm-up skipped', e); }
-  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; probe.dispose(); }
+  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; probe.dispose(); window.__warmed = Math.round(performance.now()); }
 }
 // draws into a 1x1 target: puts textures and geometry on the GPU without showing anything on screen
 const probe = new THREE.WebGLRenderTarget(1, 1);
@@ -1332,6 +1351,7 @@ document.title = GAME_NAME;
 window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
 window.__scene = scene; // debugging aid (level checks)
+window.__effects = effects; // debugging aid (effects checks)
 connect();
 frame();
 

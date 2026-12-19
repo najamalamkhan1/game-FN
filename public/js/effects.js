@@ -30,6 +30,12 @@ export class Effects {
     this.decalMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     this.nadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
     this.nadeMats = { frag: new THREE.MeshStandardMaterial({ color: 0x3d4a2a }), smoke: new THREE.MeshStandardMaterial({ color: 0x8a8f96 }) };
+    // One shared explosion light, shown and hidden as needed. A new light per explosion changes the light count,
+    // which makes every lit material in the scene compile a new shader (a multi-second freeze on weak GPUs).
+    this.boomLight = new THREE.PointLight(0xffa040, 0, 20, 2);
+    this.boomLight.visible = false;
+    this.boomLeft = 0;
+    scene.add(this.boomLight);
   }
 
   sprite(tex, pos, size, life, opts = {}) {
@@ -88,10 +94,10 @@ export class Effects {
       this.sprite(this.dustTex, p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2)), 1.5 + Math.random(), 1.2 + Math.random() * 0.6,
         { grow: 3, opacity: 0.75, vel: new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6) });
     }
-    const light = new THREE.PointLight(0xffa040, 80, 20, 2);
-    light.position.copy(p);
-    this.scene.add(light);
-    this.items.push({ obj: light, life: 0.3, max: 0.3, light: true });
+    this.boomLight.position.copy(p);
+    this.boomLight.intensity = 80;
+    this.boomLight.visible = true;
+    this.boomLeft = 0.3;
   }
 
   // Smoke clouds from snapshots: [id, x, y, z, r, left]
@@ -138,6 +144,11 @@ export class Effects {
 
   update(dt) {
     const t = performance.now() / 1000;
+    if (this.boomLeft > 0) {
+      this.boomLeft -= dt;
+      this.boomLight.intensity = 80 * Math.max(0, this.boomLeft / 0.3);
+      if (this.boomLeft <= 0) this.boomLight.visible = false;
+    }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.life -= dt;
