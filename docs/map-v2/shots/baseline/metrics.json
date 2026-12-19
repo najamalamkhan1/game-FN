@@ -1,0 +1,55 @@
+{
+  "label": "baseline",
+  "query": "",
+  "metrics": {
+    "01-spawn-a": {
+      "calls": 917,
+      "triangles": 2015702
+    },
+    "02-spawn-b": {
+      "calls": 899,
+      "triangles": 1969008
+    },
+    "03-yard-east": {
+      "calls": 700,
+      "triangles": 1326466
+    },
+    "04-yard-west": {
+      "calls": 450,
+      "triangles": 1292390
+    },
+    "05-hall-inside": {
+      "calls": 650,
+      "triangles": 1481526
+    },
+    "06-truck-lane": {
+      "calls": 1013,
+      "triangles": 2016056
+    },
+    "07-factory-front": {
+      "calls": 350,
+      "triangles": 1005226
+    },
+    "08-factory-street": {
+      "calls": 212,
+      "triangles": 706428
+    },
+    "09-wreck-car": {
+      "calls": 272,
+      "triangles": 801760
+    },
+    "10-metro-steps": {
+      "calls": 801,
+      "triangles": 2092012
+    },
+    "11-metro-platform": {
+      "calls": 745,
+      "triangles": 1973556
+    },
+    "12-overview": {
+      "calls": 1258,
+      "triangles": 2570462
+    }
+  },
+  "errors": []
+}
