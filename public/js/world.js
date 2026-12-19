@@ -92,6 +92,7 @@ export function buildWorld(scene, renderer) {
   const meshes = [];
   const meshesFor = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); };
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
+  if (MAP_V2) CUSTOM.add('boundary'); // drawn by mapv2/ground.glb
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b)) (groups[b[6]] ||= []).push(b);
   addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   const batches=new Map();
@@ -196,5 +197,5 @@ function addProps(scene, keep) {
 }
 
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
-import {district} from './district.js';
+import {district, MAP_V2} from './district.js';
 import {addRealProps, isSolidContainer} from './props.js';

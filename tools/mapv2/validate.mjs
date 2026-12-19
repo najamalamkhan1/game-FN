@@ -90,6 +90,15 @@ function visit(node) {
       for (const k of [0, 2]) { const r = (vb.max[k] - vb.min[k]) / (cb.max[k] - cb.min[k]); if (r < fill) thin.push(`${axis[k]} ${Math.round(r * 100)}%`); }
       if (cb.max[1] - vb.max[1] > 0.15) thin.push(`top ${f2(cb.max[1] - vb.max[1])} m short`);
       if (thin.length) err('air', name, `visual fills only ${thin.join(', ')} of its collision`);
+    } else if (fit === 'top') {
+      // a surface drawn on top of a slab (ground): same footprint, at the slab's top height
+      const bad = [];
+      for (const k of [0, 2]) {
+        if (Math.abs(vb.min[k] - cb.min[k]) > tol) bad.push(`${axis[k]}min ${f2(vb.min[k] - cb.min[k])}`);
+        if (Math.abs(vb.max[k] - cb.max[k]) > tol) bad.push(`${axis[k]}max ${f2(vb.max[k] - cb.max[k])}`);
+      }
+      if (Math.abs(vb.max[1] - cb.max[1]) > 0.02 || vb.min[1] < cb.max[1] - 0.02) bad.push(`height ${f2(vb.min[1])}..${f2(vb.max[1])} vs top ${f2(cb.max[1])}`);
+      if (bad.length) err('exact', name, `surface ${bad.join(', ')} (visual ${fmt(vb)} vs boxes ${fmt(cb)})`);
     } else err('index', name, `unknown fl_fit "${fit}"`);
     return;
   }

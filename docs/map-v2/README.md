@@ -94,11 +94,23 @@ blender -b --python tools/blender/mapv2_selftest.py -- build/mapv2/selftest_faul
 node tools/mapv2/validate.mjs build/mapv2/selftest_faults.glb --require barrier
 ```
 
+## Phase 2: ground and perimeter wall
+
+Build: `bash tools/mapv2/build.sh ground <kit_dir> paving,boundary` (script: `tools/blender/build_mapv2_ground.py`; kit from `tools/blender/fetch_kit.ps1`). It checks the collision fingerprint, builds, validates and only then writes `public/models/mapv2/ground.glb` (4.0 MB). In the game: `?map=v2` loads it and skips the old paving, boundary boxes, wall posts and ground lines.
+
+- Ground: one surface per paving slab (validator mode `top`). Poly Haven asphalt with cracks; concrete slabs along the wall, round the stairwells, in the hall and over the tunnel. Vertex colours add grime at the wall foot, oil stains where trucks, wrecks and bins stand, and broad colour variation so the tiling does not show.
+- Wall: concrete plinth, brick body, brick pilasters every 6 m on the yard side, concrete coping, all inside the 0.6 m collision boxes. A steel sliding gate in the east wall (z -5..5), steel doors in the north (x 20) and south (x -30) walls, 16 floodlights at 4.15 m, razor wire on outward brackets above the coping (outside the yard).
+- Markings: spawn lines, parking bays, hatched aprons at both hall ends, yellow edges round the stairwells, zebra to each stairwell, truck lane lines, drain grates.
+
+Checks: validator PASS (paving 5/5, boundary 4/4, 18 decor, no cover problems); fingerprint unchanged; 14 shots in `shots/phase2/` (two wall views, 13 and 14, were added to the shot list and rendered for the baseline too).
+
+Cost against the baseline (headless, world only, shadows included): +17 to +21 draw calls and +62k triangles per view, about 2-3 %. Download +4.0 MB (the old paving textures still load for v1). Real-game FPS for `?map=v2` still to measure: the browser pane was hidden, which throttles it, so the numbers would be wrong.
+
 ## Phases
 
 0. Baseline ✔
 1. Data bridge: export `MAP_BOXES` to JSON for Blender, build validator for visual vs collision bounds ✔
-2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire
+2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire ✔ (FPS check pending)
 3. Outer city ring from the modular kit (replaces the canvas backdrop)
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins
 5. Hall rebuilt

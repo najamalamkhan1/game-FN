@@ -6,6 +6,8 @@ import {MAP_BOXES} from '/shared/map.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 const base='/models/district/';
+// Map v2 (realistic rebuild, docs/map-v2): ?map=v2 swaps in the rebuilt pieces; collision is unchanged.
+export const MAP_V2=new URLSearchParams(location.search).get('map')==='v2';
 export function district(scene,renderer,sun,meshes,boxGeometry){
   const loader=new THREE.TextureLoader();
   function tile(file){
@@ -19,7 +21,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     const m=new THREE.Mesh(boxGeometry(list,tile),material);
     m.castShadow=m.receiveShadow=true;scene.add(m);meshes.push(m);return m;
   }
-  batch(MAP_BOXES.filter(b=>b[6]==='paving'),pavement,6);
+  if(!MAP_V2)batch(MAP_BOXES.filter(b=>b[6]==='paving'),pavement,6);
   const parts=new Map();
   function detail(color,x,y,z,w,h,d){
     if(!parts.has(color))parts.set(color,[]);
@@ -61,8 +63,8 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     for(let j=0;j<20;j++)detail(yellow,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08);
     for(const x of [3.9,8.1])for(let j=0;j<5;j++)detail(steel,x,2.82,s*(22.2+2.4*j),.2,.38,.1);
     for(const z of [21.9,32.15])detail(0x832c22,6,2.79,z*s,4.8,.5,.2);
-    for(const z of [18,23,28,33])detail(yellow,13,.009,z*s,.13,.014,2.6);
-    for(let i=-42;i<=42;i+=6){
+    if(!MAP_V2)for(const z of [18,23,28,33])detail(yellow,13,.009,z*s,.13,.014,2.6);
+    if(!MAP_V2)for(let i=-42;i<=42;i+=6){ // v2: wall pilasters and markings are in mapv2/ground.glb
       detail(steel,i,2.65,45.64*s,.24,5.3,.25);
       detail(steel,45.64*s,2.65,i,.25,5.3,.24);
       detail(0xa79c79,i,.008,s*39,3.4,.012,.14);
@@ -142,7 +144,19 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   // dev-only preview of the Blender-built street: open the game with ?street and fly to x=140 (see window.__fly)
   const streetTest=new URLSearchParams(location.search).has('street')
     ? gltf.loadAsync('/models/test/street.glb').then(({scene:s})=>{s.position.set(140,0,0);s.traverse(o=>{if(o.isMesh&&o.material.map)o.material.map.anisotropy=8;});scene.add(s);}) : null;
-  const ready=Promise.all([streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
+  const v2Ground=MAP_V2 ? gltf.loadAsync('/models/mapv2/ground.glb').then(({scene:g})=>{
+    g.traverse(o=>{
+      if(!o.isMesh)return;
+      const flat=o.name.startsWith('ground')||o.name.startsWith('markings');
+      o.castShadow=!flat;o.receiveShadow=true;
+      const m=o.material;
+      for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
+      m.side=THREE.FrontSide;
+      if(o.name.startsWith('markings'))Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+    });
+    scene.add(g);renderer.shadowMap.needsUpdate=true;
+  }) : null;
+  const ready=Promise.all([v2Ground,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;

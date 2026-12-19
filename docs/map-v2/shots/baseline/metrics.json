@@ -49,6 +49,14 @@
     "12-overview": {
       "calls": 1258,
       "triangles": 2570462
+    },
+    "13-east-wall-gate": {
+      "calls": 370,
+      "triangles": 527332
+    },
+    "14-north-wall": {
+      "calls": 284,
+      "triangles": 325416
     }
   },
   "errors": []
