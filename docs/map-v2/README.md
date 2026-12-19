@@ -200,19 +200,25 @@ rollershutter_door maps (x 4..690, y 262..630 of the 1k maps, resized to 1024x51
 Real FPS (second run): hall inside 29, hall centre 39, hall south 33, outside south-west 39, yard east 33,
 truck lane 28; level with phase 4.
 
-## Abandoned look: broken floor, oil, fallen drums
+## Abandoned, fought-over look
 
 - Hall floor: `ground.glb` draws the hall's floor as an old poured slab (Poly Haven concrete_wall_003, dark
   grey) instead of the paving slabs; the paving elsewhere is weathered darker.
-- Decals (`public/js/decay.js`, v2 only, no collision): oil pools and splashes, crack networks and broken-out
-  concrete, all flat quads on the ground, instanced (12 draw calls). On the hall floor, the yard and roads, the
-  paving over the metro tunnel, round the wrecked tankers and under every other drum. Placement is seeded and
-  stays clear of collision boxes and the metro stairwells. The textures are made by
-  `node tools/mapv2/make_decals.mjs` (procedural, 2x2 variants per atlas, `public/models/mapv2/decals/`).
-- Eleven crushed drums lie on their side, rusted (the tanker rust texture), each in its own oil pool. They are
-  0.47 m tall, under the validator's 0.5 m cover limit, so none looks like cover that isn't there.
+- `public/js/decay.js` (v2 only, no collision, all instanced):
+  - ground, everywhere inside the perimeter but the metro stairwells and solid boxes: broken-out concrete
+    (the hole shows the asphalt photo, lit and shadowed edges), cracks, oil stains and tyre smears, burn marks;
+    oil under every other drum, burn and oil round the wrecked tankers
+  - walls (perimeter inner faces, the hall's long outer faces): soot rising from fires at the foot (with the
+    burn mark on the ground), blast scorch with knocked-out brickwork, bullet impacts, rain and rust streaks,
+    grime along every wall foot
+  - rubble (brick and concrete chunks) under the blasts, along the perimeter foot and round broken concrete
+  - fourteen crushed, rusted drums on their side in oil, 0.47 m tall (under the 0.5 m cover limit)
+- Oil, cracks, soot and wall marks are MULTIPLY decals: the shader multiplies the surface under them, so the
+  photo texture shows through and they read as part of it. Textures: `node tools/mapv2/make_decals.mjs <kit_dir>`
+  (procedural, plus the Poly Haven asphalt_02 photo for the broken concrete), `public/models/mapv2/decals/`.
+- Shots: `shots/decay2`, `shots/decay2-hall`; new pose `19-wall-walk` along the north wall.
 
-Real FPS (second run): hall inside 27, hall centre 33, hall south 30, yard east 29, truck lane 31, spawn 26.
+Real FPS (second run): hall inside 26, hall centre 35, yard east 33, truck lane 29, spawn 27, wall walk 32.
 
 ## Phases
 

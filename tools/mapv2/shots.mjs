@@ -37,6 +37,7 @@ export const POSES = process.env.HALLPOSES ? [
   ['16-tanker', [27, 1.7, -17], [33, 2, -26]],
   ['17-tanker-front', [29, 1.7, -40.5], [33, 1.4, -31]],
   ['18-tanker-top', [37, 4.8, -26], [33, 2.8, -29.5]],
+  ['19-wall-walk', [-38, 1.7, 43.6], [0, 1.4, 45.4]],
 ];
 
 process.env.FIRELINE_HOST = '127.0.0.1';

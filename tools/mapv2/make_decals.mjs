@@ -1,14 +1,20 @@
-// Procedural decal atlases for the abandoned look (map v2): oil stains, crack networks, spalled
-// (broken-out) concrete patches. Each atlas is 2x2 variants, RGBA with soft alpha.
-//   node tools/mapv2/make_decals.mjs        -> public/models/mapv2/decals/{oil,cracks,spall}.png
+// Decal atlases for the abandoned, fought-over look (map v2). Each atlas is 2x2 variants of 512 px.
+//   node tools/mapv2/make_decals.mjs <kit_dir>   -> public/models/mapv2/decals/*.png
+//
+// Most of them are MULTIPLY maps (white = no change): the game multiplies the ground or wall under them by
+// the texel, so the real photo texture shows through the oil, soot and cracks and they sit in the surface
+// instead of on it. spall.png is the one normal (alpha) decal: broken-out concrete whose hole shows the
+// Poly Haven asphalt_02 photo (CC0) from <kit_dir>/_tex.
 import sharp from 'sharp';
 import { mkdirSync } from 'node:fs';
 
+const KIT = process.argv[2];
+if (!KIT) { console.error('usage: node tools/mapv2/make_decals.mjs <kit_dir>'); process.exit(1); }
 const OUT = 'public/models/mapv2/decals/';
 mkdirSync(OUT, { recursive: true });
 const S = 1024, C = S / 2;
 
-let seed = 1;
+let seed = 11;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const hash = (x, y, s) => { let n = (x * 374761393 + y * 668265263 + s * 2147483647) >>> 0; n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0; return (n & 0xffff) / 0xffff; };
 const vnoise = (x, y, s) => {
@@ -17,93 +23,170 @@ const vnoise = (x, y, s) => {
   const a = hash(ix, iy, s), b = hash(ix + 1, iy, s), c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s);
   return a + (b - a) * fx + (c - a + (d - c - b + a) * fx) * fy;
 };
-const fbm = (x, y, s, o = 5) => { let v = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { v += a * vnoise(x * f, y * f, s + i * 17); a *= 0.5; f *= 2; } return v; };
+const fbm = (x, y, s, o = 5) => { let v = 0, a = 0.5, f = 1, t = 0; for (let i = 0; i < o; i++) { v += a * vnoise(x * f, y * f, s + i * 17); t += a; a *= 0.5; f *= 2.03; } return v / t; };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (e0, e1, v) => { const t = clamp((v - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
 
-function atlas(cell) {
-  const px = new Uint8ClampedArray(S * S * 4);
+// ---------------------------------------------------------------- multiply atlases
+function mulAtlas(cell) {
+  const m = new Float32Array(S * S * 3).fill(1);
   for (let v = 0; v < 4; v++) {
     const ox = (v % 2) * C, oy = Math.floor(v / 2) * C;
-    const put = (x, y, r, g, b, a) => { // "over" blend into the cell
+    const dark = (x, y, k, tint = [1, 1, 1]) => { // multiply pixel by (1 - k*tint)
       x = Math.round(x); y = Math.round(y);
-      if (x < 1 || y < 1 || x >= C - 1 || y >= C - 1 || a <= 0) return;
-      const i = ((oy + y) * S + ox + x) * 4, A = px[i + 3] / 255, na = a + A * (1 - a);
-      for (const [k, c] of [[0, r], [1, g], [2, b]]) px[i + k] = na > 0 ? (c * a + px[i + k] * A * (1 - a)) / na : 0;
-      px[i + 3] = na * 255;
+      if (x < 2 || y < 2 || x >= C - 2 || y >= C - 2 || k <= 0) return;
+      const i = ((oy + y) * S + ox + x) * 3;
+      for (let c = 0; c < 3; c++) m[i + c] *= 1 - clamp(k * tint[c]);
     };
-    cell(v, put);
-  }
-  return px;
-}
-const save = (name, px) => sharp(Buffer.from(px.buffer), { raw: { width: S, height: S, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + name + '.png');
-
-// ---------------------------------------------------------------- oil: dark pools with a darker rim and splashes
-const blob = (put, cx, cy, rx, ry, rot, s, colour, alphaMax, rim = 0) => {
-  const R = Math.max(rx, ry) * 1.6, c = Math.cos(rot), sn = Math.sin(rot);
-  for (let y = cy - R; y < cy + R; y++) for (let x = cx - R; x < cx + R; x++) {
-    const dx = x - cx, dy = y - cy, u = (dx * c + dy * sn) / rx, w = (-dx * sn + dy * c) / ry;
-    const d = Math.hypot(u, w) + 0.55 * (fbm(x / 60, y / 60, s) - 0.5) + 0.12 * (fbm(x / 14, y / 14, s + 5) - 0.5);
-    if (d > 1.05) continue;
-    const edge = smooth(1.0, 0.86, d), inner = fbm(x / 35, y / 35, s + 9);
-    const [r, g, b] = colour(inner, d);
-    put(x, y, r, g, b, alphaMax * edge * (0.82 + 0.18 * inner) + (rim && d > 0.86 && d < 1 ? rim * edge : 0));
-  }
-};
-const oil = atlas((v, put) => {
-  const s = 100 + v * 7;
-  const colour = (n, d) => [14 + 22 * n + 18 * d, 11 + 16 * n + 12 * d, 9 + 10 * n + 6 * d];
-  blob(put, C / 2, C / 2, 150 + 40 * v, 110 + 25 * (3 - v), v * 0.9, s, colour, 0.86, 0.12);
-  for (let k = 0; k < 9; k++) { // splashes and drips
-    const a = rnd() * Math.PI * 2, r = 150 + rnd() * 70, sz = 8 + rnd() * 26;
-    blob(put, C / 2 + Math.cos(a) * r, C / 2 + Math.sin(a) * r, sz, sz * (0.6 + rnd() * 0.5), rnd() * 3, s + k * 3, colour, 0.8);
-  }
-});
-
-// ---------------------------------------------------------------- cracks: branching dark lines with chipped edges
-const crackPath = (put, x, y, base, len, width, s, depth) => {
-  // jagged: short straight runs whose heading jitters round a fixed base direction
-  let dir = base, run = 0;
-  for (let i = 0; i < len; i++) {
-    if (run-- <= 0) { dir = base + (rnd() - 0.5) * 1.1; run = 6 + rnd() * 16; }
-    x += Math.cos(dir); y += Math.sin(dir);
-    const w = width * (1 - i / len * 0.75);
-    for (let oy = -w - 3; oy <= w + 3; oy++) for (let ox = -w - 3; ox <= w + 3; ox++) {
-      const d = Math.hypot(ox, oy);
-      if (d <= w) put(x + ox, y + oy, 22, 20, 18, 0.92);
-      else if (d <= w + 3) put(x + ox, y + oy, 60, 57, 52, 0.12 * (1 - (d - w) / 3)); // chipped, dusty edge
+    cell(v, dark);
+    // fade to white at the cell border so nothing ever shows a seam
+    for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+      const e = smooth(0, 24, Math.min(x, y, C - 1 - x, C - 1 - y)), i = ((oy + y) * S + ox + x) * 3;
+      for (let c = 0; c < 3; c++) m[i + c] = 1 - (1 - m[i + c]) * e;
     }
-    if (depth < 2 && rnd() < 0.009) crackPath(put, x, y, base + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7), len * (0.25 + rnd() * 0.35), w * 0.7, s + 31, depth + 1);
+  }
+  const px = new Uint8ClampedArray(S * S * 3);
+  for (let i = 0; i < px.length; i++) px[i] = Math.round(255 * clamp(m[i]));
+  return sharp(Buffer.from(px.buffer), { raw: { width: S, height: S, channels: 3 } });
+}
+
+// oil: soaked-in stains, darkest at the dried rim, soft and patchy inside, with drips and tyre smears
+const OIL = [0.92, 0.95, 1.0]; // a little brown
+const stain = (dark, cx, cy, R, s, k, el = 1, rot = 0) => {
+  const c = Math.cos(rot), sn = Math.sin(rot), L = R * 1.7 * Math.max(1, el);
+  for (let y = cy - L; y < cy + L; y++) for (let x = cx - L; x < cx + L; x++) {
+    const dx = x - cx, dy = y - cy, u = (dx * c + dy * sn) / (R * el), w = (-dx * sn + dy * c) / R;
+    const wx = fbm(x / 70, y / 70, s) - 0.5, wy = fbm(x / 70, y / 70, s + 3) - 0.5;
+    const d = Math.hypot(u + wx * 0.9, w + wy * 0.9) + 0.25 * (fbm(x / 16, y / 16, s + 7) - 0.5);
+    if (d > 1.15) continue;
+    const body = smooth(1.05, 0.55, d) * (0.55 + 0.45 * fbm(x / 28, y / 28, s + 9));
+    const rim = Math.exp(-(((d - 0.97) / 0.07) ** 2)) * 0.5;
+    const halo = smooth(1.15, 0.9, d) * 0.12;
+    dark(x, y, k * (body + rim) + halo, OIL);
   }
 };
-const cracks = atlas((v, put) => {
-  const n = 2 + v % 2;
-  for (let k = 0; k < n; k++) {
-    const a = rnd() * Math.PI * 2;
-    crackPath(put, C / 2 - Math.cos(a) * 110, C / 2 - Math.sin(a) * 110, a, 200 + rnd() * 60, 0.9 + rnd() * 0.7, 300 + v * 13 + k, 0);
+const oil = mulAtlas((v, dark) => {
+  const s = 100 + v * 13;
+  if (v < 3) {
+    stain(dark, C / 2, C / 2, 120 + 25 * v, s, 0.78, 1.25, v);
+    for (let j = 0; j < 7; j++) { const a = rnd() * 6.3, r = 140 + rnd() * 70; stain(dark, C / 2 + Math.cos(a) * r, C / 2 + Math.sin(a) * r, 8 + rnd() * 22, s + j * 5, 0.7); }
+  } else { // smeared through by tyres: two parallel bands
+    stain(dark, C / 2, C / 2, 90, s, 0.6);
+    for (const off of [-70, 70]) for (let t = 0; t < 380; t++) {
+      const y = 60 + t, x = C / 2 + off + 8 * Math.sin(t / 60), k = 0.45 * (1 - t / 380);
+      for (let w = -18; w <= 18; w++) dark(x + w, y, k * (0.6 + 0.4 * fbm((x + w) / 5, y / 30, s + 1)) * smooth(18, 10, Math.abs(w)), OIL);
+    }
   }
 });
 
-// ---------------------------------------------------------------- spall: broken-out concrete with exposed aggregate
-const spall = atlas((v, put) => {
-  const s = 500 + v * 11, cx = C / 2, cy = C / 2, rx = 140 + 30 * v, ry = 120 + 20 * (3 - v), rot = v * 1.3;
-  const c = Math.cos(rot), sn = Math.sin(rot);
+// soot: burn marks from fires and blasts: black centre, streaky rays, ash speckle, brown scorched halo
+const SOOT = [1, 1, 1];
+const soot = mulAtlas((v, dark) => {
+  const s = 300 + v * 7, R = 200 - v * 12;
   for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
-    const dx = x - cx, dy = y - cy, u = (dx * c + dy * sn) / rx, w = (-dx * sn + dy * c) / ry;
-    const d = Math.hypot(u, w) + 0.45 * (fbm(x / 50, y / 50, s) - 0.5) + 0.2 * (fbm(x / 9, y / 9, s + 3) - 0.5);
-    if (d > 1.08) continue;
-    if (d > 0.96) { put(x, y, 120, 116, 108, 0.35 * smooth(1.08, 0.96, d)); continue; } // chipped light lip
-    if (d > 0.9) { put(x, y, 30, 28, 26, 0.85); continue; }                               // shadowed break edge
-    const n = fbm(x / 20, y / 20, s + 7), g = hash(x >> 1, y >> 1, s);
-    let r = 66 + 40 * n, gg = 63 + 38 * n, b = 58 + 34 * n;
-    if (g > 0.93) { r += 50; gg += 48; b += 44; } else if (g < 0.07) { r -= 30; gg -= 30; b -= 28; } // aggregate
-    put(x, y, r, gg, b, 0.95);
-  }
-  for (let k = 0; k < 3; k++) { // cracks running out of the hole
-    const a = rnd() * Math.PI * 2;
-    crackPath(put, cx + Math.cos(a) * rx * 0.85, cy + Math.sin(a) * ry * 0.85, a, 70 + rnd() * 60, 1.3, s + 40 + k, 2);
+    const dx = x - C / 2, dy = y - C / 2, th = Math.atan2(dy, dx);
+    const wx = fbm(x / 90, y / 90, s + 11) - 0.5, wy = fbm(x / 90, y / 90, s + 12) - 0.5;
+    const r = Math.hypot(dx + wx * 160, dy + wy * 160) / R * (1 + 0.5 * (fbm(Math.cos(th) * 1.5 + 5, Math.sin(th) * 1.5 + 5, s) - 0.5)) + 0.3 * (fbm(x / 26, y / 26, s + 2) - 0.5);
+    if (r > 1.2) continue;
+    const rays = Math.pow(fbm(th * 4 + 50, r * 3, s + 4, 3), 3) * smooth(1.1, 0.3, r) * 0.35;
+    const core = smooth(1.0, 0.1, r) * (0.55 + 0.45 * fbm(x / 14, y / 14, s + 6));
+    const scorch = smooth(1.2, 0.7, r) * 0.18;
+    dark(x, y, core * 0.92 + rays + (hash(x, y, s) > 0.985 ? 0.3 : 0), SOOT);
+    dark(x, y, scorch, [0.6, 0.8, 1]); // brownish singe at the edge
   }
 });
 
-await Promise.all([save('oil', oil), save('cracks', cracks), save('spall', spall)]);
+// cracks: long, mostly straight, hairline with a dirty halo; occasional forks; variant 3 is a crazed web
+const crackLine = (dark, x, y, base, len, w, s, depth = 0) => {
+  for (let i = 0; i < len; i++) {
+    const dir = base + (vnoise(i / 25, depth + 3, s) - 0.5) * 0.9 + (vnoise(i / 6, depth + 9, s) - 0.5) * 0.35;
+    x += Math.cos(dir); y += Math.sin(dir);
+    const ww = w * (0.55 + 0.45 * vnoise(i / 15, 1, s)) * (1 - 0.6 * i / len);
+    for (let oy = -6; oy <= 6; oy++) for (let ox = -6; ox <= 6; ox++) {
+      const d = Math.hypot(ox, oy);
+      dark(x + ox, y + oy, 0.9 * smooth(ww + 0.8, ww - 0.2, d));
+      dark(x + ox, y + oy, 0.035 * smooth(6, 1, d), [0.9, 0.95, 1]);
+    }
+    if (depth < 2 && rnd() < 0.006) crackLine(dark, x, y, dir + (rnd() < 0.5 ? -1 : 1) * (0.4 + rnd() * 0.6), len * (0.2 + rnd() * 0.3), w * 0.7, s + 17, depth + 1);
+  }
+};
+const cracks = mulAtlas((v, dark) => {
+  const s = 500 + v * 19;
+  if (v < 3) {
+    const a = rnd() * 6.3;
+    crackLine(dark, C / 2 - Math.cos(a) * 220, C / 2 - Math.sin(a) * 220, a, 440, 1.4, s);
+    if (v > 0) crackLine(dark, C / 2, C / 2, a + 1.2 + rnd(), 180, 1.1, s + 50, 1);
+  } else {
+    for (let k = 0; k < 7; k++) { const a = k * 0.9 + rnd(); crackLine(dark, C / 2, C / 2, a, 150 + rnd() * 90, 1.2, s + k * 7, 1); }
+  }
+});
+
+// walls (multiply, the cell's top is the top of the decal):
+// 0 rain and rust streaks running down, 1 soot rising from a fire at the foot, 2 blast scorch, 3 bullet impacts
+const walls = mulAtlas((v, dark) => {
+  const s = 700 + v * 23;
+  if (v === 0) {
+    for (let x = 0; x < C; x++) {
+      const col = fbm(x / 7, 0, s), len = C * (0.2 + 0.8 * fbm(x / 30, 3, s + 1));
+      for (let y = 0; y < len; y++) dark(x, y, Math.max(0, col - 0.4) * 2.2 * Math.pow(1 - y / len, 0.7) * (0.55 + 0.45 * fbm(x / 4, y / 25, s + 2)) + 0.12 * (1 - y / C), [0.7, 0.88, 1]);
+    }
+  } else if (v === 1) {
+    for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+      const h = (C - y) / C, plume = Math.abs(x - C / 2) / (C * (0.18 + 0.32 * h));
+      const n = fbm(x / 40, y / 25, s);
+      const k = smooth(1.1, 0.2, plume + (n - 0.5) * 0.8) * (1 - h * 0.85) * (0.5 + 0.5 * n);
+      dark(x, y, k * 1.7, SOOT);
+    }
+  } else if (v === 2) {
+    for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+      const dx = (x - C / 2) / 170, dy = (y - C * 0.62) / 230, th = Math.atan2(dy, dx);
+      const r = Math.hypot(dx, dy * (dy < 0 ? 0.7 : 1.3)) + 0.25 * (fbm(x / 25, y / 25, s) - 0.5);
+      const rays = Math.pow(fbm(th * 3 + 20, r * 2, s + 3, 3), 3) * smooth(1.1, 0.2, r) * 0.3;
+      dark(x, y, smooth(1, 0.1, r) * 1.15 * (0.6 + 0.4 * fbm(x / 12, y / 12, s + 4)) + rays, SOOT);
+    }
+  } else {
+    for (let k = 0; k < 18; k++) {
+      const cx = C / 2 + (rnd() + rnd() - 1) * 210, cy = C / 2 + (rnd() + rnd() - 1) * 180, r = 2 + rnd() * 2.5, R = r * (2.5 + rnd() * 2);
+      for (let y = cy - R - 4; y < cy + R + 4; y++) for (let x = cx - R - 4; x < cx + R + 4; x++) {
+        const th = Math.atan2(y - cy, x - cx), d = Math.hypot(x - cx, y - cy) * (1 + 0.6 * (vnoise(th * 2.5 + k * 7, 0, s) - 0.5)) + 1.5 * (vnoise(x / 1.5, y / 1.5, s + k) - 0.5);
+        dark(x, y, d < r ? 0.9 : d < R ? (0.18 + 0.3 * vnoise(x / 2, y / 2, s + 40 + k)) * (1 - (d - r) / (R - r)) : 0, SOOT);
+      }
+      for (let j = 0; j < 3; j++) { const a = rnd() * 6.3; for (let t = r; t < R * 1.6; t++) dark(cx + Math.cos(a) * t, cy + Math.sin(a) * t, 0.5 * (1 - t / (R * 1.6)), SOOT); }
+    }
+  }
+});
+
+// ---------------------------------------------------------------- spall: broken-out concrete showing the asphalt/base beneath
+const { data: photo, info } = await sharp(`${KIT}/_tex/asphalt_02_diff.jpg`).resize(512, 512).raw().toBuffer({ resolveWithObject: true });
+const spall = new Uint8ClampedArray(S * S * 4);
+for (let v = 0; v < 4; v++) {
+  const ox = (v % 2) * C, oy = Math.floor(v / 2) * C, s = 900 + v * 31;
+  const rx = 150 + 25 * v, ry = 120 + 15 * (3 - v), rot = v * 1.3, c = Math.cos(rot), sn = Math.sin(rot);
+  for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+    const dx = x - C / 2, dy = y - C / 2, u = (dx * c + dy * sn) / rx, w = (-dx * sn + dy * c) / ry;
+    const d = Math.hypot(u, w) + 0.5 * (fbm(x / 55, y / 55, s) - 0.5) + 0.18 * (fbm(x / 10, y / 10, s + 3) - 0.5);
+    if (d > 1.12) continue;
+    const i = ((oy + y) * S + ox + x) * 4, p = ((y % info.height) * info.width + (x % info.width)) * info.channels;
+    let r, g, b, a;
+    const lit = (dx * 0.6 - dy * 0.8) / Math.hypot(dx, dy || 1); // edge facing the light (top right) is lit
+    if (d < 0.9) { // the hole: rough base course, shadowed under the lit edge, loose chunks
+      const shade = (0.62 + 0.25 * smooth(0.9, 0.4, d) - 0.25 * smooth(0.6, 0.9, d) * Math.max(0, lit)) * (0.75 + 0.5 * fbm(x / 14, y / 14, s + 5));
+      r = photo[p] * shade; g = photo[p + 1] * shade; b = photo[p + 2] * shade * 0.96;
+      const chunk = fbm(x / 6, y / 6, s + 8);
+      if (chunk > 0.68) { const k = 1.25 + (chunk - 0.68) * 2; r *= k; g *= k; b *= k * 0.98; } // loose concrete chunks
+      else if (chunk < 0.3) { r *= 0.55; g *= 0.55; b *= 0.55; }
+      a = 1;
+    } else if (d < 0.97) { // the broken lip: bright where the light hits it, dark on the far side
+      const k = lit < 0 ? 175 + 40 * fbm(x / 5, y / 5, s) : 40;
+      r = k; g = k * 0.97; b = k * 0.93; a = 0.85;
+    } else { r = 30; g = 28; b = 25; a = 0.3 * smooth(1.12, 0.97, d); } // dust and chips round it
+    spall[i] = r; spall[i + 1] = g; spall[i + 2] = b; spall[i + 3] = 255 * a;
+  }
+}
+
+await Promise.all([
+  oil.png().toFile(OUT + 'oil.png'), soot.png().toFile(OUT + 'soot.png'), cracks.png().toFile(OUT + 'cracks.png'),
+  walls.png().toFile(OUT + 'walls.png'),
+  sharp(Buffer.from(spall.buffer), { raw: { width: S, height: S, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + 'spall.png'),
+]);
 console.log('decals written to', OUT);

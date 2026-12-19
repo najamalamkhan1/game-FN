@@ -1,0 +1,31 @@
+{
+  "label": "decay2-hall",
+  "query": "?map=v2",
+  "metrics": {
+    "h1-out-west": {
+      "calls": 501,
+      "triangles": 2402418
+    },
+    "h2-out-sw": {
+      "calls": 588,
+      "triangles": 2652808
+    },
+    "h3-in-centre": {
+      "calls": 454,
+      "triangles": 2422782
+    },
+    "h4-in-roof": {
+      "calls": 326,
+      "triangles": 2084342
+    },
+    "h5-in-south": {
+      "calls": 536,
+      "triangles": 2754564
+    },
+    "h6-out-east": {
+      "calls": 604,
+      "triangles": 3011550
+    }
+  },
+  "errors": []
+}

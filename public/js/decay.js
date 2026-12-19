@@ -1,7 +1,12 @@
-// Map v2: the abandoned look on the ground. Oil pools and splashes, crack networks and broken-out
-// (spalled) concrete on the hall floor and the yard roads, oil under some drums, and crushed drums
-// lying on their side, leaking. Visual only: nothing here has collision, and every fallen drum is under
-// 0.5 m tall, so it never looks like cover that isn't there.
+// Map v2: the abandoned, fought-over look. Visual only: nothing here has collision, and nothing standing is
+// taller than 0.5 m, so it never looks like cover that isn't there.
+//  - ground: broken-out concrete (shows the base course), cracks, oil and burn marks; everywhere inside the
+//    perimeter but the metro stairwells and anything solid
+//  - walls (perimeter and the hall's long walls): soot rising from fires, blast scorch, bullet impacts,
+//    rain and rust streaks
+//  - rubble at the foot of the walls and round the broken concrete; crushed, rusted drums lying in oil
+// Oil, cracks, soot and wall marks are MULTIPLY decals (public/models/mapv2/decals, made by
+// tools/mapv2/make_decals.mjs): they darken the real texture under them instead of covering it.
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 
@@ -13,81 +18,175 @@ const range = (a, b) => a + (b - a) * rnd();
 const SOLID = MAP_BOXES.filter((b) => !['paving', 'boundary', 'roof', 'warehouse', 'catwalk'].includes(b[6]) && b[1] < 1.2 && b[4] > 0.05);
 const blocked = (x, z, r) => SOLID.some(([x0, , z0, x1, , z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r);
 const inHall = (x, z) => x > 19.6 && x < 32.4 && Math.abs(z) < 16.7;
-// yard, roads and paving east of the factory; not over the metro stairwells
-const inYard = (x, z) => x > -1.5 && x < 43 && Math.abs(z) < 43 && !(x > 2.3 && x < 9.7 && Math.abs(z) > 19.7 && Math.abs(z) < 37.3) && !inHall(x, z);
+const stairwell = (x, z) => x > 2.3 && x < 9.7 && Math.abs(z) > 19.7 && Math.abs(z) < 37.3;
+const inMap = (x, z) => Math.abs(x) < 45.3 && Math.abs(z) < 45.3 && !stairwell(x, z);
+const outside = (x, z) => inMap(x, z) && !inHall(x, z);
+const apron = (x, z) => inMap(x, z) && (Math.abs(x) > 42.6 || Math.abs(z) > 42.6);
 
-function pick(zone, n, r, tries = 60) {
+function pick(zone, n, r, tries = 80) {
   const out = [];
   for (let k = 0; k < n; k++) for (let t = 0; t < tries; t++) {
-    const x = range(-2, 44), z = range(-43, 43);
+    const x = range(-45.5, 45.5), z = range(-45.5, 45.5);
     if (zone(x, z) && !blocked(x, z, r)) { out.push([x, z]); break; }
   }
   return out;
 }
 
+const multiply = (map, layer) => new THREE.MeshBasicMaterial({
+  map, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+  polygonOffset: true, polygonOffsetFactor: -2 - layer, polygonOffsetUnits: -4 - 2 * layer,
+});
+
 export function addDecay(scene, gltfCache, propRoot = scene) {
   const loader = new THREE.TextureLoader();
   const atlas = (name) => {
     const t = loader.load(`/models/mapv2/decals/${name}.png`);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   };
-  const layers = { spall: [], cracks: [], oil: [] }; // [x, z, size, rotation, variant]
-  const add = (kind, x, z, size) => layers[kind].push([x, z, size, rnd() * Math.PI * 2, Math.floor(rnd() * 4)]);
+  const ground = { spall: [], cracks: [], oil: [], soot: [] }; // [x, z, size, rotation, variant]
+  const add = (kind, x, z, size, variant = Math.floor(rnd() * 4)) => ground[kind].push([x, z, size, rnd() * Math.PI * 2, variant]);
+  const rubble = []; // [x, z, spread, count, brick?]
 
-  // hall floor: thirty years of forklifts, leaks and frost
-  for (const [x, z] of pick(inHall, 16, 0.5)) add('spall', x, z, range(1.5, 3));
-  for (const [x, z] of pick(inHall, 16, 0.2)) add('cracks', x, z, range(2.5, 4.5));
-  for (const [x, z] of pick(inHall, 11, 0.1)) add('oil', x, z, range(1.4, 3.2));
-  // the paving over the metro tunnel: broken slabs, oil
-  const strip = (x, z) => x > 4.1 && x < 7.9 && Math.abs(z) < 19.5;
-  for (const [x, z] of pick(strip, 10, 0.3)) add('spall', x, z, range(1, 1.8));
-  for (const [x, z] of pick(strip, 14, 0.1)) add('cracks', x, z, range(2, 3.5));
-  for (const [x, z] of pick(strip, 8, 0.1)) add('oil', x, z, range(1.2, 2.4));
-  // yard and roads
-  for (const [x, z] of pick(inYard, 22, 0.6)) add('spall', x, z, range(0.9, 2));
-  for (const [x, z] of pick(inYard, 44, 0.2)) add('cracks', x, z, range(2.5, 5));
-  for (const [x, z] of pick(inYard, 26, 0.1)) add('oil', x, z, range(1.2, 3.4));
-  // round the wrecked tankers on the truck lane
-  for (const [x, z] of pick((x, z) => x > 30 && x < 40 && z < -18 && z > -42, 6, 0)) add('oil', x, z, range(2, 4));
+  // hall floor: forklifts, leaks, frost, and the fighting
+  for (const [x, z] of pick(inHall, 14, 0.5)) { add('spall', x, z, range(1.4, 2.8)); rubble.push([x, z, 1.3, 6, false]); }
+  for (const [x, z] of pick(inHall, 18, 0.2)) add('cracks', x, z, range(3, 5.5));
+  for (const [x, z] of pick(inHall, 12, 0.1)) add('oil', x, z, range(1.6, 3.6));
+  for (const [x, z] of pick(inHall, 5, 0.3)) add('soot', x, z, range(2.5, 4.5));
+  // everywhere outside: roads, yard, the paving and the apron along the walls
+  for (const [x, z] of pick(outside, 110, 0.6)) { add('spall', x, z, range(0.9, 2.4)); rubble.push([x, z, 1.2, 7, false]); }
+  for (const [x, z] of pick(outside, 230, 0.2)) add('cracks', x, z, range(3, 6.5));
+  for (const [x, z] of pick(outside, 120, 0.1)) add('oil', x, z, range(1.4, 4));
+  for (const [x, z] of pick(outside, 45, 0.3)) add('soot', x, z, range(2.5, 6));
+  for (const [x, z] of pick(apron, 60, 0.1)) add(rnd() < 0.5 ? 'oil' : 'cracks', x, z, range(1.5, 3.5));
+  // the wrecked tankers burned where they stand
+  for (const [x, z] of pick((x, z) => x > 29 && x < 41 && z < -20 && z > -42, 6, 0)) add(rnd() < 0.5 ? 'soot' : 'oil', x, z, range(3, 6));
   // under every other drum: it has been leaking
   let d = 0;
   for (const [x0, , z0, x1, , z1, type] of MAP_BOXES) if (type === 'drum' && d++ % 2 === 0)
-    add('oil', (x0 + x1) / 2 + range(-0.4, 0.4), (z0 + z1) / 2 + range(-0.4, 0.4), range(1.3, 2.2));
+    add('oil', (x0 + x1) / 2 + range(-0.4, 0.4), (z0 + z1) / 2 + range(-0.4, 0.4), range(1.4, 2.4));
+  // crushed drums lying in their own oil
+  const fallen = [...pick(inHall, 5, 0.55), ...pick(outside, 9, 0.55)];
+  for (const [x, z] of fallen) add('oil', x + range(-0.5, 0.5), z + range(-0.5, 0.5), range(1.8, 2.8), Math.floor(rnd() * 3));
 
-  // fallen drums, crushed and leaking
-  const fallen = [...pick(inHall, 5, 0.55), ...pick(inYard, 6, 0.55)];
-  for (const [x, z] of fallen) add('oil', x + range(-0.5, 0.5), z + range(-0.5, 0.5), range(1.6, 2.6));
-
-  const geo = (variant) => { // a flat quad showing one cell of the 2x2 atlas
-    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  // ---------------------------------------------------------------- ground decals
+  const cell = (g, variant) => { // map the quad's UVs onto one cell of the 2x2 atlas
     const uv = g.attributes.uv, u0 = (variant % 2) / 2, v0 = 0.5 - Math.floor(variant / 2) / 2;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) / 2, v0 + uv.getY(i) / 2);
     return g;
   };
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  ['spall', 'cracks', 'oil'].forEach((kind, layer) => {
-    const mat = new THREE.MeshLambertMaterial({
-      map: atlas(kind), transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2 - layer, polygonOffsetUnits: -4 - 2 * layer,
-    });
-    if (kind === 'oil') { mat.opacity = 0.82; }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v3 = new THREE.Vector3();
+  // ---------------------------------------------------------------- wall decals
+  // faces: [axis, plane, inward sign, from, to] ; the perimeter's inner faces and the hall's long outer faces
+  const faces = [['x', -45.69, 1, -45, 45], ['x', 45.69, -1, -45, 45], ['z', -45.69, 1, -45, 45], ['z', 45.69, -1, -45, 45],
+    ['x', 18.84, -1, -16.5, 16.5], ['x', 33.16, 1, -16.5, 16.5]];
+  const wallItems = [[], [], [], []], wallSpall = []; // wallSpall: [axis, plane, sign, along, y, size] chunks knocked out // per variant: [axis, plane, sign, along, yCentre, w, h]
+  for (const [axis, plane, sgn, a0, a1] of faces) {
+    const hall = Math.abs(plane) < 40;
+    for (let a = a0 + range(0.5, 2); a < a1 - 1; a += range(1.6, 3.8)) {
+      const v = Math.floor(rnd() * 4);
+      if (v === 0) { const h = range(1.5, hall ? 3 : 3.5), w = range(2, 4); wallItems[0].push([axis, plane, sgn, a, (hall ? 7.4 : 5) - h / 2, w, h]); }
+      else if (v === 1) {
+        const h = range(3, hall ? 6 : 4.8), w = range(2.6, 4.6); wallItems[1].push([axis, plane, sgn, a, h / 2, w, h]);
+        const gx = axis === 'x' ? plane + sgn * 0.8 : a, gz = axis === 'x' ? a : plane + sgn * 0.8;
+        if (inMap(gx, gz) && !blocked(gx, gz, 0)) add('soot', gx, gz, range(2, 3.2)); // the fire that made it
+      } else if (v === 2) { const s = range(3, 4.6); wallItems[2].push([axis, plane, sgn, a, range(1.5, 2.6), s, s * 1.2]);
+        wallSpall.push([axis, plane, sgn, a + range(-0.6, 0.6), range(1, 2.6), range(0.7, 1.4)]);
+        const gx = axis === 'x' ? plane + sgn * 0.9 : a, gz = axis === 'x' ? a : plane + sgn * 0.9;
+        rubble.push([gx, gz, 1.6, 26, !hall]);
+        if (inMap(gx, gz)) add('soot', gx, gz, range(2.5, 3.5));
+      } else { const s = range(1.3, 2.2); wallItems[3].push([axis, plane, sgn, a, range(0.8, 2.2), s, s]);
+        if (rnd() < 0.6) wallSpall.push([axis, plane, sgn, a + range(-0.5, 0.5), range(0.6, 2.4), range(0.35, 0.8)]); }
+    }
+  }
+  // ground decals (after the walls: fires at the foot of the walls add soot)
+  ['spall', 'cracks', 'oil', 'soot'].forEach((kind, layer) => {
+    const mat = kind === 'spall'
+      ? new THREE.MeshLambertMaterial({ map: atlas(kind), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+      : multiply(atlas(kind), layer);
     for (let v = 0; v < 4; v++) {
-      const items = layers[kind].filter((e) => e[4] === v);
+      const items = ground[kind].filter((e) => e[4] === v);
       if (!items.length) continue;
-      const mesh = new THREE.InstancedMesh(geo(v), mat, items.length);
+      const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), v), mat, items.length);
       items.forEach(([x, z, s, r], i) => {
         q.setFromAxisAngle(up, r);
-        m4.compose(new THREE.Vector3(x, 0.004 + layer * 0.002, z), q, new THREE.Vector3(s, 1, s));
-        mesh.setMatrixAt(i, m4);
+        mesh.setMatrixAt(i, m4.compose(v3.set(x, 0.004 + layer * 0.002, z), q, new THREE.Vector3(s, 1, s)));
       });
-      mesh.receiveShadow = true; mesh.renderOrder = 1 + layer; mesh.name = `decay_${kind}_${v}`;
+      mesh.receiveShadow = kind === 'spall'; mesh.renderOrder = 1 + layer; mesh.name = `decay_${kind}_${v}`;
       mesh.computeBoundingSphere();
       scene.add(mesh);
     }
   });
 
-  // crushed drums on their side: faded, dirty, rust bleeding through
+  // grime splashed up the foot of every wall: nothing at ground level stays clean
+  for (const [axis, plane, sgn, a0, a1] of faces) for (let a = a0 + 1; a < a1 - 1; a += range(1.4, 2.4))
+    wallItems[1].push([axis, plane, sgn, a, 0.55, range(2.2, 3.2), range(1.0, 1.4)]);
+  const wallMat = multiply(atlas('walls'), 3);
+  wallItems.forEach((items, v) => {
+    if (!items.length) return;
+    const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1), v), wallMat, items.length);
+    items.forEach(([axis, plane, sgn, a, y, w, h], i) => {
+      // PlaneGeometry faces +z; turn it to face into the map (or away from the hall)
+      const yaw = axis === 'x' ? (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) : (sgn > 0 ? 0 : Math.PI);
+      q.setFromAxisAngle(up, yaw);
+      const p = axis === 'x' ? v3.set(plane + sgn * 0.012, y, a) : v3.set(a, y, plane + sgn * 0.012);
+      mesh.setMatrixAt(i, m4.compose(p, q, new THREE.Vector3(w, h, 1)));
+    });
+    mesh.renderOrder = 4; mesh.name = `decay_wall_${v}`;
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+  });
+
+  if (wallSpall.length) { // knocked-out brickwork: the hole shows the rough core (spall atlas, alpha)
+    const mat = new THREE.MeshLambertMaterial({ map: atlas('spall'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    for (let v = 0; v < 4; v++) {
+      const items = wallSpall.filter((_, i) => i % 4 === v); if (!items.length) continue;
+      const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1), v), mat, items.length);
+      items.forEach(([axis, plane, sgn, a, y, s], i) => {
+        const yaw = axis === 'x' ? (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) : (sgn > 0 ? 0 : Math.PI);
+        q.setFromAxisAngle(up, yaw);
+        const p = axis === 'x' ? v3.set(plane + sgn * 0.01, y, a) : v3.set(a, y, plane + sgn * 0.01);
+        mesh.setMatrixAt(i, m4.compose(p, q, new THREE.Vector3(s, s, 1)));
+      });
+      mesh.receiveShadow = true; mesh.renderOrder = 3; mesh.name = `decay_wallspall_${v}`;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+    }
+  }
+  // ---------------------------------------------------------------- rubble: broken brick and concrete chunks
+  for (const [axis, plane, sgn, a0, a1] of faces.slice(0, 4)) // and a little all along the perimeter's foot
+    for (let a = a0 + 2; a < a1 - 2; a += range(3, 7)) {
+      const gx = axis === 'x' ? plane + sgn * 0.5 : a, gz = axis === 'x' ? a : plane + sgn * 0.5;
+      rubble.push([gx, gz, 1.0, 12, true]);
+    }
+  const chunkGeo = new THREE.DodecahedronGeometry(1, 0);
+  const brick = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), conc = brick; // per-chunk colour below
+  const chunks = { brick: [], conc: [] };
+  for (const [cx, cz, spread, n, isBrick] of rubble) for (let k = 0; k < n; k++) {
+    const r = spread * Math.sqrt(rnd()), t = rnd() * Math.PI * 2, x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r;
+    if (!inMap(x, z) || blocked(x, z, 0)) continue;
+    const s = range(0.05, 0.2) * (1 - 0.5 * r / spread);
+    (isBrick && rnd() < 0.7 ? chunks.brick : chunks.conc).push([x, z, s]);
+  }
+  for (const [key, mat] of [['brick', brick], ['conc', conc]]) {
+    const list = chunks[key]; if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(chunkGeo, mat, list.length);
+    const e = new THREE.Euler(), col = new THREE.Color();
+    list.forEach(([x, z, s], i) => {
+      q.setFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3));
+      const h = range(0.3, 0.55);
+      q.setFromEuler(e.set(range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3))); // lying flat-ish, not balanced on a point
+      mesh.setMatrixAt(i, m4.compose(v3.set(x, s * h * 0.6, z), q, new THREE.Vector3(s * range(1, 1.9), s * h, s * range(0.8, 1.5))));
+      const k = range(0.55, 1); // dusty, sooted, never clean
+      mesh.setColorAt(i, key === 'brick' ? col.setRGB(0.42 * k, 0.24 * k, 0.18 * k) : col.setRGB(0.42 * k, 0.41 * k, 0.39 * k));
+    });
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = `decay_rubble_${key}`;
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+  }
+
+  // ---------------------------------------------------------------- crushed drums on their side, rusted through
   const dirt = new Map(), rust = loader.load('/models/props/tanker_burnt.jpg');
   rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping; rust.repeat.set(2, 1);
   const grimy = (m) => {
@@ -108,9 +207,9 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       o.position.set(-c.x, -c.y, -c.z);
       const tip = new THREE.Group(); tip.add(o);
       tip.scale.set(dia / size.x, len / size.y, (dia / size.z) * 1.12);
-      tip.rotation.z = Math.PI / 2;            // on its side
-      const holder = new THREE.Group(); holder.add(tip);
+      tip.rotation.z = Math.PI / 2; // on its side
       tip.position.y = dia / 2;
+      const holder = new THREE.Group(); holder.add(tip);
       holder.rotation.y = rnd() * Math.PI * 2;
       holder.position.set(x, 0, z);
       holder.traverse((m) => {
