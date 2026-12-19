@@ -139,7 +139,10 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     }
     renderer.shadowMap.needsUpdate=true;
   });
-  const ready=Promise.all([wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
+  // dev-only preview of the Blender-built street: open the game with ?street and fly to x=140 (see window.__fly)
+  const streetTest=new URLSearchParams(location.search).has('street')
+    ? gltf.loadAsync('/models/test/street.glb').then(({scene:s})=>{s.position.set(140,0,0);scene.add(s);}) : null;
+  const ready=Promise.all([streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;
