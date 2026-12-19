@@ -86,7 +86,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   }
   for(const [color,boxes] of parts)batch(boxes,new THREE.MeshStandardMaterial({color,roughness:.78}));
   addEquipment(scene);
-  backdrop(scene);
+  if(!MAP_V2)backdrop(scene);
   const sky=loader.load(base+'sky.jpg');
   sky.colorSpace=THREE.SRGBColorSpace;
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
@@ -156,7 +156,28 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     });
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   }) : null;
-  const ready=Promise.all([v2Ground,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
+  // v2: modular-kit city ring outside the wall (replaces backdrop(), see docs/map-v2)
+  const v2City=MAP_V2 ? gltf.loadAsync('/models/mapv2/city.glb').then(({scene:c})=>{
+    // Seen from 50 m and more: cheap Lambert shading (colour map only) and no shadow lookups,
+    // which keeps the large screen area the buildings cover from costing more than the yard itself.
+    const cheap=new Map();
+    c.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=!o.name.startsWith('ring_street');o.receiveShadow=false;
+      o.material=[].concat(o.material).map(m=>{
+        if(!cheap.has(m)){
+          const glass=/glass/i.test(m.name);
+          if(m.map)m.map.anisotropy=4;
+          cheap.set(m,new THREE.MeshLambertMaterial({map:m.map,color:glass?new THREE.Color(0x5a6b78):m.color,vertexColors:m.vertexColors}));
+          m.dispose();
+        }
+        return cheap.get(m);
+      });
+      if(o.material.length===1)o.material=o.material[0];
+    });
+    scene.add(c);renderer.shadowMap.needsUpdate=true;
+  }) : null;
+  const ready=Promise.all([v2Ground,v2City,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;

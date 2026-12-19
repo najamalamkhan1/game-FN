@@ -1,0 +1,63 @@
+{
+  "label": "phase3",
+  "query": "?map=v2",
+  "metrics": {
+    "01-spawn-a": {
+      "calls": 830,
+      "triangles": 2656746
+    },
+    "02-spawn-b": {
+      "calls": 812,
+      "triangles": 2610052
+    },
+    "03-yard-east": {
+      "calls": 659,
+      "triangles": 1967682
+    },
+    "04-yard-west": {
+      "calls": 453,
+      "triangles": 1933790
+    },
+    "05-hall-inside": {
+      "calls": 579,
+      "triangles": 2122642
+    },
+    "06-truck-lane": {
+      "calls": 900,
+      "triangles": 2657028
+    },
+    "07-factory-front": {
+      "calls": 367,
+      "triangles": 1646674
+    },
+    "08-factory-street": {
+      "calls": 271,
+      "triangles": 1348020
+    },
+    "09-wreck-car": {
+      "calls": 303,
+      "triangles": 1443256
+    },
+    "10-metro-steps": {
+      "calls": 730,
+      "triangles": 2733128
+    },
+    "11-metro-platform": {
+      "calls": 684,
+      "triangles": 2614688
+    },
+    "12-overview": {
+      "calls": 1039,
+      "triangles": 3211002
+    },
+    "13-east-wall-gate": {
+      "calls": 329,
+      "triangles": 1168548
+    },
+    "14-north-wall": {
+      "calls": 269,
+      "triangles": 965784
+    }
+  },
+  "errors": []
+}

@@ -104,14 +104,55 @@ Build: `bash tools/mapv2/build.sh ground <kit_dir> paving,boundary` (script: `to
 
 Checks: validator PASS (paving 5/5, boundary 4/4, 18 decor, no cover problems); fingerprint unchanged; 14 shots in `shots/phase2/` (two wall views, 13 and 14, were added to the shot list and rendered for the baseline too).
 
-Cost against the baseline (headless, world only, shadows included): +17 to +21 draw calls and +62k triangles per view, about 2-3 %. Download +4.0 MB (the old paving textures still load for v1). Real-game FPS for `?map=v2` still to measure: the browser pane was hidden, which throttles it, so the numbers would be wrong.
+Cost against the baseline (headless, world only, shadows included): +17 to +21 draw calls and +62k triangles per view, about 2-3 %. Download +4.0 MB (the old paving textures still load for v1). Real-game FPS: see the table below.
+
+### Phase 2 FPS (real game, browser pane shown, same session, one run each, about ±5 FPS noise)
+
+| Point | v1 | v2 (phase 2) |
+|---|---|---|
+| 01 spawn A | 21 | 27 |
+| 03 yard east | 36 | 39 |
+| 05 hall inside | 24 | 31 |
+| 06 truck lane | 20 | 29 |
+| 07 factory front | 40 | 41 |
+| 10 metro steps | 24 | 27 |
+| 11 metro platform | 27 | 28 |
+| 13 east wall gate | 48 | 50 |
+| 14 north wall | 60 | 58 |
+
+## Phase 3: city ring
+
+Build: `RESIZE=512 bash tools/mapv2/build.sh city <kit_dir> "" <variants_dir>` (script `tools/blender/build_mapv2_city.py`, building rows from `tools/blender/kit_city.py`, which takes the assembly rules of the test street). Output `public/models/mapv2/city.glb`, 5.1 MB. With `?map=v2` the canvas backdrop blocks and their ground planes are not built.
+
+- 28 buildings in three rows facing the yard at 59.5 m (north and south 126 m each, east 102 m), 4 to 8 floors, apartment plaster in five tints and factory brick in three, piers between buildings, bands, side walls above lower neighbours, roof plant boxes and AC units.
+- Ring road outside the wall on the same three sides: pavements with kerbs, an 8 m road with a dashed centre line, 18 street lamps. Plain ground beyond, never under the yard (the stairwells open below 0).
+- West side left to the factory's own sheds, as before.
+- 289k triangles, each row joined into one object (3 objects, plus the street). Textures resized to 512 px, normal and AO/roughness maps dropped: the game draws the city with colour-only Lambert materials and no shadow lookups.
+
+Why Lambert: with the kit's PBR materials the buildings, which cover a large part of the screen, cost a lot: yard east fell from 39 to 19 FPS and the truck lane from 29 to 15. With Lambert:
+
+| Point | v1 | v2 phase 2 | v2 phase 3 |
+|---|---|---|---|
+| 01 spawn A | 21 | 27 | 22 |
+| 03 yard east | 36 | 39 | 34 |
+| 05 hall inside | 24 | 31 | 30 |
+| 06 truck lane | 20 | 29 | 27 |
+| 07 factory front | 40 | 41 | 25 / 35 / 30 (three runs) |
+| 10 metro steps | 24 | 27 | 24 |
+| 11 metro platform | 27 | 28 | 28 |
+| 13 east wall gate | 48 | 50 | 48 |
+| 14 north wall | 60 | 58 | 50 / 51 / 47 |
+
+The city costs some frames where it fills the view (factory front, north wall: about 10 below v1, still 30 or more); elsewhere v2 is level with or above v1. Phase 8 (performance) will look at it again: lower detail for floors hidden by the wall, and LOD.
+
+Validator: PASS, everything is decor and none of it inside the yard.
 
 ## Phases
 
 0. Baseline ✔
 1. Data bridge: export `MAP_BOXES` to JSON for Blender, build validator for visual vs collision bounds ✔
-2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire ✔ (FPS check pending)
-3. Outer city ring from the modular kit (replaces the canvas backdrop)
+2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire ✔
+3. Outer city ring from the modular kit (replaces the canvas backdrop) ✔
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins
 5. Hall rebuilt
 6. Factory exterior shell (interior and collision unchanged)
