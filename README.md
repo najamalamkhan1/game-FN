@@ -14,6 +14,9 @@ npm start
 
 3. Browser mein http://localhost:3000 kholein.
 
+**Naya map (map v2):** abhi default nahi hai. Dekhne ke liye link ke aakhir mein `?map=v2` lagayein:
+http://localhost:3000/?map=v2 . Tafseel: `docs/map-v2/README.md` aur `CLAUDE.md`.
+
 ## Dosto ke saath khelna (public link)
 
 Cloudflare ka free tunnel (koi account nahi chahiye):
