@@ -9,7 +9,8 @@ Every phase only replaces visuals, loads behind `?map=v2`, and is compared with 
 | Check | Command | Pass |
 |---|---|---|
 | Collision unchanged | `node tools/mapv2/fingerprint.mjs` | prints `collision unchanged` |
-| Visual vs collision | `node tools/audit-map.mjs` | no new walk-through areas, invisible boxes not above baseline |
+| Tagged visuals vs collision | `node tools/mapv2/validate.mjs build/mapv2/<phase>_raw.glb --require <types>` | `PASS` |
+| Old GLBs vs collision | `node tools/audit-map.mjs` | no new walk-through areas, invisible boxes not above baseline |
 | Same 12 camera shots | `node tools/mapv2/shots.mjs <phase> map=v2` | compared side by side with `shots/baseline/` |
 | FPS in the real game | in-browser `__fly` run (below) | every point at least as good as baseline |
 
@@ -64,10 +65,39 @@ for (const [k,[x,y,z,tx,ty,tz]] of Object.entries(p)) {
 window.__fly=null;
 ```
 
+## Phase 1: data bridge and validator
+
+How a phase build works:
+
+1. `node tools/mapv2/export_boxes.mjs` writes `build/mapv2/boxes.json` (git-ignored): all 753 boxes with their index, type and bounds, plus 190 groups (each open container's 2 walls, roof and deck are one group; every other box is its own).
+2. A Blender script imports `tools/blender/mapv2_lib.py`, places one model per box or group and tags it:
+   - `M.tag(obj, indices, fit='exact')` for things whose shape is the box (walls, containers, crates, barriers)
+   - `M.tag(obj, indices, fit='inside')` for rounder things (drums, wrecks, trucks): must stay inside the box and fill at least 70% of it
+   - `M.decor(obj)` for things with no collision (lamps, cables, signs, decals)
+   - `M.export(path)` writes the raw GLB with the tags
+3. `node tools/mapv2/validate.mjs <raw.glb> --require <types>` checks the raw export (before gltf-transform, which drops tags). Errors:
+
+| Error | Meaning in the game |
+|---|---|
+| exact | model is not the same size as its box (more than 5 cm off) |
+| ghost | model sticks out of its box: you see cover that bullets pass through |
+| air | box much bigger than the model: invisible wall |
+| cover | decor with no collision that looks like cover where players stand |
+| untagged | a mesh nobody accounted for |
+| missing | a box of a required type with no model |
+
+Proof it works: `tools/blender/mapv2_selftest.py` builds stand-ins for all 190 groups. Clean build: PASS, 208 boxes drawn, every non-wall type complete. Build with 6 planted mistakes: the validator reports exactly those 6 (one of each kind above, plus a second drum) and exits 1.
+
+```sh
+node tools/mapv2/export_boxes.mjs
+blender -b --python tools/blender/mapv2_selftest.py -- build/mapv2/selftest_faults.glb faults
+node tools/mapv2/validate.mjs build/mapv2/selftest_faults.glb --require barrier
+```
+
 ## Phases
 
-0. Baseline (this file) ✔
-1. Data bridge: export `MAP_BOXES` to JSON for Blender, build validator for visual vs collision bounds
+0. Baseline ✔
+1. Data bridge: export `MAP_BOXES` to JSON for Blender, build validator for visual vs collision bounds ✔
 2. Ground PBR, roads and markings; perimeter brick wall with pilasters, gate, wire
 3. Outer city ring from the modular kit (replaces the canvas backdrop)
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins
