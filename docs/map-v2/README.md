@@ -220,6 +220,28 @@ truck lane 28; level with phase 4.
 
 Real FPS (second run): hall inside 26, hall centre 35, yard east 33, truck lane 29, spawn 27, wall walk 32.
 
+### Abandoned metro, worn road paint, factory overlap (user request)
+
+- Factory overlap: the factory model's base slab ran across the path between its west face and the perimeter
+  wall, and its roof slab poked through the wall. `district.js` discards those fragments in the shader
+  (x < -45.68 anywhere; x < -43.3 below 0.8 m outside |z| 31). Visual only.
+- Road paint: `paintwear.png` (tileable, procedural) gives the white/yellow markings chips, flaking along
+  cracks and ground-in dirt; `district.js` gives the markings world-metre UVs. Ground decals now sit above
+  the paint (y 0.009+), so cracks, oil and soot run over the stripes.
+- `public/js/metro_decay.js` (v2 only, no collision, nothing standing over 0.5 m):
+  - stairwells: steps broken at random places (`brokenStep(s, j)`: the worn nosing is gone, a ragged bite
+    out of the tread edge and the riser, the pieces lying lower down), thick cracks (`wallcracks.png`),
+    rust and rain streaks, grime on the treads, spray paint, weeds in the corners, creepers over the top
+    and over the tunnel header
+  - station: the train rusting through (world-space rust shader over the baked paint), graffiti along the
+    train and the platform wall, cracks and stains on the floor and the wall, weeds along the wall and the
+    platform edge, creepers off the train and the wall
+  - graffiti (random words, tags and colours, faded and flaked), plants and creepers are drawn on canvases
+    at load
+- Shots: `shots/metro-decay`; new poses `11b-metro-train`, `11c-metro-broken-steps`, `11d-metro-stairs-up`.
+
+Real FPS (second run): metro steps from the top 23, broken steps 25, platform 27, train 37, yard east 29.
+
 ## Phases
 
 0. Baseline ✔

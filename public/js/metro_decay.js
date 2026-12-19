@@ -1,0 +1,385 @@
+// Map v2: the metro, abandoned. Visual only: nothing here has collision, and nothing standing is taller than
+// 0.5 m, so it never looks like cover that isn't there.
+//  - the two stairwells: steps broken out here and there (the nosing gone, the edge knocked off, the pieces
+//    lying a step lower), thick cracks and rust/rain streaks down the walls, spray paint, weeds in the
+//    corners and creepers hanging over the top
+//  - the station (metro.glb, unlit baked lighting): the train rusting through, sprayed all along its side,
+//    the platform wall tagged and cracked, the floor cracked and stained, weeds along the wall and the edge,
+//    creepers hanging off the train and the wall
+// Graffiti, plants and creepers are drawn on canvases here: random words, colours and styles every time.
+import * as THREE from 'three';
+
+let seed = 91;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const range = (a, b) => a + (b - a) * rnd();
+const pickOne = (a) => a[Math.floor(rnd() * a.length)];
+
+// steps j = 0 (bottom, |z| 22..22.5) .. 19 (top, |z| 31.5..32) of the stairwell on side s; tread top -4.75 + .25 j
+export const brokenStep = (s, j) => j > 0 && j < 19 && ((j * 7 + (s > 0 ? 3 : 11)) % 6 === 0 || (j * 13 + (s > 0 ? 5 : 2)) % 9 === 0);
+const tread = (j) => -4.75 + 0.25 * j;
+const floorAt = (az) => tread(Math.max(0, Math.min(19, Math.floor((az - 22) / 0.5)))); // stair floor under |z| = az
+
+const multiply = (map, layer) => new THREE.MeshBasicMaterial({
+  map, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+  polygonOffset: true, polygonOffsetFactor: -2 - layer, polygonOffsetUnits: -4 - 2 * layer,
+});
+const cellUV = (g, v, cols, rows) => { // map a quad onto one cell of a cols x rows atlas
+  const uv = g.attributes.uv, u0 = (v % cols) / cols, v0 = 1 - (Math.floor(v / cols) + 1) / rows;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) / cols, v0 + uv.getY(i) / rows);
+  return g;
+};
+
+// ---------------------------------------------------------------- canvases
+function noiseGrid(w, h) { // cheap smooth noise: a coarse random grid, sampled bilinearly
+  const g = new Float32Array((w + 1) * (h + 1)).map(() => rnd());
+  return (x, y) => {
+    const ix = Math.min(w - 1, Math.floor(x)), iy = Math.min(h - 1, Math.floor(y)), fx = x - ix, fy = y - iy;
+    const a = g[iy * (w + 1) + ix], b = g[iy * (w + 1) + ix + 1], c = g[(iy + 1) * (w + 1) + ix], d = g[(iy + 1) * (w + 1) + ix + 1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+}
+const WORDS = ['RIOT', 'NO EXIT', 'ZONE 9', 'KRAK', 'DEAD END', 'RUN', 'GHOST', 'LOST', 'DMZ', 'NOMAD', 'TOXIC', 'REKT', 'HOPE',
+  'OUT', 'RATS', 'VANDAL', 'WAKE UP', 'KAOS', 'ZERO', 'LINE 9', 'NO TRAINS', 'STAY OUT', 'BURN', 'SKULL', 'VEX', 'DUSK', 'K9',
+  'ECHO', 'GONE', 'FREE', 'REVOLT', 'DANGER', 'TUNNEL', 'OMEN', 'WASTED', 'ASH'];
+const tagName = () => { const c = 'ABCDEFGHKLMNPRSTVWXYZ'; let s = ''; for (let i = 0, n = 3 + Math.floor(rnd() * 3); i < n; i++) s += c[Math.floor(rnd() * c.length)]; return rnd() < 0.4 ? s + Math.floor(rnd() * 99) : s; };
+const PAINT = ['#c8322a', '#e6e0cc', '#161616', '#2a62c4', '#e2ae1c', '#2c9a4a', '#b8389a', '#ee6a1a', '#66c8dc', '#f2f2f2', '#8a1a1a'];
+
+function graffitiAtlas(cols = 4, rows = 2, C = 512) {
+  const cv = document.createElement('canvas'); cv.width = cols * C; cv.height = rows * C;
+  const g = cv.getContext('2d');
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  for (let i = 0; i < cols * rows; i++) {
+    const ox = (i % cols) * C, oy = Math.floor(i / cols) * C, style = i % 4;
+    const fill = pickOne(PAINT); let line = pickOne(PAINT); while (line === fill) line = pickOne(PAINT);
+    g.save(); g.beginPath(); g.rect(ox, oy, C, C); g.clip();
+    g.translate(ox + C / 2, oy + C / 2); g.rotate(range(-0.16, 0.12));
+    g.shadowColor = fill; g.shadowBlur = 5; // overspray
+    const drips = (x0, x1, y, col, n) => { g.strokeStyle = col; for (let k = 0; k < n; k++) { const x = range(x0, x1), l = range(15, 110); g.lineWidth = range(3, 7); g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + range(-2, 2), y + l); g.stroke(); g.beginPath(); g.arc(x, y + l + 2, g.lineWidth * 0.8, 0, 7); g.fillStyle = col; g.fill(); } };
+    if (style === 0 || style === 2) { // throw-up: fat letters, an outline, drips
+      const word = style === 0 ? tagName() : pickOne(WORDS);
+      g.font = `900 140px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = g.measureText(word).width, k = Math.min(1.6, 440 / w); g.scale(k, k * range(1, 1.5));
+      g.lineWidth = 20; g.strokeStyle = line; g.strokeText(word, 0, 0);
+      g.fillStyle = fill; g.fillText(word, 0, 0);
+      if (rnd() < 0.6) { g.lineWidth = 3; g.strokeStyle = '#f4f4f0'; g.shadowBlur = 0; g.strokeText(word, -3, -3); }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ox + C / 2, oy + C / 2);
+      drips(-200, 200, 60, fill, 4 + Math.floor(rnd() * 6));
+    } else if (style === 1) { // tag: thin handstyle, a swoosh
+      const word = tagName().toLowerCase();
+      g.font = `italic 700 150px "Segoe Script", "Brush Script MT", "Comic Sans MS", cursive`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = g.measureText(word).width, k = Math.min(1.4, 450 / w); g.scale(k, k);
+      g.lineWidth = 7; g.strokeStyle = fill; g.strokeText(word, 0, 0);
+      g.beginPath(); g.moveTo(-200, 70); g.bezierCurveTo(-60, 120, 80, 40, 220, 90); g.stroke();
+      g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ox + C / 2, oy + C / 2);
+      drips(-160, 160, 40, fill, 2 + Math.floor(rnd() * 4));
+    } else { // slogan: two lines, plain spray, an arrow or an X
+      const a = pickOne(WORDS), b = pickOne(WORDS);
+      g.font = `bold 92px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fill;
+      const k = Math.min(1, 470 / Math.max(g.measureText(a).width, g.measureText(b).width)); g.scale(k, k);
+      g.fillText(a, 0, -60); if (rnd() < 0.7) g.fillText(b, 0, 50);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ox + C / 2, oy + C / 2);
+      g.strokeStyle = line; g.lineWidth = 12;
+      if (rnd() < 0.5) { g.beginPath(); g.moveTo(-150, 150); g.lineTo(150, 150); g.lineTo(115, 120); g.moveTo(150, 150); g.lineTo(115, 180); g.stroke(); }
+      else { g.beginPath(); g.moveTo(-210, -190); g.lineTo(210, 190); g.moveTo(210, -190); g.lineTo(-210, 190); g.stroke(); }
+      drips(-180, 180, 90, fill, 3);
+    }
+    g.restore();
+  }
+  // weathered: faded in patches, flaked, scrubbed
+  const img = g.getImageData(0, 0, cv.width, cv.height), d = img.data, n = noiseGrid(cols * 10, rows * 10), f = noiseGrid(cols * 64, rows * 64);
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+    const i = (y * cv.width + x) * 4; if (!d[i + 3]) continue;
+    const fade = Math.min(1, Math.max(0, 0.35 + 0.9 * n(x / C * 10 / 1, y / C * 10 / 1))), flake = f(x / 8, y / 8) > 0.82 ? 0.15 : 1;
+    d[i + 3] *= fade * flake * (0.85 + 0.15 * Math.random());
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; alpha
+  const cv = document.createElement('canvas'); cv.width = cv.height = 2 * C;
+  const g = cv.getContext('2d'); g.lineCap = 'round';
+  const greens = ['#3d5a22', '#52702a', '#2f4a1c', '#6a7a30', '#44602a'], dry = ['#8a7a4a', '#9a8656', '#6e6038', '#a89462'];
+  for (let v = 0; v < 4; v++) {
+    const ox = (v % 2) * C + C / 2, oy = Math.floor(v / 2) * C + C - 4;
+    const pal = v === 2 ? dry : greens;
+    if (v === 1) { // stems with leaves
+      for (let k = 0; k < 7; k++) {
+        let x = ox + range(-30, 30), y = oy; const lean = range(-0.6, 0.6), h = range(90, 200);
+        g.strokeStyle = pickOne(pal); g.lineWidth = 3; g.beginPath(); g.moveTo(x, y);
+        for (let t = 0; t < h; t += 20) {
+          x += lean * 8 + range(-3, 3); y -= 20; g.lineTo(x, y);
+          g.save(); g.fillStyle = pickOne(pal); g.translate(x, y); g.rotate(range(-1.4, 1.4)); g.beginPath(); g.ellipse(14, 0, 16, 6, 0, 0, 7); g.fill(); g.restore();
+        }
+        g.stroke();
+      }
+    } else if (v === 3) { // fern fronds
+      for (let k = 0; k < 6; k++) {
+        const a = range(-1.1, 1.1) - Math.PI / 2, len = range(110, 200); g.strokeStyle = pickOne(pal); g.fillStyle = g.strokeStyle; g.lineWidth = 3;
+        for (let t = 0; t < len; t += 9) {
+          const bend = a + (t / len) * 0.6 * Math.sign(a + Math.PI / 2 || 1), x = ox + Math.cos(bend) * t, y = oy + Math.sin(bend) * t * 0.95, l = 22 * (1 - t / len) + 4;
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(bend - 1.2) * l, y + Math.sin(bend - 1.2) * l); g.moveTo(x, y); g.lineTo(x + Math.cos(bend + 1.2) * l, y + Math.sin(bend + 1.2) * l); g.stroke();
+        }
+      }
+    } else { // blades fanning up from a clump
+      for (let k = 0; k < 70; k++) {
+        const x0 = ox + range(-24, 24), h = range(60, C - 20), a = range(-0.7, 0.7);
+        g.strokeStyle = pickOne(pal); g.lineWidth = range(1.5, 4);
+        g.beginPath(); g.moveTo(x0, oy); g.quadraticCurveTo(x0 + a * h * 0.3, oy - h * 0.6, x0 + a * h * 0.8 + range(-10, 10), oy - h); g.stroke();
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function vineTexture(W = 512, H = 1024) { // creepers hanging from the top edge; alpha
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.lineCap = 'round';
+  const pal = ['#2e4a1c', '#3f5e22', '#24391a', '#56692c', '#6a5a30'];
+  for (let k = 0; k < 16; k++) {
+    let x = range(20, W - 20), y = 0; const len = range(H * 0.3, H * 0.98), sway = range(-0.5, 0.5);
+    g.strokeStyle = '#3a3320'; g.lineWidth = range(2, 4); g.beginPath(); g.moveTo(x, y);
+    const pts = [];
+    while (y < len) { x += sway * 6 + range(-5, 5); y += 14; g.lineTo(x, y); pts.push([x, y]); }
+    g.stroke();
+    for (const [px, py] of pts) for (let l = 0; l < 2; l++) {
+      if (rnd() < 0.25) continue;
+      g.save(); g.fillStyle = pickOne(pal); g.translate(px, py); g.rotate(range(-2.6, 2.6)); g.beginPath(); g.ellipse(10, 0, range(9, 16), range(5, 8), 0, 0, 7); g.fill(); g.restore();
+    }
+  }
+  // a mat of growth along the top
+  for (let k = 0; k < 500; k++) { g.save(); g.fillStyle = pickOne(pal); g.translate(range(0, W), range(0, 70) * rnd()); g.rotate(range(0, 6.3)); g.beginPath(); g.ellipse(0, 0, range(8, 15), range(4, 8), 0, 0, 7); g.fill(); g.restore(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// ---------------------------------------------------------------- placement helpers
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
+// items: [x, y, z, yaw, w, h, variant]; planes face +z before the yaw
+function planes(parent, items, mat, cols, rows, name, order) {
+  for (let v = 0; v < cols * rows; v++) {
+    const list = items.filter((it) => it[6] === v); if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(cellUV(new THREE.PlaneGeometry(1, 1), v, cols, rows), mat, list.length);
+    list.forEach(([x, y, z, yaw, w, h], i) => mesh.setMatrixAt(i, m4.compose(v3.set(x, y, z), q.setFromEuler(e.set(0, yaw, 0)), sc.set(w, h, 1))));
+    mesh.renderOrder = order; mesh.name = `${name}_${v}`; mesh.computeBoundingSphere();
+    parent.add(mesh);
+  }
+}
+// items: [x, y, z, size, variant]; a ground decal lying flat
+function flats(parent, items, mat, name, order) {
+  for (let v = 0; v < 4; v++) {
+    const list = items.filter((it) => it[4] === v); if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(cellUV(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), v, 2, 2), mat, list.length);
+    list.forEach(([x, y, z, s, , d], i) => mesh.setMatrixAt(i, m4.compose(v3.set(x, y, z), q.setFromEuler(e.set(0, d ? (rnd() < 0.5 ? 0 : Math.PI) : rnd() * 6.3, 0)), sc.set(s, 1, d || s))));
+    mesh.renderOrder = order; mesh.name = `${name}_${v}`; mesh.computeBoundingSphere();
+    parent.add(mesh);
+  }
+}
+// plants: crossed quads standing on the ground; [x, y, z, size, variant]
+function tufts(parent, items, mat, name) {
+  for (let v = 0; v < 4; v++) {
+    const list = items.filter((it) => it[4] === v); if (!list.length) continue;
+    const a = cellUV(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), v, 2, 2), b = a.clone().rotateY(Math.PI / 2);
+    const geo = mergeTwo(a, b);
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach(([x, y, z, s], i) => mesh.setMatrixAt(i, m4.compose(v3.set(x, y, z), q.setFromEuler(e.set(0, rnd() * 6.3, 0)), sc.set(s * range(0.8, 1.3), s, s))));
+    mesh.name = `${name}_${v}`; mesh.computeBoundingSphere();
+    parent.add(mesh);
+  }
+}
+function mergeTwo(a, b) {
+  const g = new THREE.BufferGeometry(), n = a.attributes.position.count;
+  for (const k of ['position', 'normal', 'uv']) {
+    const A = a.attributes[k], B = b.attributes[k], arr = new Float32Array((A.count + B.count) * A.itemSize);
+    arr.set(A.array); arr.set(B.array, A.array.length); g.setAttribute(k, new THREE.BufferAttribute(arr, A.itemSize));
+  }
+  const ia = a.index.array, idx = new Uint16Array(ia.length * 2); idx.set(ia); for (let i = 0; i < ia.length; i++) idx[ia.length + i] = ia[i] + n;
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
+// rust eating through paint: world-space noise picks where, the rust photo gives the colour, the baked light stays
+function rusty(mat, rustMap, amount) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rustMap = { value: rustMap };
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vRW;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vRW;
+uniform sampler2D rustMap;
+float rh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    vec2 p = vec2(vRW.z + vRW.x, vRW.y), pv = p * vec2(1.0, 0.45);   // patches drawn out downwards
+    float n = rn(pv * 1.3) * 0.5 + rn(pv * 3.1) * 0.3 + rn(p * 9.0) * 0.2;
+    float low = smoothstep(-3.6, -5.6, vRW.y);                    // worst along the bottom
+    float run = rn(vec2(p.x * 6.0, p.y * 0.4)) * smoothstep(-2.0, -4.5, vRW.y); // streaks running down
+    float e = n * ${amount.toFixed(2)} + low * 0.35 + run * 0.2 + (rn(p * 23.0) - 0.5) * 0.08; // ragged edge
+    float m = smoothstep(0.61, 0.65, e);
+    float d = dot(texture2D(rustMap, p * 0.45).rgb, vec3(0.333));    // the photo gives the grain
+    vec3 rc = mix(vec3(0.03, 0.009, 0.003), vec3(0.2, 0.05, 0.012), rn(p * 4.7)) * (0.6 + 1.1 * d); // linear: dark brown to rust orange
+    float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    vec3 dull = mix(diffuseColor.rgb, vec3(l), 0.4) * 0.78;          // the paint itself faded and filthy
+    dull *= 1.0 - 0.35 * smoothstep(0.55, 0.61, e);                    // a dark tide line round the rust
+    diffuseColor.rgb = mix(dull, rc * (0.8 + 2.0 * l), m);
+  }`);
+  };
+  mat.customProgramCacheKey = () => `rusty${amount}`;
+}
+
+// ---------------------------------------------------------------- the stairwells (lit, always shown)
+export function stairDecay(scene) {
+  const loader = new THREE.TextureLoader();
+  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const cracks = [], streaks = [], graf = [], vines = [], spall = [], plants = [], floorMarks = [], chunks = [], grime = [], notches = [];
+  for (const s of [-1, 1]) {
+    // the side walls: x = 4 faces +x, x = 8 faces -x
+    for (const [wx, yaw] of [[4.012, Math.PI / 2], [7.988, -Math.PI / 2]]) {
+      for (let az = 22.6 + range(0, 1); az < 31.8; az += range(1.6, 2.6)) {
+        const f = floorAt(az), top = 1; // visible from the treads up to the top of the wall
+        const h = Math.min(range(2.2, 3.4), top - f), w = range(0.9, 1.6);
+        cracks.push([wx, f + h / 2 + range(0, top - f - h), s * az, yaw, w, h, Math.floor(rnd() * 3)]);
+      }
+      for (let az = 22.3 + range(0, 1.2); az < 31.5; az += range(1.2, 2.4)) {
+        const f = floorAt(az), h = Math.min(range(1.4, 3), 1 - f);
+        streaks.push([wx, 1 - h / 2, s * az, yaw, range(1.2, 2.2), h, 0]);
+      }
+      for (let az = 22.4 + range(0, 1.4); az < 31.2; az += range(2.2, 3.6)) {
+        const f = floorAt(az), w = range(1.4, 2.4), h = w * range(0.55, 0.8);
+        graf.push([wx, Math.min(f + range(0.9, 1.7), 1 - h / 2 - 0.05), s * az, yaw, w, h, Math.floor(rnd() * 8)]);
+      }
+      for (let az = 22.5 + range(0, 2); az < 31.5; az += range(1.8, 3.4)) {
+        const h = range(1.2, 2.6); vines.push([wx, 1 - h / 2 + 0.02, s * az, yaw, range(0.9, 1.6), h, 0]);
+      }
+      // weeds where the tread meets the wall
+      for (let j = 0; j < 20; j++) if (rnd() < 0.35) plants.push([wx + (yaw > 0 ? 0.12 : -0.12), tread(j), s * (22.25 + 0.5 * j), range(0.2, 0.45), Math.floor(rnd() * 4)]);
+    }
+    // the header over the tunnel mouth, seen coming down
+    graf.push([6, range(-0.9, -0.4), s * 22.142, s > 0 ? 0 : Math.PI, range(2.2, 3), 1.3, Math.floor(rnd() * 8)]);
+    cracks.push([range(4.8, 7.2), -0.4, s * 22.145, s > 0 ? 0 : Math.PI, 1.2, 2.2, 3]);
+    // broken steps: the edge knocked off, the riser holed, the pieces a step or two lower
+    for (let j = 1; j < 19; j++) {
+      const x = range(4.6, 7.4), az = 22 + 0.5 * j;
+      if (brokenStep(s, j)) {
+        spall.push(['flat', x, tread(j) + 0.004, s * (az + 0.2), range(1, 1.7), Math.floor(rnd() * 4), 0.46]);
+        notches.push([s, j, x, range(0.5, 1.1)]);
+        spall.push(['riser', x + range(-0.1, 0.1), tread(j) - 0.125, s * (az - 0.006), range(0.8, 1.4), Math.floor(rnd() * 4), 0.27]);
+        for (let k = 0, n = 3 + Math.floor(rnd() * 5); k < n; k++) {
+          const jj = Math.max(0, j - 1 - Math.floor(rnd() * 2)); chunks.push([x + range(-0.5, 0.5), tread(jj), s * (22.1 + 0.5 * jj + range(0, 0.35)), range(0.03, 0.09)]);
+        }
+        if (rnd() < 0.7) chunks.push([x + range(-0.3, 0.3), tread(j - 1), s * (22.15 + 0.5 * (j - 1) + range(0.1, 0.25)), -range(0.18, 0.3)]); // a slab of the nosing
+        plants.push([x + range(-0.3, 0.3), tread(j), s * (az + 0.3), range(0.25, 0.4), Math.floor(rnd() * 4)]);
+      } else if (rnd() < 0.5) floorMarks.push([range(4.4, 7.6), tread(j) + 0.003, s * (az + 0.25), range(1.2, 2.4), Math.floor(rnd() * 4), 0.48]);
+      if (rnd() < 0.9) grime.push([range(4.3, 7.7), tread(j) + 0.0035, s * (az + 0.25), range(0.9, 2), Math.floor(rnd() * 4), 0.48]);
+    }
+    // creepers hanging over the header (seen coming down)
+    for (let x = 4.3; x < 7.8; x += range(0.8, 1.4)) { const h = range(0.8, 1.8); vines.push([x, 0.9 - h / 2, s * 22.16, s > 0 ? 0 : Math.PI, range(0.8, 1.3), h, 0]); }
+  }
+  const g = new THREE.Group(); g.name = 'metro_stair_decay'; scene.add(g);
+  planes(g, cracks, multiply(atlas('wallcracks'), 2), 2, 2, 'mstair_crack', 4);
+  planes(g, streaks, multiply(atlas('walls'), 1), 2, 2, 'mstair_streak', 3);
+  flats(g, floorMarks, multiply(atlas('cracks'), 1), 'mstair_tcrack', 3);
+  flats(g, grime, multiply(atlas('soot'), 0), 'mstair_grime', 2);
+  const gm = new THREE.MeshLambertMaterial({ map: graffitiAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  planes(g, graf, gm, 4, 2, 'mstair_graffiti', 5);
+  const vm = new THREE.MeshLambertMaterial({ map: vineTexture(), alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+  planes(g, vines, vm, 1, 1, 'mstair_vines', 6);
+  // spall on the tread edge (flat) and the riser (upright)
+  const sm = new THREE.MeshLambertMaterial({ map: atlas('spall'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  flats(g, spall.filter((p) => p[0] === 'flat').map((p) => p.slice(1)), sm, 'mstair_spall', 2);
+  planes(g, spall.filter((p) => p[0] === 'riser').map(([, x, y, z, w, v, h]) => [x, y, z, z > 0 ? Math.PI : 0, w, h, v]), sm, 2, 2, 'mstair_rspall', 2);
+  const pm = new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide });
+  tufts(g, plants, pm, 'mstair_weeds');
+  // concrete chunks: [x, y, z, size] (negative size: a broken-off piece of the step's edge, long and flat)
+  const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), chunks.length);
+  const col = new THREE.Color();
+  chunks.forEach(([x, y, z, s], i) => {
+    const slab = s < 0, a = Math.abs(s);
+    const scale = slab ? sc.set(a * 1.6, 0.05, 0.09) : sc.set(a * range(1, 1.6), a * range(0.35, 0.6), a * range(0.8, 1.3));
+    mesh.setMatrixAt(i, m4.compose(v3.set(x, y + scale.y * 0.6, z), q.setFromEuler(e.set(range(-0.2, 0.2), rnd() * 6.3, range(-0.2, 0.2))), scale));
+    const k = range(0.6, 0.85); mesh.setColorAt(i, col.setRGB(0.66 * k, 0.64 * k, 0.6 * k));
+  });
+  mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'mstair_chunks'; mesh.computeBoundingSphere();
+  g.add(mesh);
+  // the knocked-off edge itself: a ragged dark bite out of the tread's front and the riser under it
+  const pos = [], idx = [], cols = [], dark = new THREE.Color(0x34322e), deep = new THREE.Color(0x1d1c1a);
+  const fan = (pts, c) => { const b = pos.length / 3; for (const p of pts) { pos.push(...p); cols.push(c.r, c.g, c.b); } for (let i = 1; i < pts.length - 1; i++) idx.push(b, b + i, b + i + 1); };
+  for (const [s, j, x, w] of notches) {
+    const az = 22 + 0.5 * j, y = tread(j) + 0.005, n = 9, top = [], face = [];
+    for (let k = 0; k <= n; k++) { // bite depth into the tread, deepest in the middle
+      const t = k / n, xx = x - w / 2 + w * t, dep = (Math.sin(t * Math.PI) * range(0.12, 0.26) + range(0, 0.05)) * (k && k < n ? 1 : 0);
+      top.push([xx, y, s * (az + dep)]);
+      const drop = (k && k < n ? Math.sin(t * Math.PI) * range(0.1, 0.2) + 0.03 : 0);
+      face.push([xx, y - drop, s * (az - 0.005)]);
+    }
+    fan([[x, y, s * (az + 0.002)], ...top], dark);                              // on the tread
+    fan([[x, y - 0.002, s * (az - 0.005)], ...face], deep);                      // down the riser
+  }
+  if (notches.length) {
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    ng.setIndex(idx); ng.computeVertexNormals();
+    const nm = new THREE.Mesh(ng, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    nm.name = 'mstair_notches'; nm.receiveShadow = true; g.add(nm);
+  }
+}
+
+// ---------------------------------------------------------------- the station (unlit, shown only near it)
+export function stationDecay(station) {
+  station.updateMatrixWorld(true);
+  const loader = new THREE.TextureLoader();
+  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const rust = loader.load('/models/props/tanker_burnt.jpg'); rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping;
+  const cars = [], structure = [];
+  station.traverse((m) => {
+    if (!m.isMesh) return;
+    const n = m.material.name || '';
+    if (n.startsWith('Metro_car')) { rusty(m.material, rust, 1.0); cars.push(m); }
+    else if (n.startsWith('Platform_structure')) { rusty(m.material, rust, 0.3); structure.push(m); }
+    else if (n.startsWith('Station_furniture') || n.startsWith('Track_and_tunnel')) rusty(m.material, rust, 0.7);
+    else if (n.startsWith('Smoked')) { m.material.color.multiplyScalar(0.55); m.material.opacity = Math.min(1, (m.material.opacity || 1) * 1.25); }
+  });
+  // find the train's side and the platform wall: a handful of rays across the platform
+  const ray = new THREE.Raycaster(), hitX = (meshes, dir) => {
+    const xs = [];
+    for (const z of [-17, -9, -2, 5, 13]) for (const y of [-4.4, -3.4]) {
+      ray.set(new THREE.Vector3(6.5, y, z), new THREE.Vector3(dir, 0, 0)); ray.far = 6;
+      const h = ray.intersectObjects(meshes, false)[0]; if (h) xs.push(h.point.x);
+    }
+    xs.sort((a, b) => a - b); return xs.length ? xs[Math.floor(xs.length / 2)] : null;
+  };
+  const trainX = hitX(cars, -1) ?? 4.02, wallX = hitX(structure, 1) ?? 9.45;
+  const g = new THREE.Group(); g.name = 'metro_station_decay';
+  g.matrixAutoUpdate = false; g.matrix.copy(station.matrixWorld).invert(); // children placed in world coordinates
+  station.add(g);
+  const graf = [], cracks = [], streaks = [], vines = [], floor = [], oil = [], plants = [];
+  for (let z = -21 + range(0, 2); z < 21; z += range(2, 4.2)) { // the train's side, below and over the windows
+    const w = range(1.6, 3); graf.push([trainX + 0.015, range(-4.6, -3.4), z, Math.PI / 2, w, w * range(0.45, 0.7), Math.floor(rnd() * 8)]);
+  }
+  for (let z = -21 + range(0, 2); z < 21; z += range(1.6, 3)) vines.push([trainX + 0.03, -2.25 - 0.6, z, Math.PI / 2, range(0.9, 1.6), range(0.8, 1.6), 0]);
+  for (let z = -21 + range(0, 1.5); z < 21; z += range(1.5, 3.2)) { // the platform wall
+    const w = range(1.6, 2.8); graf.push([wallX - 0.015, range(-4.1, -3.1), z, -Math.PI / 2, w, w * range(0.5, 0.75), Math.floor(rnd() * 8)]);
+    if (rnd() < 0.6) cracks.push([wallX - 0.012, range(-3.9, -3.1), z + range(-1, 1), -Math.PI / 2, range(1, 1.6), range(1.8, 2.8), Math.floor(rnd() * 4)]);
+    if (rnd() < 0.5) streaks.push([wallX - 0.01, -2.9, z + range(-1, 1), -Math.PI / 2, range(1.2, 2), range(1.6, 2.4), 0]);
+    if (rnd() < 0.45) vines.push([wallX - 0.03, -2.6, z + range(-1, 1), -Math.PI / 2, range(1, 1.6), range(1.2, 2.2), 0]);
+  }
+  for (let k = 0; k < 40; k++) floor.push([range(4.6, wallX - 0.4), -4.994, range(-21, 21), range(1.5, 3.2), Math.floor(rnd() * 4)]);
+  for (let k = 0; k < 16; k++) oil.push([range(4.6, wallX - 0.6), -4.992, range(-21, 21), range(1.2, 2.6), Math.floor(rnd() * 4)]);
+  for (let z = -21.5; z < 21.5; z += range(0.4, 1.4)) { // weeds along the wall and the platform edge
+    if (rnd() < 0.7) plants.push([wallX - range(0.1, 0.25), -5, z, range(0.25, 0.5), Math.floor(rnd() * 4)]);
+    if (rnd() < 0.4) plants.push([4.25 + range(0, 0.2), -5, z, range(0.2, 0.4), Math.floor(rnd() * 4)]);
+  }
+  // the station is unlit (baked red light): unlit paint and plants, dimmed to sit in it
+  const tint = 0x7a5048;
+  planes(g, cracks, multiply(atlas('wallcracks'), 2), 2, 2, 'mstation_crack', 4);
+  planes(g, streaks, multiply(atlas('walls'), 1), 2, 2, 'mstation_streak', 3);
+  flats(g, floor, multiply(atlas('cracks'), 1), 'mstation_floorcrack', 3);
+  flats(g, oil, multiply(atlas('oil'), 2), 'mstation_oil', 4);
+  planes(g, graf, new THREE.MeshBasicMaterial({ map: graffitiAtlas(), color: tint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'mstation_graffiti', 5);
+  planes(g, vines, new THREE.MeshBasicMaterial({ map: vineTexture(), color: tint, alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'mstation_vines', 6);
+  tufts(g, plants, new THREE.MeshBasicMaterial({ map: plantAtlas(), color: tint, alphaTest: 0.4, side: THREE.DoubleSide }), 'mstation_weeds');
+}

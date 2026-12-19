@@ -184,9 +184,53 @@ for (let v = 0; v < 4; v++) {
   }
 }
 
+
+// ---------------------------------------------------------------- worn road paint (tileable, 4 m): alpha = paint left
+const P = 512, tv = (x, y, s, per) => { // periodic value noise
+  const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const h = (a, b) => hash(((a % per) + per) % per, ((b % per) + per) % per, s);
+  const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+  return a + (b - a) * fx + (c - a + (d - c - b + a) * fx) * fy;
+};
+const tfbm = (x, y, s, base) => { let v = 0, a = 0.5, t = 0; for (let i = 0, f = base; i < 5; i++, f *= 2) { v += a * tv(x / P * f, y / P * f, s + i * 7, f); t += a; a *= 0.5; } return v / t; };
+const wear = new Uint8ClampedArray(P * P * 4);
+for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) {
+  const n = tfbm(x, y, 1200, 6), chips = tfbm(x, y, 1300, 48), streak = tfbm(x * 0.25, y * 4, 1400, 3);
+  // crack lines: thin valleys of a ridged noise, the paint flakes off along them
+  const r = Math.abs(tfbm(x, y, 1500, 5) - 0.5), crack = smooth(0.018, 0.004, r);
+  let a = smooth(0.4, 0.56, n) * smooth(0.36, 0.52, chips) * (1 - crack) * (0.75 + 0.25 * streak);
+  const g = 0.6 + 0.4 * tfbm(x, y, 1600, 12); // dirt ground into what is left
+  const i = (y * P + x) * 4;
+  wear[i] = wear[i + 1] = 255 * g; wear[i + 2] = 255 * g * 0.95; wear[i + 3] = 255 * clamp(a * 1.15);
+}
+
+
+// thick wall cracks (multiply): a wide dark split with chipped, spalled edges and branches, running roughly
+// downwards across the cell (variant 3: a crazed burst round an impact)
+const thick = (dark, x, y, base, len, w, s, depth = 0) => {
+  for (let i = 0; i < len; i++) {
+    const dir = base + (vnoise(i / 30, depth + 3, s) - 0.5) * 1.0 + (vnoise(i / 7, depth + 9, s) - 0.5) * 0.45;
+    x += Math.cos(dir); y += Math.sin(dir);
+    const ww = w * (0.5 + 0.5 * vnoise(i / 12, 1, s)) * (1 - 0.55 * i / len), chip = ww + 3 + 6 * fbm(x / 6, y / 6, s + 5);
+    for (let oy = -14; oy <= 14; oy++) for (let ox = -14; ox <= 14; ox++) {
+      const d = Math.hypot(ox, oy);
+      dark(x + ox, y + oy, 0.74 * smooth(ww + 0.8, ww - 0.4, d));
+      dark(x + ox, y + oy, 0.3 * smooth(chip, chip - 3, d), [0.95, 1, 1]); // spalled edge
+    }
+    if (depth < 1 && rnd() < 0.004) thick(dark, x, y, dir + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7), len * (0.2 + rnd() * 0.35), w * 0.6, s + 13, depth + 1);
+  }
+};
+const wallcracks = mulAtlas((v, dark) => {
+  const s = 1700 + v * 29;
+  if (v < 3) thick(dark, C / 2 + (rnd() - 0.5) * 120, 30, Math.PI / 2 + (rnd() - 0.5) * 0.7, 470, 2.6 + rnd() * 1.8, s);
+  else for (let k = 0; k < 6; k++) thick(dark, C / 2, C / 2, k * 1.05 + rnd() * 0.5, 110 + rnd() * 120, 2.4, s + k * 3, 1);
+});
+
 await Promise.all([
   oil.png().toFile(OUT + 'oil.png'), soot.png().toFile(OUT + 'soot.png'), cracks.png().toFile(OUT + 'cracks.png'),
-  walls.png().toFile(OUT + 'walls.png'),
+  walls.png().toFile(OUT + 'walls.png'), wallcracks.png().toFile(OUT + 'wallcracks.png'),
+  sharp(Buffer.from(wear.buffer), { raw: { width: P, height: P, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + 'paintwear.png'),
   sharp(Buffer.from(spall.buffer), { raw: { width: S, height: S, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + 'spall.png'),
 ]);
 console.log('decals written to', OUT);

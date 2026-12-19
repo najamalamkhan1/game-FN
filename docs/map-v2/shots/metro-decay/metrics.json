@@ -1,0 +1,95 @@
+{
+  "label": "metro-decay",
+  "query": "?map=v2",
+  "metrics": {
+    "01-spawn-a": {
+      "calls": 767,
+      "triangles": 3241054
+    },
+    "02-spawn-b": {
+      "calls": 670,
+      "triangles": 3147050
+    },
+    "03-yard-east": {
+      "calls": 613,
+      "triangles": 2626188
+    },
+    "04-yard-west": {
+      "calls": 461,
+      "triangles": 2607784
+    },
+    "05-hall-inside": {
+      "calls": 666,
+      "triangles": 2828342
+    },
+    "06-truck-lane": {
+      "calls": 748,
+      "triangles": 3139856
+    },
+    "07-factory-front": {
+      "calls": 380,
+      "triangles": 2286510
+    },
+    "08-factory-street": {
+      "calls": 328,
+      "triangles": 2086466
+    },
+    "09-wreck-car": {
+      "calls": 346,
+      "triangles": 2132686
+    },
+    "10-metro-steps": {
+      "calls": 671,
+      "triangles": 3297608
+    },
+    "11-metro-platform": {
+      "calls": 630,
+      "triangles": 3205060
+    },
+    "11b-metro-train": {
+      "calls": 512,
+      "triangles": 2435938
+    },
+    "11c-metro-broken-steps": {
+      "calls": 654,
+      "triangles": 3252332
+    },
+    "11d-metro-stairs-up": {
+      "calls": 307,
+      "triangles": 1923626
+    },
+    "12-overview": {
+      "calls": 814,
+      "triangles": 3515176
+    },
+    "13-east-wall-gate": {
+      "calls": 409,
+      "triangles": 1917284
+    },
+    "14-north-wall": {
+      "calls": 289,
+      "triangles": 1543406
+    },
+    "15-open-container": {
+      "calls": 510,
+      "triangles": 2466028
+    },
+    "16-tanker": {
+      "calls": 383,
+      "triangles": 1856266
+    },
+    "17-tanker-front": {
+      "calls": 670,
+      "triangles": 2835836
+    },
+    "18-tanker-top": {
+      "calls": 457,
+      "triangles": 2360298
+    },
+    "19-wall-walk": {
+      "calls": 716,
+      "triangles": 2982494
+    }
+  },
+  "errors": []
+}

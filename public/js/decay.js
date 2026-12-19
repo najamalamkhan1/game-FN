@@ -111,7 +111,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), v), mat, items.length);
       items.forEach(([x, z, s, r], i) => {
         q.setFromAxisAngle(up, r);
-        mesh.setMatrixAt(i, m4.compose(v3.set(x, 0.004 + layer * 0.002, z), q, new THREE.Vector3(s, 1, s)));
+        mesh.setMatrixAt(i, m4.compose(v3.set(x, 0.009 + layer * 0.002, z), q, new THREE.Vector3(s, 1, s)));
       });
       mesh.receiveShadow = kind === 'spall'; mesh.renderOrder = 1 + layer; mesh.name = `decay_${kind}_${v}`;
       mesh.computeBoundingSphere();

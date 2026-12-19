@@ -5,6 +5,7 @@ import {MAP_BOXES} from '/shared/map.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
+import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
 const base='/models/district/';
 // Map v2 (realistic rebuild, docs/map-v2): ?map=v2 swaps in the rebuilt pieces; collision is unchanged.
 export const MAP_V2=new URLSearchParams(location.search).get('map')==='v2';
@@ -60,7 +61,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     }
   }
   for(const s of [-1,1]){
-    for(let j=0;j<20;j++)detail(yellow,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08);
+    for(let j=0;j<20;j++)if(!(MAP_V2&&brokenStep(s,j)))detail(MAP_V2?0x6e5a34:yellow,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08); // v2: worn, some gone
     for(const x of [3.9,8.1])for(let j=0;j<5;j++)detail(steel,x,2.82,s*(22.2+2.4*j),.2,.38,.1);
     for(const z of [21.9,32.15])detail(0x832c22,6,2.79,z*s,4.8,.5,.2);
     if(!MAP_V2)for(const z of [18,23,28,33])detail(yellow,13,.009,z*s,.13,.014,2.6);
@@ -86,6 +87,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     for(const z of [b[2]-.01,b[5]+.01])for(let x=b[0]+.4;x<b[3];x+=1.1)
       detail(0xae7b27,x,.85,z,.55,.14,.03);
   }
+  if(MAP_V2)stairDecay(scene);
   for(const [color,boxes] of parts)batch(boxes,new THREE.MeshStandardMaterial({color,roughness:.78}));
   addEquipment(scene);
   if(!MAP_V2)backdrop(scene);
@@ -101,6 +103,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   });
   let station;
   const outside=[];
+  const FACTORY_WEST=-43.3; // the factory's west face; between it and the perimeter wall runs a path
   async function load(name,x,y,z,scale){
     const {scene:root}=await gltf.loadAsync(base+name+'.glb');
     root.position.set(x,y,z);root.scale.setScalar(scale);
@@ -109,7 +112,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       m.castShadow=m.receiveShadow=name!=='metro';
       if(name==='metro'){
         const src=m.material;
-        m.material=new THREE.MeshBasicMaterial({map:src.map,color:src.color,side:THREE.DoubleSide,transparent:src.transparent,opacity:src.opacity});
+        m.material=new THREE.MeshBasicMaterial({name:src.name,map:src.map,color:src.color,side:THREE.DoubleSide,transparent:src.transparent,opacity:src.opacity});
       }else {
         const mat=m.material;
         if(mat.map)mat.map.anisotropy=4;
@@ -129,7 +132,27 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(name==='metro')station=root;else outside.push(root);
+    if(MAP_V2&&name==='factory'){ // v2: the factory model pokes through the perimeter wall (roof slab) and its
+      // base ledge runs across the path between its west face and the perimeter wall: discard both in the shader
+      // (visual only; collision is the boxes)
+      const cut=new Map();
+      root.traverse(m=>{
+        if(!m.isMesh)return;
+        if(!cut.has(m.material)){
+          const c=m.material.clone();
+          c.onBeforeCompile=sh=>{
+            sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vFW;\nvoid main() {')
+              .replace('#include <project_vertex>','#include <project_vertex>\n  vFW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+            sh.fragmentShader=sh.fragmentShader.replace('void main() {',
+              'varying vec3 vFW;\nvoid main() {\n  if(vFW.x<-45.68||(vFW.x<'+FACTORY_WEST.toFixed(2)+'&&vFW.y<0.8&&abs(vFW.z)>31.0))discard;');
+          };
+          c.customProgramCacheKey=()=>'factoryclip';
+          cut.set(m.material,c);
+        }
+        m.material=cut.get(m.material);
+      });
+    }
+    if(name==='metro'){station=root;if(MAP_V2)stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
   const wrecks=gltf.loadAsync('/models/props/covered_car.glb').then(({scene:car})=>{
@@ -158,7 +181,18 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       const m=o.material;
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
-      if(o.name.startsWith('markings'))Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+      if(o.name.startsWith('markings')){
+        Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+        if(!m.map&&m.color.r>.3){ // road paint: worn away, chipped along cracks, dirt ground in (UVs are world metres)
+          const t=loader.load('/models/mapv2/decals/paintwear.png');
+          t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(.25,.25);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+          Object.assign(m,{map:t,transparent:true,depthWrite:false});m.color.multiplyScalar(.85);
+          const pos=o.geometry.attributes.position,uv=new Float32Array(pos.count*2),v=new THREE.Vector3(); // the export drops UVs of untextured parts
+          o.updateWorldMatrix(true,false);
+          for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);uv[2*i]=v.x;uv[2*i+1]=v.z;}
+          o.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+        }
+      }
     });
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   }) : null;
