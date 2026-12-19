@@ -18,12 +18,12 @@ def flat_mat(name, color, rough=0.6, metal=0.0, emit=None):
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = color
     b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
-    if emit: b.inputs["Emission Color"].default_value = emit; b.inputs["Emission Strength"].default_value = 0.55
+    if emit: b.inputs["Emission Color"].default_value = emit; b.inputs["Emission Strength"].default_value = 0.45
     return m
 
 M = {
-  'asphalt': img_mat('asphalt', 'asphalt.jpg', 0.95, (0.5, 0.52, 0.58, 1)),
-  'pave': img_mat('pave', 'pave.jpg', 0.9, (0.8, 0.82, 0.88, 1)),
+  'asphalt': img_mat('asphalt', 'asphalt_g.jpg', 0.95, (0.62, 0.64, 0.68, 1)),
+  'pave': img_mat('pave', 'pave_g.jpg', 0.9, (0.85, 0.86, 0.9, 1)),
   'brick1': img_mat('brick1', 'brick1.jpg', 0.9),
   'brick2': img_mat('brick2', 'brick2.jpg', 0.9),
   'plaster1': img_mat('plaster1', 'plaster1.jpg', 0.95),
@@ -31,7 +31,7 @@ M = {
   'frame': flat_mat('frame', (0.78, 0.76, 0.7, 1), 0.7),
   'dark': flat_mat('dark', (0.08, 0.08, 0.09, 1), 0.7, 0.4),
   'glass': flat_mat('glass', (0.07, 0.1, 0.13, 1), 0.12),
-  'glass_lit': flat_mat('glass_lit', (0.5, 0.4, 0.25, 1), 0.3, 0, (1, 0.78, 0.45, 1)),
+  'glass_lit': flat_mat('glass_lit', (0.16, 0.12, 0.07, 1), 0.25, 0, (1, 0.62, 0.28, 1)),
   'paint': flat_mat('paint', (0.82, 0.8, 0.7, 1), 0.8),
   'metal': flat_mat('metal', (0.16, 0.17, 0.18, 1), 0.5, 0.7),
   'roof': flat_mat('roof', (0.12, 0.12, 0.13, 1), 0.95),
