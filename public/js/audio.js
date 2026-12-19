@@ -18,6 +18,35 @@ export function initAudio() {
   verb = ctx.createConvolver(); verb.buffer = ir;
   const wet = ctx.createGain(); wet.gain.value = 0.55;
   verb.connect(wet); wet.connect(master);
+  loadSamples();
+}
+
+// Real recordings (public/audio/guns). Until they are decoded, or if one is missing, the synth below plays.
+const SAMPLE_FILES = ['smg_shot', 'smg_reload', 'ar_shot', 'ar_reload', 'shotgun_shot', 'sniper_shot', 'sniper_bolt'];
+const samples = {};
+function loadSamples() {
+  for (const n of SAMPLE_FILES) {
+    fetch(`/audio/guns/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      .then((b) => ctx.decodeAudioData(b)).then((buf) => { samples[n] = buf; }).catch(() => {});
+  }
+}
+// which recording and playback rate each weapon uses
+const SAMPLE_FOR = {
+  smg: ['smg_shot', 1.0], pistol: ['smg_shot', 1.22],
+  ar: ['ar_shot', 1.0], lmg: ['ar_shot', 0.8],
+  shotgun: ['shotgun_shot', 1.0], sniper: ['sniper_shot', 1.0],
+};
+const RELOAD_FOR = { smg: 'smg_reload', pistol: 'smg_reload', ar: 'ar_reload', lmg: 'ar_reload', sniper: 'sniper_bolt' };
+function playSample(name, { rate = 1, vol = 1, pan = 0, dist = 0, send = 0.25, delay = 0 }) {
+  const buf = samples[name]; if (!buf) return false;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  src.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+  lp.frequency.value = dist > 0 ? Math.max(1200, 16000 * (1 - dist / 110)) : 20000;   // far = duller
+  const o = out(vol, pan); src.connect(lp); lp.connect(o);
+  const sg = ctx.createGain(); sg.gain.value = send; lp.connect(sg); sg.connect(verb);
+  src.start(ctx.currentTime + delay);
+  return true;
 }
 export function setVolume(v) { audioSettings.volume = v; if (master) master.gain.value = v; }
 
@@ -69,6 +98,14 @@ export function playShot(weapon, dist = 0, pan = 0) {
   if (!ctx) return;
   const s = GUN[weapon] || GUN.ar;
   const near = dist <= 0;
+  const sm = SAMPLE_FOR[weapon];
+  if (sm && samples[sm[0]]) {
+    const att0 = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
+    playSample(sm[0], { rate: sm[1], vol: s.vol * att0 * 0.9, pan, dist, send: Math.min(0.9, 0.25 + (near ? 0 : dist / 80)) });
+    if (weapon === 'lmg' || weapon === 'shotgun') tone(out(s.vol * att0 * 0.5, pan), { f0: s.thump[0], f1: s.thump[1], dur: s.thump[2], vol: 0.6 }); // extra low end
+    if (near && s.pump) playSample('sniper_bolt', { rate: 1.15, vol: 0.55, delay: 0.5 });
+    return;
+  }
   const att = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
   const air = near ? 1 : Math.max(0.18, 1 - dist / 120);          // distance eats the highs first
   const vary = 0.94 + Math.random() * 0.12;                         // no two shots identical
@@ -122,8 +159,10 @@ export function playSmoke(dist, pan) {
   const att = Math.max(0.05, 1 / (1 + dist * 0.07));
   noise(out(0.6 * att, pan), { dur: 2.5, freq: 2500, type: 'bandpass', q: 0.4, vol: 0.6, attack: 0.08 });
 }
-export function playReload() {
+export function playReload(weapon) {
   if (!ctx) return;
+  const n = RELOAD_FOR[weapon];
+  if (n && playSample(n, { vol: 0.7, send: 0.08 })) return;
   const o = out(0.35);
   noise(o, { dur: 0.05, freq: 3000, type: 'highpass', vol: 0.7 });
   noise(o, { dur: 0.06, freq: 2500, type: 'highpass', vol: 0.8, delay: 0.35 });

@@ -484,7 +484,7 @@ function startReload() {
   G.reloadEnd = nowS() + w.reload;
   if (vm && vm.fps) playFps(vm, 'reload', w.reload);
   send({ t: 'reload' });
-  A.playReload();
+  A.playReload(G.weapon);
 }
 function switchTo(wid) {
   if (!G.alive || wid === G.weapon) return;
