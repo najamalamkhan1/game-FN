@@ -7,6 +7,8 @@ import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
 import { factoryV2 } from './factory_v2.js';
+import { raiseWall, cityDamage } from './outskirts_v2.js';
+import { WALL_EXTRA } from './decay.js';
 const base='/models/district/';
 // Map v2 (realistic rebuild, docs/map-v2) is the default; ?map=v1 shows the old map. Collision is the same in both.
 export const MAP_V2=new URLSearchParams(location.search).get('map')!=='v1';
@@ -176,6 +178,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         }
       }
     });
+    raiseWall(g,WALL_EXTRA); // drawn taller than its 5 m collision
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   }) : null;
   // v2: the hall's shell (its eight wall boxes), see docs/map-v2
@@ -201,13 +204,14 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         if(!cheap.has(m)){
           const glass=/glass/i.test(m.name);
           if(m.map)m.map.anisotropy=4;
-          cheap.set(m,new THREE.MeshLambertMaterial({map:m.map,color:glass?new THREE.Color(0x5a6b78):m.color,vertexColors:m.vertexColors}));
+          cheap.set(m,new THREE.MeshLambertMaterial({name:m.name,map:m.map,color:glass?new THREE.Color(0x5a6b78):m.color,vertexColors:m.vertexColors}));
           m.dispose();
         }
         return cheap.get(m);
       });
       if(o.material.length===1)o.material=o.material[0];
     });
+    cityDamage(c); // fought over too: collapsed tops, soot, burnt-out windows
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   }) : null;
   const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);

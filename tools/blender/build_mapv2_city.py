@@ -4,7 +4,8 @@
 
 Replaces the canvas-textured blocks of district.js backdrop(): a ring road with pavements and
 street lamps, then rows of apartment and factory buildings from the Poly Haven modular kits facing
-the yard on the north, south and east sides (the factory's own sheds stand on the west side).
+the yard on all four sides (the west row since 2026-12-20: the factory is clipped at the wall, which left
+that side open).
 From the yard floor the 5 m wall hides the first floors, so ground floors are kept plain and the
 kit pieces are reduced hard; each side is joined into one object to keep draw calls low.
 """
@@ -24,7 +25,7 @@ def coll(name):
     c = bpy.data.collections.new(name); scene.collection.children.link(c); return c
 
 
-C = {k: coll('city_' + k) for k in ('north', 'south', 'east', 'street')}
+C = {k: coll('city_' + k) for k in ('north', 'south', 'east', 'west', 'street')}
 K.init(KIT, VARIANTS, C['street'])
 
 FRONT = 59.5          # facade line, game units from the centre
@@ -40,13 +41,17 @@ south = [fac(5, 5, 'large', 'brick_washed'), apt(4, 7, 'mixed', 'plaster_grey'),
 east = [apt(5, 6, 'mixed', 'plaster_grey'), fac(5, 5, 'mix', 'brick_dark'), apt(4, 7, 'large', 'plaster_ochre'),
         apt(3, 5, 'double', 'plaster_cream'), fac(5, 6, 'large'), apt(4, 8, 'mixed', 'plaster_blue'),
         apt(4, 6, 'double'), fac(4, 5, 'small', 'brick_washed')]
-for name, rowdef in (('north', north), ('south', south), ('east', east)):
-    assert sum(b['mods'] for b in rowdef) == (34 if name == 'east' else 42), name
+west = [fac(5, 5, 'large', 'brick_dark'), apt(4, 6, 'mixed', 'plaster_ochre'), apt(3, 7, 'double', 'plaster_grey'),
+        fac(4, 5, 'mix'), apt(5, 8, 'large', 'plaster_cream'), apt(4, 6, 'mixed', 'plaster_blue'),
+        fac(5, 4, 'small', 'brick_washed'), apt(4, 7, 'double')]
+for name, rowdef in (('north', north), ('south', south), ('east', east), ('west', west)):
+    assert sum(b['mods'] for b in rowdef) == (34 if name in ('east', 'west') else 42), name
 
 # Blender: game (x, y, z) -> (x, -z, y). Rows run along local X of a frame whose -Y faces the yard.
 K.CFG['coll'] = C['north']; K.row(north, (63, -FRONT, 0), (0, 1, 0))     # game z=+59.5, facing -z
 K.CFG['coll'] = C['south']; K.row(south, (-63, FRONT, 0), (0, -1, 0))    # game z=-59.5, facing +z
 K.CFG['coll'] = C['east'];  K.row(east, (FRONT, 51, 0), (-1, 0, 0))      # game x=+59.5, facing -x
+K.CFG['coll'] = C['west'];  K.row(west, (-FRONT, -51, 0), (1, 0, 0))     # game x=-59.5, facing +x
 K.CFG['coll'] = C['street']
 K.finish()
 
@@ -86,15 +91,14 @@ def strip(axis, s):
         flat('paint', a, a + 3, (R0 + R1) / 2 - 0.06, (R0 + R1) / 2 + 0.06, 0.005)
 
 
-strip('z', 1); strip('z', -1); strip('x', 1)
-# beyond the buildings and on the west side: plain ground (never under the yard: stairwells open below 0)
-for x0, x1, z0, z1 in ((-200, 200, FRONT, 200), (-200, 200, -200, -FRONT), (FRONT, 200, -FRONT, FRONT), (-200, -W_OUT, -FRONT, FRONT),
-                       (-200, -END, W_OUT, FRONT), (-200, -END, -FRONT, -W_OUT)):
+strip('z', 1); strip('z', -1); strip('x', 1); strip('x', -1)
+# beyond the buildings: plain ground (never under the yard: stairwells open below 0)
+for x0, x1, z0, z1 in ((-200, 200, FRONT, 200), (-200, 200, -200, -FRONT), (FRONT, 200, -FRONT, FRONT), (-200, -FRONT, -FRONT, FRONT)):
     S.quad('far', [(x0, -0.03, z1), (x1, -0.03, z1), (x1, -0.03, z0), (x0, -0.03, z0)], (0, 1, 0))
 M.decor(S.build())
 
 lamp = M.import_template(os.path.join(KIT, 'street_lamp_01', 'street_lamp_01.gltf'), decimate_to=900)
-for axis, s in (('z', 1), ('z', -1), ('x', 1)):
+for axis, s in (('z', 1), ('z', -1), ('x', 1), ('x', -1)):
     for a in range(-40, 41, 16):
         pos = (s * (R0 - 0.5), KERB, a) if axis == 'x' else (a, KERB, s * (R0 - 0.5))
         out = (s, 0, 0) if axis == 'x' else (0, 0, s)
@@ -117,7 +121,7 @@ def join(c, name):
     return M.decor(ob)
 
 
-for k in ('north', 'south', 'east'): join(C[k], 'city_' + k)
+for k in ('north', 'south', 'east', 'west'): join(C[k], 'city_' + k)
 for o in list(C['street'].objects):
     if o.name.startswith('city_'): M.decor(o)
 

@@ -10,6 +10,9 @@
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 
+// the perimeter wall is drawn this much taller than its 5 m collision (district.js); nothing can get up there
+export const WALL_EXTRA = 2.5;
+
 let seed = 7;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const range = (a, b) => a + (b - a) * rnd();
@@ -48,6 +51,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   const ground = { spall: [], cracks: [], oil: [], soot: [] }; // [x, z, size, rotation, variant]
   const add = (kind, x, z, size, variant = Math.floor(rnd() * 4)) => ground[kind].push([x, z, size, rnd() * Math.PI * 2, variant]);
   const rubble = []; // [x, z, spread, count, brick?]
+  const slabs = []; // [x, z, spread, count]: pieces of the road surface broken out of a hole
 
   // hall floor: forklifts, leaks, frost, and the fighting
   for (const [x, z] of pick(inHall, 14, 0.5)) { add('spall', x, z, range(1.4, 2.8)); rubble.push([x, z, 1.3, 6, false]); }
@@ -55,7 +59,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   for (const [x, z] of pick(inHall, 12, 0.1)) add('oil', x, z, range(1.6, 3.6));
   for (const [x, z] of pick(inHall, 5, 0.3)) add('soot', x, z, range(2.5, 4.5));
   // everywhere outside: roads, yard, the paving and the apron along the walls
-  for (const [x, z] of pick(outside, 110, 0.6)) { add('spall', x, z, range(0.9, 2.4)); rubble.push([x, z, 1.2, 7, false]); }
+  for (const [x, z] of pick(outside, 110, 0.6)) { const s = range(0.9, 2.4); add('spall', x, z, s); slabs.push([x, z, s * 0.55, Math.round(range(3, 6))]); rubble.push([x, z, s * 0.6, 5, false]); }
   for (const [x, z] of pick(outside, 230, 0.2)) add('cracks', x, z, range(3, 6.5));
   for (const [x, z] of pick(outside, 120, 0.1)) add('oil', x, z, range(1.4, 4));
   for (const [x, z] of pick(outside, 45, 0.3)) add('soot', x, z, range(2.5, 6));
@@ -86,7 +90,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     const hall = Math.abs(plane) < 40;
     for (let a = a0 + range(0.5, 2); a < a1 - 1; a += range(1.6, 3.8)) {
       const v = Math.floor(rnd() * 4);
-      if (v === 0) { const h = range(1.5, hall ? 3 : 3.5), w = range(2, 4); wallItems[0].push([axis, plane, sgn, a, (hall ? 7.4 : 5) - h / 2, w, h]); }
+      if (v === 0) { const h = range(1.5, hall ? 3 : 3.5), w = range(2, 4); wallItems[0].push([axis, plane, sgn, a, (hall ? 7.4 : 5 + WALL_EXTRA) - h / 2, w, h]); }
       else if (v === 1) {
         const h = range(3, hall ? 6 : 4.8), w = range(2.6, 4.6); wallItems[1].push([axis, plane, sgn, a, h / 2, w, h]);
         const gx = axis === 'x' ? plane + sgn * 0.8 : a, gz = axis === 'x' ? a : plane + sgn * 0.8;
@@ -114,6 +118,12 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     const mat = kind === 'spall'
       ? new THREE.MeshLambertMaterial({ map: atlas(kind), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
       : multiply(atlas(kind), layer);
+    if (kind === 'spall') { // the hole in the road: grey crushed base course, darker towards the middle, never green
+      mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); vec2 c = vMapUv * 2.0 - floor(vMapUv * 2.0) - 0.5;
+    diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.15) * vec3(0.92, 0.9, 0.87) * mix(0.68, 1.0, smoothstep(0.05, 0.4, length(c))); }`); };
+      mat.customProgramCacheKey = () => 'decay_spall_ground';
+    }
     for (let v = 0; v < 4; v++) {
       const items = ground[kind].filter((e) => e[4] === v);
       if (!items.length) continue;
@@ -188,11 +198,50 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       q.setFromEuler(e.set(range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3))); // lying flat-ish, not balanced on a point
       mesh.setMatrixAt(i, m4.compose(v3.set(x, s * h * 0.6, z), q, new THREE.Vector3(s * range(1, 1.9), s * h, s * range(0.8, 1.5))));
       const k = range(0.55, 1); // dusty, sooted, never clean
-      mesh.setColorAt(i, key === 'brick' ? col.setRGB(0.42 * k, 0.24 * k, 0.18 * k) : col.setRGB(0.42 * k, 0.41 * k, 0.39 * k));
+      mesh.setColorAt(i, key === 'brick' ? col.setRGB(0.42 * k, 0.24 * k, 0.18 * k) : col.setRGB(0.26 * k, 0.255 * k, 0.25 * k)); // gravel and base course, as dark as the road
     });
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = `decay_rubble_${key}`;
     mesh.computeBoundingSphere();
     scene.add(mesh);
+  }
+
+  // ---------------------------------------------------------------- broken road: slabs of asphalt lifted out of the holes
+  // Thin irregular plates, asphalt on top and the grey base course on the broken edges, lying tilted round the hole
+  // and some propped against its rim. All under 0.3 m.
+  if (slabs.length) {
+    const tex = loader.load('/models/mapv2/decals/asphalt_chunk.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.repeat.set(0.35, 0.35);
+    const top = new THREE.MeshLambertMaterial({ map: tex, color: 0xffffff });
+    const edge = new THREE.MeshLambertMaterial({ color: 0x9a9893, flatShading: true }); // the broken edge: grey base course
+    const shapes = [];
+    for (let v = 0; v < 4; v++) { // four broken outlines, 1 m across before scaling
+      const sh = new THREE.Shape(), n = 5 + v, pts = [];
+      for (let k = 0; k < n; k++) { const t = (k + range(-0.3, 0.3)) / n * Math.PI * 2, r = range(0.32, 0.5); pts.push([Math.cos(t) * r, Math.sin(t) * r]); }
+      pts.forEach(([x, y], k) => (k ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }).rotateX(-Math.PI / 2); // lies flat, top at y 0.07
+      shapes.push(g);
+    }
+    const lists = [[], [], [], []];
+    for (const [cx, cz, spread, n] of slabs) for (let k = 0; k < n; k++) {
+      const t = rnd() * Math.PI * 2, r = spread * (0.75 + 0.55 * rnd()), x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r;
+      if (!inMap(x, z) || blocked(x, z, 0)) continue;
+      lists[Math.floor(rnd() * 4)].push([x, z, t, range(0.22, 0.6), rnd() < 0.3]);
+    }
+    const e = new THREE.Euler();
+    lists.forEach((list, v) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(shapes[v], [top, edge], list.length);
+      list.forEach(([x, z, t, s, propped], i) => {
+        // propped: one edge on the rim, tilted up to 35 degrees, facing the hole; otherwise lying nearly flat
+        const tilt = propped ? range(0.35, 0.6) : range(0, 0.12);
+        q.setFromEuler(e.set(range(-0.06, 0.06), -t + range(-0.4, 0.4), tilt, 'YXZ'));
+        const lift = propped ? Math.sin(tilt) * s * 0.45 : 0;
+        mesh.setMatrixAt(i, m4.compose(v3.set(x, lift, z), q, new THREE.Vector3(s, range(0.7, 1.2), s * range(0.7, 1))));
+      });
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = `decay_slabs_${v}`;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+    });
   }
 
   // ---------------------------------------------------------------- crushed drums on their side, rusted through

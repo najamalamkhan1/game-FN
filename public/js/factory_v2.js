@@ -23,10 +23,12 @@ float battle(vec3 p, vec3 n, float shots) {
   // soot plumes: a fire at the foot, or a burnt-out window higher up
   float c = floor(u / 5.0), h = fh(vec2(c, 7.1));
   if (h < 0.72) {
-    float cx = (c + 0.3 + 0.4 * fh(vec2(c, 2.3))) * 5.0, y0 = h < 0.36 ? 0.0 : floor(fh(vec2(c, 5.0)) * 3.0) * 3.5 + 1.6, yy = y - y0;
+    float cx = (c + 0.3 + 0.4 * fh(vec2(c, 2.3))) * 5.0, y0 = h < 0.2 ? 0.0 : floor(fh(vec2(c, 5.0)) * 3.0) * 3.5 + 1.6, yy = y - y0;
     float w = 1.0 + max(yy, 0.0) * 0.5, dd = abs(u - cx + (fn(vec2(yy * 0.6, c)) - 0.5) * 1.6) / w;
     float body = (1.0 - smoothstep(0.2, 1.0, dd + (fn(vec2(u * 1.2, y * 0.9)) - 0.5) * 0.7)) * smoothstep(-0.5, 0.3, yy) * (1.0 - smoothstep(4.0, 10.0, yy));
-    d = max(d, body * (0.82 + 0.14 * fh(vec2(c, 9.0))));
+    body *= 0.55 + 0.45 * fn(vec2(u * 4.0, y * 0.35));                // streaky, not a cloud
+    if (y0 == 0.0) body *= smoothstep(0.0, 1.6, yy) * 0.85;           // a fire at the foot: thin at the ground, not a black blob
+    d = max(d, body * (0.75 + 0.15 * fh(vec2(c, 9.0))));
   }
   // blast scorch: a big burnt patch round where a shell hit
   float b = floor(u / 9.0); vec2 bc = vec2((b + 0.3 + 0.4 * fh(vec2(b, 4.4))) * 9.0, 1.2 + 3.0 * fh(vec2(b, 8.8)));

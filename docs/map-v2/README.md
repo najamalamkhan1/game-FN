@@ -266,6 +266,27 @@ stretched blur. `public/js/factory_v2.js` (v2 only, all in the factory's shaders
 Real FPS (second run): factory front 21, factory street 34, factory south 29, yard west 26, yard east 24,
 train 33. The factory front view (factory plus the city behind it) is the weakest spot; phase 8.
 
+## Outskirts and road damage (2026-12-21, user feedback)
+
+- West side was open: the city ring had no row there (the factory's own sheds were meant to fill it, but the
+  factory is clipped at the wall). `build_mapv2_city.py` now builds a fourth row of 8 buildings (34 modules) at
+  x -59.5 with its ring road, pavements and lamps. `city.glb` 6.2 MB, 376k triangles (was 289k).
+- Perimeter wall drawn 2.5 m taller than its 5 m collision (`WALL_EXTRA` in `decay.js`, `raiseWall` in
+  `public/js/outskirts_v2.js`): the coping, razor wire and the brick above the gate move up at load, and the
+  brick is mapped in world metres so the bricks keep their size. Nobody can get up there; a grenade thrown
+  very high can pass over the drawn top.
+- City ring fought over (`cityDamage`, shaders): in half the 7 m stretches the top 2 to 9 m has collapsed
+  along a ragged, charred break line with the burnt-out inside showing; soot plumes above burnt windows,
+  streaks, half the windows black.
+- Road holes: grey crushed base course, darker towards the middle (no more green), with slabs of asphalt
+  (`decals/asphalt_chunk.jpg`, from Poly Haven asphalt_02) lying round the hole and some propped on its rim.
+- Factory: fires at the foot leave thin streaky soot, not a black cloud.
+- `shots.mjs`: `POSES='[["name",[x,y,z],[tx,ty,tz]]]'` renders ad-hoc views.
+- Shots: `shots/outskirts`. Fingerprint: collision unchanged.
+
+Real FPS (second run): factory front 26, factory street 29, factory south 27, yard west 28, yard east 30,
+north wall 42, west wall 37, train 34.
+
 ## Phases
 
 0. Baseline ✔

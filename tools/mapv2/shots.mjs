@@ -11,7 +11,7 @@ const query = process.argv[3] ? '?' + process.argv[3] : '';
 const out = new URL(`../../docs/map-v2/shots/${label}/`, import.meta.url);
 mkdirSync(out, { recursive: true });
 
-export const POSES = process.env.HALLPOSES ? [
+export const POSES = process.env.POSES ? JSON.parse(process.env.POSES) : process.env.HALLPOSES ? [ // POSES='[["name",[x,y,z],[tx,ty,tz]],...]': ad-hoc views
   ['h1-out-west', [11, 1.7, 1], [26, 4, 1]],
   ['h2-out-sw', [13, 2, -25], [26, 3, -10]],
   ['h3-in-centre', [26, 1.7, 0], [26, 2.2, 14]],
