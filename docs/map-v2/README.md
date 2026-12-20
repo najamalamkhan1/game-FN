@@ -307,7 +307,11 @@ containers went from 1.6 to 1.75 m so a jump clears the deck at 2.73 m. 784 boxe
   fallen in, never below 9 m (wall collision ends at 8 m), ragged and charred, the burnt inside showing; broken
   windows with jagged shards left; damp and moss up the walls; big patches of old dirt; more soot plumes.
   `factoryDressing`: graffiti, creepers and weeds (under 0.5 m) on the faces of the factory's tall proxies.
-- Shots: `shots/abandoned`.
+- The narrow gap between the west wall and the factory block (z -25.3..-8.6, 1 to 1.5 m wide) is closed: a
+  collision box (785 boxes now) and `factoryGapFill`, a block of the factory's sooted concrete from the wall to
+  the building, as tall as the building. The factory's own geometry inside the gap (its floor slab stuck out
+  there) is clipped.
+- Shots: `shots/abandoned` (`gap-closed*.jpg` for the gap).
 
 Real FPS (second run): factory front 22, factory street 32, factory south 27, yard west 25, yard east 26,
 north wall 45, west wall 37, train 33.

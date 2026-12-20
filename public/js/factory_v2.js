@@ -74,6 +74,7 @@ const CUT = /* glsl */ `
   if (vFW.y > gCut) discard;`;
 
 export function factoryV2(root, westFace) {
+  let gapTop = 0;
   // per vertex: the top of whatever stands in its 1 m cell (its wall, roof or tower)
   const v = new THREE.Vector3(), tops = new Map(), meshes = [];
   root.updateWorldMatrix(true, true);
@@ -85,6 +86,7 @@ export function factoryV2(root, westFace) {
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
       const k = Math.floor(v.x) * 4096 + Math.floor(v.z); if (!(tops.get(k) >= v.y)) tops.set(k, v.y);
+      if (v.x > -44.9 && v.x < -43 && v.z > -25.3 && v.z < -8.6) gapTop = Math.max(gapTop, v.y); // the building beside the gap
     }
   });
   for (const m of meshes) {
@@ -116,7 +118,8 @@ export function factoryV2(root, westFace) {
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aFTop;\nvarying float vFTop;\nvarying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {\n  vFTop = aFTop;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       let f = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {
-  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.4) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
+  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;
+  if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.4) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
       let body = '';
       const n = 'vec3 nW = normalize(vFN);';
       if (kind === 'concrete') body = `${n}
@@ -146,6 +149,7 @@ export function factoryV2(root, westFace) {
     done.set(m.material, c);
     m.material = c;
   });
+  return { gapTop };
 }
 
 // graffiti low on the facades, creepers hanging from above, weeds at the foot; placed on the faces of the
@@ -182,4 +186,30 @@ export function factoryDressing(scene) {
   tufts(g, weeds, new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide }), 'factory_weeds');
   scene.add(g);
   return { graffiti: graf.length, vines: vines.length, weeds: weeds.length };
+}
+
+// The gap between the west wall and the factory block (z -25.3..-8.6) is closed: a block of the factory's
+// concrete from the wall to the building, as tall as the building, sooted and damp like it. Collision: the
+// matching box in shared/map.js.
+export function factoryGapFill(scene, top) {
+  const h = Math.max(8.2, top), x0 = -45.69, x1 = -44.2, z0 = -25.28, z1 = -8.64;
+  const tex = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0x8c8a86 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  { vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz, an = abs(normal);\n    vMapUv = (an.y > 0.5 ? wp.xz : an.x > an.z ? wp.zy : wp.xy) * 0.3; }')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  { vec3 nW = normalize(vFN);
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);
+    diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'factory_gapfill';
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), mat);
+  m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+  m.castShadow = m.receiveShadow = true; m.name = 'factory_gapfill';
+  scene.add(m);
 }

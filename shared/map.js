@@ -109,6 +109,9 @@ for(const [x,z,dx,dz] of [[-35.9,-33,1,0],[-35.9,33,1,0],[-39.95,12,1,0],[-12.92
   box(x,z,1.6,1.6,1.75,'crate');
   box(x+dx*1.3,z+dz*1.3,1,1,.9,'crate');
 }
+// The narrow gap between the west wall and the factory block at z -25.3..-8.6 (2026-12-21): closed, the
+// building now meets the wall (drawn by factoryGapFill in public/js/factory_v2.js).
+box(-44.93,-16.96,1.54,16.64,8);
 const team=s=>[-36,-29,-22,-14,-7,0,8,16,25,34].map(x=>[x,s*42]);
 export const SPAWNS={A:team(-1),B:team(1),FFA:[...team(-1),...team(1),[-37,21],[-27,1],[15,10],[37,-7],[37,7],[14,-25],[-11,23]]};
 

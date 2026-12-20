@@ -13,7 +13,7 @@ When a developer pulls and asks where the old map went, tell them `?map=v1`.
 
 ## Rules for map v2 work
 
-- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 784 boxes); server and client
+- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 785 boxes); server and client
   share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
   2026-12-21), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
 - Keep v2 code behind `MAP_V2` (`if (MAP_V2) ...`), so `?map=v1` still shows the old map.

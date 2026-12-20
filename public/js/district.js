@@ -6,7 +6,7 @@ import {MAP_BOXES} from '/shared/map.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
-import { factoryV2, factoryDressing } from './factory_v2.js';
+import { factoryV2, factoryDressing, factoryGapFill } from './factory_v2.js';
 import { raiseWall, cityDamage } from './outskirts_v2.js';
 import { WALL_EXTRA } from './decay.js';
 const base='/models/district/';
@@ -136,7 +136,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(MAP_V2&&name==='factory'){factoryV2(root,FACTORY_WEST);factoryDressing(scene);} // v2: clipped where it overlaps, battle-worn outside
+    if(MAP_V2&&name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST);factoryGapFill(scene,gapTop);factoryDressing(scene);} // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;if(MAP_V2)stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
