@@ -5,7 +5,7 @@ import {MAP_BOXES} from '/shared/map.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
-import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
+import { brokenStep, stairDecay, stationDecay, entranceWear } from './metro_decay.js';
 import { factoryV2, factoryDressing, factoryGapFill } from './factory_v2.js';
 import { raiseWall, cityDamage } from './outskirts_v2.js';
 import { WALL_EXTRA } from './decay.js';
@@ -92,12 +92,22 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       detail(0xae7b27,x,.85,z,.55,.14,.03);
   }
   if(MAP_V2)stairDecay(scene);
-  for(const [color,boxes] of parts)batch(boxes,new THREE.MeshStandardMaterial({color,roughness:.78}));
+  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole'}; // v2: canopy boards, barrier reflectors, steel rusted
+  for(const [color,boxes] of parts){
+    const mat=new THREE.MeshStandardMaterial({color,roughness:.78});
+    if(MAP_V2&&WORN[color])entranceWear(mat,WORN[color]);
+    batch(boxes,mat);
+  }
   addEquipment(scene);
   if(!MAP_V2)backdrop(scene);
   const sky=loader.load(base+'sky.jpg');
   sky.colorSpace=THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,color:MAP_V2?0xd9d5ca:0xffffff,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
+  if(MAP_V2){ // one mood for the whole map: smoke and dust in the air, a warmer, tired sun, the sky a little washed out
+    scene.fog.color.set(0xb7b3a7);scene.fog.near=42;scene.fog.far=150;
+    sun.color.set(0xffe4c4);sun.intensity*=.94;
+    scene.traverse(o=>{if(o.isHemisphereLight){o.color.set(0xd6dbe0);o.groundColor.set(0x8a7c68);}});
+  }
   const gltf=new GLTFLoader();
   gltf.setMeshoptDecoder(MeshoptDecoder); // the district models ship meshopt-compressed
   const lighting=new RGBELoader().loadAsync(base+'yard.hdr').then(tex=>{
@@ -171,7 +181,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         if(!m.map&&m.color.r>.3){ // road paint: worn away, chipped along cracks, dirt ground in (UVs are world metres)
           const t=loader.load('/models/mapv2/decals/paintwear.png');
           t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(.25,.25);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
-          Object.assign(m,{map:t,transparent:true,depthWrite:false});m.color.multiplyScalar(.85);
+          Object.assign(m,{map:t,transparent:true,depthWrite:false});m.color.lerp(new THREE.Color(.5,.49,.45),.35).multiplyScalar(.7); // faded, dirty
           const pos=o.geometry.attributes.position,uv=new Float32Array(pos.count*2),v=new THREE.Vector3(); // the export drops UVs of untextured parts
           o.updateWorldMatrix(true,false);
           for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);uv[2*i]=v.x;uv[2*i+1]=v.z;}

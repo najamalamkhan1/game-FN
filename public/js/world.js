@@ -113,6 +113,7 @@ export function buildWorld(scene, renderer) {
     if(type==='bin')mat.color.set(0x607665);
     if(type==='cont_green')mat.color.set(0x879587);
     if(type==='crate')mat.color.set(0xc2b7a8);
+    if(MAP_V2)entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
     const mesh = new THREE.Mesh(boxGeometry(list, st.tile, st.perBox), mat);
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
@@ -325,4 +326,5 @@ function addProps(scene, keep) {
 
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
 import {district, MAP_V2} from './district.js';
+import { entranceWear } from './metro_decay.js';
 import {addRealProps, isSolidContainer, hollowContainers} from './props.js';

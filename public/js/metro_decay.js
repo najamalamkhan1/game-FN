@@ -383,3 +383,61 @@ export function stationDecay(station) {
   planes(g, vines, new THREE.MeshBasicMaterial({ map: vineTexture(), color: tint, alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'mstation_vines', 6);
   tufts(g, plants, new THREE.MeshBasicMaterial({ map: plantAtlas(), color: tint, alphaTest: 0.4, side: THREE.DoubleSide }), 'mstation_weeds');
 }
+
+// ---------------------------------------------------------------- the stairwell entrances above ground (phase 7)
+// The parapets, hazard rails, posts and the red canopy are plain map boxes (world.js); years of neglect go on
+// in their shader, in world space: concrete dulled, damp and moss from the ground, rain streaks, dirt in big
+// patches; the hazard paint faded and flaking to rust; posts rusted; the canopy rusted brown, rain-streaked,
+// sooted on top. Visual only.
+const WEAR_GLSL = /* glsl */ `
+varying vec3 vEW;
+varying vec3 vEN;
+float eh(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float en(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(eh(i), eh(i + vec2(1, 0)), f.x), mix(eh(i + vec2(0, 1)), eh(i + vec2(1, 1)), f.x), f.y); }
+float ef(vec2 p) { return 0.6 * en(p) + 0.3 * en(p * 2.13 + 7.1) + 0.1 * en(p * 4.7 + 3.3); }`;
+const WEAR = {
+  concrete: `
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.5) * vec3(0.78, 0.75, 0.69);
+  diffuseColor.rgb *= 0.68 + 0.32 * ef(vec2(u * 0.35, vEW.y * 0.4) + vEW.xz * 0.05);              // old dirt, big patches
+  diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.55, 0.85, ef(vec2(u * 2.6, vEW.y * 0.18))) * side; // rain streaks
+  float g = (1.0 - smoothstep(0.0, 1.1, vEW.y + (ef(vEW.xz * 0.9 + u) - 0.5) * 0.7)) * step(-0.7, vEW.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.4), g * 0.85);       // damp from the ground
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.12), smoothstep(0.58, 0.8, ef(vec2(u, vEW.y) * 1.3 + 4.0)) * (g * 0.8 + 0.25 * up));
+  diffuseColor.rgb *= 1.0 - 0.35 * up * ef(vEW.xz * 1.7);                                          // grime on the tops`,
+  rail: `
+  diffuseColor.rgb *= vec3(0.72, 0.64, 0.5);                                                       // faded paint
+  float r = smoothstep(0.42, 0.66, ef(vec2(u * 1.6, vEW.y * 3.0) + vEW.xz * 0.3));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.15, 0.07) * (0.6 + 0.7 * en(vec2(u, vEW.y) * 11.0)), r);`,
+  pole: `
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.8, vec3(0.32, 0.17, 0.08) * (0.6 + 0.7 * en(vec2(u, vEW.y) * 7.0)), 0.35 + 0.55 * smoothstep(0.3, 0.7, ef(vec2(u * 3.0, vEW.y * 1.5))));`,
+  crate: `
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.55) * vec3(0.8, 0.76, 0.7); // sun-bleached grey
+  diffuseColor.rgb *= 0.72 + 0.28 * ef(vec2(u * 0.8, vEW.y * 0.9) + vEW.xz * 0.2);                // weathered unevenly
+  diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.55, 0.85, ef(vec2(u * 4.0, vEW.y * 0.3))) * side;  // rain streaks
+  float g = 1.0 - smoothstep(0.0, 0.6, vEW.y + (ef(vEW.xz * 2.0 + u) - 0.5) * 0.35);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.45, 0.45, 0.36), g * 0.85);  // rotting and damp from the ground
+  diffuseColor.rgb *= 1.0 - 0.3 * up * ef(vEW.xz * 2.3);                                          // dirt on the lids`,
+  cont_red: `
+  diffuseColor.rgb *= vec3(0.62, 0.5, 0.44);                                                       // the red long gone dull
+  float r = smoothstep(0.38, 0.7, ef(vec2(u * 0.9, vEW.y * 2.0) + vEW.xz * 0.4));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.14, 0.07) * (0.6 + 0.6 * en(vEW.xz * 6.0 + vEW.y)), r * 0.85);
+  diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.5, 0.85, ef(vec2(u * 3.0, vEW.y))) * side;         // rust run-off
+  diffuseColor.rgb *= 1.0 - 0.55 * up * smoothstep(0.35, 0.75, ef(vEW.xz * 0.45 + 2.0));          // soot and rotten leaves on top`,
+};
+export function entranceWear(mat, type) {
+  const body = WEAR[type]; if (!body) return;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vEW;\nvarying vec3 vEN;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vEN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${WEAR_GLSL}\nvoid main() {`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+  vec3 nW = normalize(vEN);
+  float up = max(nW.y, 0.0), side = 1.0 - abs(nW.y), u = abs(nW.x) > abs(nW.z) ? vEW.z : vEW.x;
+  ${body}
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'entrance_wear_' + type;
+  if (type === 'cont_red' || type === 'rail' || type === 'pole') { mat.metalness = 0.05; mat.roughness = 0.95; }
+}

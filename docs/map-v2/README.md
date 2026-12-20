@@ -316,6 +316,23 @@ containers went from 1.6 to 1.75 m so a jump clears the deck at 2.73 m. 784 boxe
 Real FPS (second run): factory front 22, factory street 32, factory south 27, yard west 25, yard east 26,
 north wall 45, west wall 37, train 33.
 
+## Phase 7: metro entrances, one mood (2026-12-21)
+
+Visual only, no collision change.
+
+- Stairwell entrances (`entranceWear` in `metro_decay.js`, used by `world.js` for the map box types and by
+  `district.js` for the batched details): concrete parapets dulled, damp and moss from the ground, rain streaks,
+  dirt in big patches; hazard rails faded and flaking to rust; posts and all small steel rusted; the red canopy
+  and its boards rusted brown, rain-streaked, sooted on top; the barrier reflector strips faded.
+- Crates (map boxes) weathered: sun-bleached grey wood, rain streaks, rotting and damp from the ground.
+- Road paint more faded and dirtier.
+- One mood for the whole map: dusty, smoky haze (fog 0xb7b3a7, 42 to 150 m), a warmer, slightly weaker sun,
+  hemisphere light greyer, the sky a little washed out.
+- Shots: `shots/p7`.
+
+Real FPS (second run): factory front 24, factory street 30, factory south 27, yard west 24, yard east 27,
+north wall 45, west wall 38, entrance 21 (new view, looking across the yard), train 28.
+
 ## Phases
 
 0. Baseline ✔
@@ -325,7 +342,7 @@ north wall 45, west wall 37, train 33.
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins ✔ (crates and wrecks pending, see above)
 5. Hall rebuilt (shell; interior kept) ✔
 6. Factory exterior: model kept, battle-worn in its shaders (interior and collision unchanged) ✔
-7. Metro entrances; unified lighting and materials
+7. Metro entrances; unified lighting and materials ✔ (see below)
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week). The default was switched early,
    on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map; the performance pass is still to do
 

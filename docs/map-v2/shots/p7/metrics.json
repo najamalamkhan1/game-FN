@@ -1,0 +1,103 @@
+{
+  "label": "p7",
+  "query": "",
+  "metrics": {
+    "01-spawn-a": {
+      "calls": 799,
+      "triangles": 3444210
+    },
+    "02-spawn-b": {
+      "calls": 702,
+      "triangles": 3350206
+    },
+    "03-yard-east": {
+      "calls": 642,
+      "triangles": 2829310
+    },
+    "04-yard-west": {
+      "calls": 493,
+      "triangles": 2810940
+    },
+    "05-hall-inside": {
+      "calls": 695,
+      "triangles": 3031464
+    },
+    "06-truck-lane": {
+      "calls": 777,
+      "triangles": 3342978
+    },
+    "07-factory-front": {
+      "calls": 412,
+      "triangles": 2489666
+    },
+    "08-factory-street": {
+      "calls": 360,
+      "triangles": 2289622
+    },
+    "08b-factory-south": {
+      "calls": 376,
+      "triangles": 2338902
+    },
+    "08c-factory-west-path": {
+      "calls": 638,
+      "triangles": 3077824
+    },
+    "09-wreck-car": {
+      "calls": 378,
+      "triangles": 2335842
+    },
+    "10-metro-steps": {
+      "calls": 703,
+      "triangles": 3500764
+    },
+    "11-metro-platform": {
+      "calls": 662,
+      "triangles": 3408216
+    },
+    "11b-metro-train": {
+      "calls": 548,
+      "triangles": 2664894
+    },
+    "11c-metro-broken-steps": {
+      "calls": 686,
+      "triangles": 3455488
+    },
+    "11d-metro-stairs-up": {
+      "calls": 327,
+      "triangles": 2126436
+    },
+    "12-overview": {
+      "calls": 846,
+      "triangles": 3718332
+    },
+    "13-east-wall-gate": {
+      "calls": 425,
+      "triangles": 2145328
+    },
+    "14-north-wall": {
+      "calls": 305,
+      "triangles": 1771450
+    },
+    "15-open-container": {
+      "calls": 539,
+      "triangles": 2669150
+    },
+    "16-tanker": {
+      "calls": 399,
+      "triangles": 2084310
+    },
+    "17-tanker-front": {
+      "calls": 699,
+      "triangles": 3038958
+    },
+    "18-tanker-top": {
+      "calls": 489,
+      "triangles": 2563454
+    },
+    "19-wall-walk": {
+      "calls": 745,
+      "triangles": 3185616
+    }
+  },
+  "errors": []
+}
