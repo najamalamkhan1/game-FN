@@ -333,6 +333,31 @@ Visual only, no collision change.
 Real FPS (second run): factory front 24, factory street 30, factory south 27, yard west 24, yard east 27,
 north wall 45, west wall 38, entrance 21 (new view, looking across the yard), train 28.
 
+## Phase 8: performance (2026-12-21)
+
+Measured in the browser by hiding and swapping things at the slowest views (factory front, entrance, train):
+
+| Test at the factory front | FPS |
+|---|---|
+| as it was | 24 |
+| city hidden | 24 (the city costs nothing) |
+| all real props hidden (`realProps`, 1.0 M triangles) | 51 |
+| only their 77 instanced meshes hidden | 55 |
+| container doors, barriers or barrels hidden | 25 to 26 (triangles are not the problem) |
+| props' PBR materials swapped for Lambert | 49 |
+| the same with their normal maps kept | 45 |
+
+So the cost was the props' PBR shading (environment map, roughness and metalness maps), not their triangles.
+`lambertAll` in `props.js` (v2 only) gives every real prop a Lambert material with its colour, normal map, AO and
+emission; shared materials stay shared, so instancing still groups them. What the environment map gave them comes
+back as a cheap sky and ground fill in the shader (`SKY_FILL`), so containers are not black inside.
+
+Real FPS (second run), before -> after: factory front 24 -> 41, factory street 30 -> 48, factory south 27 -> 43,
+yard west 24 -> 38, yard east 27 -> 47, north wall 45 -> 59, west wall 38 -> 51, entrance 21 -> 36, train 28 -> 43.
+
+Not done: the map boxes (`world.js`) are still PBR; making them Lambert measured only 0 to 5 fps more.
+Shots: `shots/p8` (props a little darker than in `p7`, everything else identical).
+
 ## Phases
 
 0. Baseline ✔
@@ -344,7 +369,7 @@ north wall 45, west wall 38, entrance 21 (new view, looking across the yard), tr
 6. Factory exterior: model kept, battle-worn in its shaders (interior and collision unchanged) ✔
 7. Metro entrances; unified lighting and materials ✔ (see below)
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week). The default was switched early,
-   on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map; the performance pass is still to do
+   on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map. Performance pass ✔ (see below)
 
 ### Phase 4 follow-up: the tankers as battlefield wrecks (user request)
 

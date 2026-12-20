@@ -163,8 +163,38 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  if (MAP_V2) { addDecay(scene, T, root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
+}
+
+// Phase 8 (performance): the props' PBR materials (environment map, roughness, metalness) cost half the frame
+// rate, measured in the browser: 24 -> 51 fps at the factory front, 28 -> 55 in the train. They become Lambert,
+// keeping colour, normal map, AO and emission; shared materials stay shared, so instancing still groups them.
+// what the environment map gave them: soft light from the sky above and the ground below
+const SKY_FILL = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  { vec3 nW = inverseTransformDirection(normal, viewMatrix);
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(vec3(0.3, 0.28, 0.25), vec3(0.42, 0.45, 0.5), nW.y * 0.5 + 0.5); }`);
+};
+function lambertAll(root) {
+  const done = new Map(), plain = THREE.Material.prototype.onBeforeCompile;
+  const swap = (m) => {
+    if (!m || !(m.isMeshStandardMaterial) || m.onBeforeCompile !== plain) return m;
+    if (!done.has(m)) {
+      const l = new THREE.MeshLambertMaterial({
+        name: m.name, map: m.map, color: m.color, normalMap: m.normalMap, normalScale: m.normalScale, aoMap: m.aoMap,
+        aoMapIntensity: m.aoMapIntensity, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+        side: m.side, alphaTest: m.alphaTest, alphaMap: m.alphaMap, transparent: m.transparent, opacity: m.opacity,
+        depthWrite: m.depthWrite, vertexColors: m.vertexColors, polygonOffset: m.polygonOffset,
+        polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
+      });
+      l.color.multiplyScalar(1 - 0.15 * m.metalness); // metal reads a little darker without its reflections
+      l.onBeforeCompile = SKY_FILL; l.customProgramCacheKey = () => 'props_lambert';
+      done.set(m, l);
+    }
+    return done.get(m);
+  };
+  root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material); });
 }
 
 // Every copy of a template shares its geometry and material: draw each such pair once as an
