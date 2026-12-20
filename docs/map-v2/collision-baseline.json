@@ -1,6 +1,6 @@
 {
-  "boxes": 753,
-  "boxesSha256": "67f9df237580ad71e95cb888803b8d5557296318c7a65659e6cd5a1758de8c58",
+  "boxes": 784,
+  "boxesSha256": "7e06f956f557c435653fb1a68ba6de45ebcfa0921b93b8b1f766d28903acd65c",
   "spawnsSha256": "a1fb9eefb0fee2a0b333eca186e891021c70d4255b32365ee1ce5528a382e603",
   "mapHalf": 46,
   "platform": -5,
@@ -13,7 +13,7 @@
     "cont_blue": 16,
     "cont_green": 8,
     "cont_red": 6,
-    "crate": 22,
+    "crate": 53,
     "drum": 26,
     "paving": 5,
     "pole": 12,

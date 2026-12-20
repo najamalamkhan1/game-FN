@@ -45,7 +45,7 @@ const WORDS = ['RIOT', 'NO EXIT', 'ZONE 9', 'KRAK', 'DEAD END', 'RUN', 'GHOST', 
 const tagName = () => { const c = 'ABCDEFGHKLMNPRSTVWXYZ'; let s = ''; for (let i = 0, n = 3 + Math.floor(rnd() * 3); i < n; i++) s += c[Math.floor(rnd() * c.length)]; return rnd() < 0.4 ? s + Math.floor(rnd() * 99) : s; };
 const PAINT = ['#c8322a', '#e6e0cc', '#161616', '#2a62c4', '#e2ae1c', '#2c9a4a', '#b8389a', '#ee6a1a', '#66c8dc', '#f2f2f2', '#8a1a1a'];
 
-function graffitiAtlas(cols = 4, rows = 2, C = 512) {
+export function graffitiAtlas(cols = 4, rows = 2, C = 512) {
   const cv = document.createElement('canvas'); cv.width = cols * C; cv.height = rows * C;
   const g = cv.getContext('2d');
   g.lineJoin = 'round'; g.lineCap = 'round';
@@ -98,7 +98,7 @@ function graffitiAtlas(cols = 4, rows = 2, C = 512) {
   return t;
 }
 
-function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; alpha
+export function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; alpha
   const cv = document.createElement('canvas'); cv.width = cv.height = 2 * C;
   const g = cv.getContext('2d'); g.lineCap = 'round';
   const greens = ['#3d5a22', '#52702a', '#2f4a1c', '#6a7a30', '#44602a'], dry = ['#8a7a4a', '#9a8656', '#6e6038', '#a89462'];
@@ -135,7 +135,7 @@ function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; 
   return t;
 }
 
-function vineTexture(W = 512, H = 1024) { // creepers hanging from the top edge; alpha
+export function vineTexture(W = 512, H = 1024) { // creepers hanging from the top edge; alpha
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d'); g.lineCap = 'round';
   const pal = ['#2e4a1c', '#3f5e22', '#24391a', '#56692c', '#6a5a30'];
@@ -159,7 +159,7 @@ function vineTexture(W = 512, H = 1024) { // creepers hanging from the top edge;
 // ---------------------------------------------------------------- placement helpers
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
 // items: [x, y, z, yaw, w, h, variant]; planes face +z before the yaw
-function planes(parent, items, mat, cols, rows, name, order) {
+export function planes(parent, items, mat, cols, rows, name, order) {
   for (let v = 0; v < cols * rows; v++) {
     const list = items.filter((it) => it[6] === v); if (!list.length) continue;
     const mesh = new THREE.InstancedMesh(cellUV(new THREE.PlaneGeometry(1, 1), v, cols, rows), mat, list.length);
@@ -179,7 +179,7 @@ function flats(parent, items, mat, name, order) {
   }
 }
 // plants: crossed quads standing on the ground; [x, y, z, size, variant]
-function tufts(parent, items, mat, name) {
+export function tufts(parent, items, mat, name) {
   for (let v = 0; v < 4; v++) {
     const list = items.filter((it) => it[4] === v); if (!list.length) continue;
     const a = cellUV(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), v, 2, 2), b = a.clone().rotateY(Math.PI / 2);

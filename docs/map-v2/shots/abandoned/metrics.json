@@ -1,0 +1,51 @@
+{
+  "label": "abandoned",
+  "query": "",
+  "metrics": {
+    "door-south": {
+      "calls": 185,
+      "triangles": 1517614
+    },
+    "door-north": {
+      "calls": 191,
+      "triangles": 1550150
+    },
+    "steps-spawn": {
+      "calls": 251,
+      "triangles": 2022786
+    },
+    "steps-yard": {
+      "calls": 567,
+      "triangles": 2750694
+    },
+    "steps-west": {
+      "calls": 228,
+      "triangles": 1900616
+    },
+    "kerb-gone": {
+      "calls": 298,
+      "triangles": 2178330
+    },
+    "west-path": {
+      "calls": 636,
+      "triangles": 3086038
+    },
+    "factory-tower": {
+      "calls": 491,
+      "triangles": 2819154
+    },
+    "factory-street": {
+      "calls": 358,
+      "triangles": 2297836
+    },
+    "factory-high": {
+      "calls": 404,
+      "triangles": 2490340
+    },
+    "factory-south": {
+      "calls": 374,
+      "triangles": 2347116
+    }
+  },
+  "errors": []
+}

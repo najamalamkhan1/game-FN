@@ -3,6 +3,8 @@ import { MAP_BOXES } from '/shared/map.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { buildWorld } from './world.js';
+import { MAP_NAME } from './district.js';
+document.getElementById('mapName')?.replaceChildren('Map: ', Object.assign(document.createElement('b'), { textContent: MAP_NAME }));
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
 import { Effects } from './effects.js';
 import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
@@ -158,7 +160,7 @@ function enterGame(room, you) {
   $('menuError').textContent = '';
   closeModals(); showcase.setActive(false); document.body.classList.remove('in-menu');
   $('matchEnd').classList.add('hidden');
-  $('modeLabel').textContent = room.mode === 'tdm' ? 'Team deathmatch' : 'Free for all';
+  $('modeLabel').textContent = (room.mode === 'tdm' ? 'Team deathmatch' : 'Free for all') + ' · ' + MAP_NAME;
   updateRoomBadge(); updatePauseMenu();
   buildViewmodel();
   const saved = localStorage.getItem('fl_primary');

@@ -6,12 +6,13 @@ import {MAP_BOXES} from '/shared/map.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
-import { factoryV2 } from './factory_v2.js';
+import { factoryV2, factoryDressing } from './factory_v2.js';
 import { raiseWall, cityDamage } from './outskirts_v2.js';
 import { WALL_EXTRA } from './decay.js';
 const base='/models/district/';
 // Map v2 (realistic rebuild, docs/map-v2) is the default; ?map=v1 shows the old map. Collision is the same in both.
 export const MAP_V2=new URLSearchParams(location.search).get('map')!=='v1';
+export const MAP_NAME=MAP_V2?'Abandoned Factory':'Industrial District'; // shown in the menu and the HUD
 export function district(scene,renderer,sun,meshes,boxGeometry){
   const loader=new THREE.TextureLoader();
   function tile(file){
@@ -135,7 +136,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(MAP_V2&&name==='factory')factoryV2(root,FACTORY_WEST); // v2: clipped where it overlaps, battle-worn outside
+    if(MAP_V2&&name==='factory'){factoryV2(root,FACTORY_WEST);factoryDressing(scene);} // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;if(MAP_V2)stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }

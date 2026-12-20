@@ -93,13 +93,22 @@ for(const [x,z,w,d,t] of [[1,13,2.6,10,'cont_blue'],[10,4,9,2.6,'cont_blue'],[4.
   box(x,z,w,d,.13,'roof',2.6);
   box(x,z,w,d,.08,'catwalk');
 
-  box(x+w/2+.95,z+(w>d?2:0),1.6,1.6,1.6,'crate');
+  box(x+w/2+.95,z+(w>d?2:0),1.6,1.6,1.75,'crate'); // 1.75 (was 1.6): from it a jump clears the deck at 2.73
   for(let j=0;j<3;j++)box(x+(d>w?-2:-1)+j*(d>w?0:.68),z+d/2+.5+(d>w?j*.68:0),.62,.62,.9,'drum');
 }
 box(10,-6,2.5,9,3.7,'truck_trailer');
 box(10,-12,2.5,3,2.9,'truck_cab');
 for(const [x,z] of [[-3,-18],[12,14],[4,0],[-14,-2],[-26,6],[16,-1],[-30,31]])box(x,z,4,.6,1.12,'barrier');
 for(const [x,z] of [[-28,33],[-10,-29],[36,-16]])box(x,z,2.64,1.5,1.45,'bin');
+// Climbing steps (2026-12-21): a jump lifts the feet about 1.18 m, so a 0.9 m crate beside each tall crate
+// (1.5-1.85 m) and the tall crate beside its container (2.6 m) make a way up. Containers without a tall crate
+// get a pair: a 1.75 m crate against the container and a 0.9 m one beside it.
+for(const [x,z] of [[-17.05,-35],[1.95,-35],[27.95,-35],[43.5,-33.55],[18,-19.75],[-17.05,35],[1.95,35],[27.95,35],[43.5,33.55],[18,19.75],
+  [-19.6,1],[22,-2],[31.7,4],[4.55,13],[16.75,6],[6.75,-6.7],[17.75,-14],[0.25,4],[-1.45,26]])box(x,z,1,1,.9,'crate');
+for(const [x,z,dx,dz] of [[-35.9,-33,1,0],[-35.9,33,1,0],[-39.95,12,1,0],[-12.92,25,1,0],[42.1,-13,1,0],[42.1,13,1,0]]){
+  box(x,z,1.6,1.6,1.75,'crate');
+  box(x+dx*1.3,z+dz*1.3,1,1,.9,'crate');
+}
 const team=s=>[-36,-29,-22,-14,-7,0,8,16,25,34].map(x=>[x,s*42]);
 export const SPAWNS={A:team(-1),B:team(1),FFA:[...team(-1),...team(1),[-37,21],[-27,1],[15,10],[37,-7],[37,7],[14,-25],[-11,23]]};
 

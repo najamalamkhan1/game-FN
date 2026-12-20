@@ -5,12 +5,25 @@
 //  - the plain concrete walls get the real concrete photo, projected in world metres (was one stretched blur)
 //  - every wall: grime splashed up the foot, soot plumes from fires and burnt-out windows, rain and rust
 //    streaks, clusters of bullet impacts at body height; burnt-out, sooted windows
+//  - abandoned: upper floors and roofs fallen in above 9 m (ragged, charred, the burnt inside showing), broken
+//    windows with only shards left, damp and moss up the walls; graffiti, creepers and weeds on the facades
 import * as THREE from 'three';
+import { MAP_BOXES } from '/shared/map.js';
+import { graffitiAtlas, plantAtlas, vineTexture, planes, tufts } from './metro_decay.js';
+
+// damp and moss: green-grey up from the ground and in runs below ledges
+const DAMP = `
+  { float u = along(vFW, nW), dm = (1.0 - smoothstep(0.0, 2.2, vFW.y + fn(vFW.xz * 0.8 + u) * 1.0)) * 0.7
+      + smoothstep(0.6, 0.8, fn(vec2(u * 2.2, vFW.y * 0.15 + 3.0))) * 0.55;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.7, 0.48), clamp(dm, 0.0, 1.0) * (1.0 - abs(nW.y)));
+    diffuseColor.rgb *= 0.72 + 0.28 * fn(vec2(u * 0.18, vFW.y * 0.12) + 9.0); } // decades of dirt, in big patches`;
 
 const DAMAGE = /* glsl */ `
 varying vec3 vFW;
 varying vec3 vFN;
 uniform sampler2D triMap;
+varying float vFTop;
+float gCut;
 float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no sin(): exact on every GPU
 float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
@@ -22,12 +35,11 @@ float battle(vec3 p, vec3 n, float shots) {
   if (y < 3.0) d = (1.0 - smoothstep(0.0, 2.4, y + (fn(vec2(u * 1.5, 0.0)) - 0.5) * 1.0)) * (0.4 + 0.3 * fn(vec2(u * 2.0, y * 3.0)));
   // soot plumes: a fire at the foot, or a burnt-out window higher up
   float c = floor(u / 5.0), h = fh(vec2(c, 7.1));
-  if (h < 0.72) {
+  if (h < 0.85) {
     float cx = (c + 0.3 + 0.4 * fh(vec2(c, 2.3))) * 5.0, y0 = h < 0.2 ? 0.0 : floor(fh(vec2(c, 5.0)) * 3.0) * 3.5 + 1.6, yy = y - y0;
     float w = 1.0 + max(yy, 0.0) * 0.5, dd = abs(u - cx + (fn(vec2(yy * 0.6, c)) - 0.5) * 1.6) / w;
     float body = (1.0 - smoothstep(0.2, 1.0, dd + (fn(vec2(u * 1.2, y * 0.9)) - 0.5) * 0.7)) * smoothstep(-0.5, 0.3, yy) * (1.0 - smoothstep(4.0, 10.0, yy));
-    body *= 0.55 + 0.45 * fn(vec2(u * 4.0, y * 0.35));                // streaky, not a cloud
-    if (y0 == 0.0) body *= smoothstep(0.0, 1.6, yy) * 0.85;           // a fire at the foot: thin at the ground, not a black blob
+    if (y0 == 0.0) body *= (0.55 + 0.45 * fn(vec2(u * 4.0, y * 0.35))) * smoothstep(0.0, 1.6, yy) * 0.85; // a fire at the foot: streaky and thin at the ground, not a black blob
     d = max(d, body * (0.75 + 0.15 * fh(vec2(c, 9.0))));
   }
   // blast scorch: a big burnt patch round where a shell hit
@@ -48,7 +60,42 @@ float battle(vec3 p, vec3 n, float shots) {
 }
 `;
 
+// collapsed tops: in about 60% of 8 m cells the top 2.5 to 8.5 m is gone, never below 9 m (the collision of the
+// walls ends at 8 m, so nothing solid is ever left looking open)
+const CUT = /* glsl */ `
+  gCut = 1e5;
+  {
+    vec2 bc = floor(vFW.xz / 8.0), bf = abs(fract(vFW.xz / 8.0) - 0.5) * 2.0;
+    if (vFTop > 10.0 && fh(bc + 0.37) < 0.6) {
+      float dep = (2.5 + 6.0 * fh(bc + 5.1)) * (0.4 + 0.6 * fn(vFW.xz * 0.45)) * (1.0 - 0.85 * smoothstep(0.6, 1.0, max(bf.x, bf.y)));
+      gCut = vFTop - min(dep, vFTop - 9.0) - (fn(vFW.xz * 3.0 + vFW.y) - 0.5) * 0.6;
+    }
+  }
+  if (vFW.y > gCut) discard;`;
+
 export function factoryV2(root, westFace) {
+  // per vertex: the top of whatever stands in its 1 m cell (its wall, roof or tower)
+  const v = new THREE.Vector3(), tops = new Map(), meshes = [];
+  root.updateWorldMatrix(true, true);
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    meshes.push(m);
+    if (m.isInstancedMesh) return;
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      const k = Math.floor(v.x) * 4096 + Math.floor(v.z); if (!(tops.get(k) >= v.y)) tops.set(k, v.y);
+    }
+  });
+  for (const m of meshes) {
+    const p = m.geometry.attributes.position, t = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      if (m.isInstancedMesh) { t[i] = -1; continue; }
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      t[i] = tops.get(Math.floor(v.x) * 4096 + Math.floor(v.z));
+    }
+    m.geometry.setAttribute('aFTop', new THREE.BufferAttribute(t, 1));
+  }
   const tri = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tri.wrapS = tri.wrapT = THREE.RepeatWrapping; tri.colorSpace = THREE.SRGBColorSpace; tri.anisotropy = 8;
   const done = new Map();
@@ -62,12 +109,14 @@ export function factoryV2(root, westFace) {
       : /^(Building|Brickwork)/.test(name) ? 'wall'
       : /^(RustyMetal|RoofingIron|GarageDoor|WaterTower|Pipes)/.test(name) ? 'metal' : 'plain';
     const c = m.material.clone();
+    const kerb = name.startsWith('Concrete02');
+    if (kind !== 'plain' && kind !== 'glass') c.side = THREE.DoubleSide; // where the top fell in, the inside shows
     c.onBeforeCompile = (sh) => {
       sh.uniforms.triMap = { value: tri };
-      sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {')
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aFTop;\nvarying float vFTop;\nvarying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {\n  vFTop = aFTop;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       let f = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {
-  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;`);
+  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.4) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
       let body = '';
       const n = 'vec3 nW = normalize(vFN);';
       if (kind === 'concrete') body = `${n}
@@ -77,18 +126,60 @@ export function factoryV2(root, westFace) {
   float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   tc = mix(vec3(dot(tc, vec3(0.3, 0.59, 0.11))), tc, 0.3);          // the photo is warm; this concrete is grey
   diffuseColor.rgb = tc * (0.35 + 0.75 * L);
-  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);`;
-      else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);`;
+  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}`;
+      else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}`;
       else if (kind === 'metal') body = `${n}\n  diffuseColor.rgb *= 1.0 - 0.8 * battle(vFW, nW, 0.0);`;
       else if (kind === 'glass') body = `${n}
-  float gu = along(vFW, nW), pane = fh(floor(vec2(gu / 1.3, vFW.y / 1.1)));
-  diffuseColor.rgb *= pane < 0.3 ? 0.08 : mix(0.25, 0.6, pane);   // some burnt out black, the rest filthy
+  vec2 pc = vec2(along(vFW, nW) / 1.3, vFW.y / 1.1), pf = fract(pc);
+  float pane = fh(floor(pc));
+  if (pane < 0.45) {                                                // broken: jagged shards left round the frame
+    float edge = min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y));
+    if (edge * 7.0 - fn(pc * 6.0 + pane * 31.0) * 1.1 > 0.12) discard;
+    diffuseColor.rgb *= 0.3;
+  } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
+      if (kind !== 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2_${kind}`;
+    c.customProgramCacheKey = () => `factoryv2b_${kind}${kerb ? '_k' : ''}`;
     done.set(m.material, c);
     m.material = c;
   });
+}
+
+// graffiti low on the facades, creepers hanging from above, weeds at the foot; placed on the faces of the
+// factory's tall collision proxies that look onto open ground. Visual only; weeds stay under 0.5 m.
+export function factoryDressing(scene) {
+  let seed = 41;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const range = (a, b) => a + (b - a) * rnd();
+  const solid = MAP_BOXES.filter((b) => !['paving', 'boundary', 'roof', 'warehouse', 'catwalk'].includes(b[6]) && b[1] < 1.2 && b[4] > 0.05);
+  const blocked = (x, z, r) => solid.some(([x0, , z0, x1, , z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r);
+  const open = (x, z) => Math.abs(x) < 45.3 && Math.abs(z) < 45.3 && !blocked(x, z, 0.05);
+  const graf = [], vines = [], weeds = [];
+  for (const [x0, y0, z0, x1, y1, z1, t] of MAP_BOXES) {
+    if (t !== 'proxy' || y1 < 5 || y0 > 0.5 || x1 > 3) continue;
+    for (const [axis, plane, sgn, a0, a1] of [['x', x0, -1, z0, z1], ['x', x1, 1, z0, z1], ['z', z0, -1, x0, x1], ['z', z1, 1, x0, x1]]) {
+      if (a1 - a0 < 1.5) continue;
+      const yaw = axis === 'x' ? (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) : (sgn > 0 ? 0 : Math.PI);
+      const at = (a, off) => (axis === 'x' ? [plane + sgn * off, a] : [a, plane + sgn * off]);
+      for (let a = a0 + range(0.5, 2); a < a1 - 0.8; a += range(2.5, 5)) {
+        const [gx, gz] = at(a, 0.8);
+        if (!open(gx, gz)) continue;
+        const [px, pz] = at(a, 0.07);
+        const r = rnd();
+        if (r < 0.4) { const w = Math.min(range(1.4, 3), (a1 - a0) - 0.4); graf.push([px, range(1.1, 1.9), pz, yaw, w, w * 0.5, Math.floor(rnd() * 8)]); }
+        else if (r < 0.7 && y1 >= 6) { const h = range(2, 4.5); vines.push([px, Math.min(y1, 8) - h / 2, pz, yaw, range(1, 1.8), h, 0]); }
+        const [wx, wz] = at(a + range(-0.6, 0.6), 0.25);
+        if (rnd() < 0.7 && open(wx, wz)) weeds.push([wx, 0, wz, range(0.25, 0.5), Math.floor(rnd() * 4)]);
+      }
+    }
+  }
+  const g = new THREE.Group(); g.name = 'factory_dressing';
+  planes(g, graf, new THREE.MeshLambertMaterial({ map: graffitiAtlas(), color: 0xb8b0a6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'factory_graffiti', 5);
+  planes(g, vines, new THREE.MeshLambertMaterial({ map: vineTexture(), alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'factory_vines', 6);
+  tufts(g, weeds, new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide }), 'factory_weeds');
+  scene.add(g);
+  return { graffiti: graf.length, vines: vines.length, weeds: weeds.length };
 }

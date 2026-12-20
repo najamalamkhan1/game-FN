@@ -299,3 +299,6 @@ tr.me td { background: rgba(227,181,33,.1); }
 .ws-row i { height: 4px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
 .ws-row u { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
 .ws-meta { display: flex; justify-content: space-between; font: 400 12px var(--mono); color: var(--text-3); margin-top: 4px; }
+
+.map-name{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;margin-bottom:6px}
+.map-name b{opacity:1;color:#fff;font-weight:700}

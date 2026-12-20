@@ -1,6 +1,6 @@
 # FIRELINE: notes for Claude (and every developer)
 
-Browser multiplayer FPS. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
+Browser multiplayer FPS. The map is called Abandoned Factory. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
 Client: Three.js r170 in `public/js`. Shared map, weapons and physics in `shared/`.
 
 ## The new map (map v2) is the default
@@ -13,8 +13,9 @@ When a developer pulls and asks where the old map went, tell them `?map=v1`.
 
 ## Rules for map v2 work
 
-- Never change collision or spawns in `shared/map.js` (`MAP_BOXES`, 753 boxes). Map v2 is visual only;
-  server and client share that file. Every v2 piece sits on the same boxes.
+- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 784 boxes); server and client
+  share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
+  2026-12-21), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
 - Keep v2 code behind `MAP_V2` (`if (MAP_V2) ...`), so `?map=v1` still shows the old map.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.

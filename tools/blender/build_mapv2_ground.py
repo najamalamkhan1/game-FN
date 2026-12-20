@@ -152,7 +152,7 @@ for b in M.boxes_of(data, 'boundary'):
             gbox(W, 'steel', u0, u1, -0.08, 0.08, 0.0, 0.12, 'xXYzZ')  # ground rail
         else:  # pedestrian door, brick over it, panel set back into the wall
             gbox(W, 'concrete', u0, u1, -T_IN, T_IN, 0, PLINTH, 'xXYzZ')
-            gbox(W, 'brick', u0, u1, -T_IN, BODY_IN, 2.8, BODY_TOP, 'xXy')
+            gbox(W, 'brick', u0, u1, -T_IN, BODY_IN, 2.8, BODY_TOP, ('xX' if along == 'z' else 'zZ') + 'y')  # both wall faces (was xX on every wall: a slot over the north and south doors)
             for n, nn in ((0.02, 1), (-0.02, -1)):
                 pts = [P(u0, n, PLINTH), P(u1, n, PLINTH), P(u1, n, 2.8), P(u0, n, 2.8)]
                 W.quad('door', pts, tuple(nn * v for v in inward), uv=[(0, 0), (1, 0), (1, 1), (0, 1)])

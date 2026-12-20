@@ -287,6 +287,31 @@ train 33. The factory front view (factory plus the city behind it) is the weakes
 Real FPS (second run): factory front 26, factory street 29, factory south 27, yard west 28, yard east 30,
 north wall 42, west wall 37, train 34.
 
+## Abandoned Factory: steps, doors, kerb, factory decay (2026-12-21, user feedback)
+
+The map is now called **Abandoned Factory** (menu and HUD; `MAP_NAME` in `district.js`, `?map=v1` still says
+Industrial District).
+
+**Collision changed on purpose** (the user asked for it): a jump lifts the feet about 1.18 m, so nobody could get
+onto a crate (1.5-1.85 m) or a container (2.6 m). `shared/map.js` now adds 31 crates as steps: a 0.9 m crate
+beside each tall crate, and for containers without one a 1.75 m + 0.9 m pair. The crates beside the open
+containers went from 1.6 to 1.75 m so a jump clears the deck at 2.73 m. 784 boxes (was 753); new baseline in
+`collision-baseline.json`. Checked with the shared physics (`stepBody`): low crate -> tall crate -> container.
+
+- Slot over the north and south wall doors (the sky and the city showed through): the brick over the door had
+  its wall faces only on the east and west walls (`build_mapv2_ground.py`, faces were 'xXy' for every wall).
+  Fixed and `ground.glb` rebuilt. Bug from phase 2.
+- The raised strip along the factory's foot (its own kerb, no collision): its `Concrete02` between 3.5 and 40
+  cm is clipped; floors at ground level stay.
+- Factory, abandoned from outside (`factory_v2.js`): in about 60% of 8 m cells the top 2.5 to 8.5 m has
+  fallen in, never below 9 m (wall collision ends at 8 m), ragged and charred, the burnt inside showing; broken
+  windows with jagged shards left; damp and moss up the walls; big patches of old dirt; more soot plumes.
+  `factoryDressing`: graffiti, creepers and weeds (under 0.5 m) on the faces of the factory's tall proxies.
+- Shots: `shots/abandoned`.
+
+Real FPS (second run): factory front 22, factory street 32, factory south 27, yard west 25, yard east 26,
+north wall 45, west wall 37, train 33.
+
 ## Phases
 
 0. Baseline ✔
