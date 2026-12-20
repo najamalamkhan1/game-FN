@@ -27,6 +27,8 @@ export const POSES = process.env.HALLPOSES ? [
   ['06-truck-lane', [38, 1.7, -38], [36, 1.5, 0]],
   ['07-factory-front', [-4, 1.7, 22], [-25, 4, 10]],
   ['08-factory-street', [-13, 1.6, 3], [-32, 3, 1]],
+  ['08b-factory-south', [-6, 1.7, -30], [-26, 4, -26]],
+  ['08c-factory-west-path', [-44, 1.7, -42], [-44.3, 1.5, -20]],
   ['09-wreck-car', [-10, 1.5, 7], [-14, 0.7, 5]],
   ['10-metro-steps', [6, 1.6, 33], [6, -4, 22]],
   ['11-metro-platform', [5.5, -3.4, 19], [5.5, -3.5, 0]],
@@ -68,7 +70,7 @@ window.shot=async(a,b)=>{await world.ready;if(!settled){await new Promise(r=>set
 ` }));
   await p.goto(`http://127.0.0.1:39176/${query}`);
   const metrics = {};
-  for (const [name, a, b] of POSES) {
+  for (const [name, a, b] of POSES.filter(([n]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(n))) { // ONLY=regex: just those poses
     metrics[name] = await p.evaluate(([a, b]) => window.shot(a, b), [a, b]);
     await p.screenshot({ path: new URL(name + '.jpg', out).pathname.slice(1), type: 'jpeg', quality: 80 });
     console.log(name, JSON.stringify(metrics[name]));

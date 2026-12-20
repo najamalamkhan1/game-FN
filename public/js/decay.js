@@ -100,6 +100,15 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
         if (rnd() < 0.6) wallSpall.push([axis, plane, sgn, a + range(-0.5, 0.5), range(0.6, 2.4), range(0.35, 0.8)]); }
     }
   }
+  // at the foot of the factory's buildings (west half, tall proxies): what the fighting knocked off them
+  for (const [x0, y0, z0, x1, y1, z1, t] of MAP_BOXES) if (t === 'proxy' && y1 >= 5 && y0 < 0.5 && x1 < 3)
+    for (const [axis, plane, sgn, a0, a1] of [['x', x0, -1, z0, z1], ['x', x1, 1, z0, z1], ['z', z0, -1, x0, x1], ['z', z1, 1, x0, x1]])
+      for (let a = a0 + 1; a < a1 - 1; a += range(3, 6)) {
+        const gx = axis === 'x' ? plane + sgn * 0.6 : a, gz = axis === 'x' ? a : plane + sgn * 0.6;
+        if (!outside(gx, gz) || blocked(gx, gz, 0.1) || rnd() > 0.5) continue;
+        rubble.push([gx, gz, 0.9, 8, rnd() < 0.5]);
+        if (rnd() < 0.35) add('soot', gx, gz, range(1.5, 2.6));
+      }
   // ground decals (after the walls: fires at the foot of the walls add soot)
   ['spall', 'cracks', 'oil', 'soot'].forEach((kind, layer) => {
     const mat = kind === 'spall'

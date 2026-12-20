@@ -29,6 +29,7 @@ When a developer pulls and asks where the old map went, tell them `?map=v1`.
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js` |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
+| Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |
 | Build pipeline, validator, decal generator, headless screenshots | `tools/mapv2/` |
 

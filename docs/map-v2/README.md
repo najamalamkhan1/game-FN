@@ -242,6 +242,30 @@ Real FPS (second run): hall inside 26, hall centre 35, yard east 33, truck lane 
 
 Real FPS (second run): metro steps from the top 23, broken steps 25, platform 27, train 37, yard east 29.
 
+## Phase 6: factory exterior (2026-12-20)
+
+Decision: the factory model (`models/district/factory.glb`, a whole block of brick and concrete buildings with
+its own interior, 177k triangles, 355 collision proxies fitted to it) is kept, not rebuilt in Blender. It
+already has real facades; what it lacked was the fought-over look of the rest of v2, and its concrete was one
+stretched blur. `public/js/factory_v2.js` (v2 only, all in the factory's shaders, collision unchanged):
+
+- the earlier clip (through the perimeter wall, the base ledge on the west path) moved here
+- its own paving and road (`Paving_*`, `Road_*`) are hidden: the v2 ground and its decay run under the factory
+- the plain concrete (`Concrete*`) shows the Poly Haven concrete_wall_003 photo (`mapv2/factory_concrete.jpg`,
+  greyed), projected in world metres along the dominant axis at two scales, so the tile never repeats in rows
+- every wall (`Building*`, `Brickwork*`, concrete; metal at 80% and without impacts): grime splashed up the
+  foot, soot plumes from fires at the foot and burnt-out windows, blast scorch, rain and rust streaks, clusters
+  of bullet impacts at body height. Procedural from world position, no textures and no placement
+- windows: filthy, about a third burnt out black
+- `decay.js`: rubble and burn marks along the foot of the factory's tall proxies (west half)
+- Shader hash: `fract(sin(...))` gave near-constant values on real GPUs for these inputs; the factory and
+  metro shaders use a sin-free hash
+- New poses `08b-factory-south`, `08c-factory-west-path`; `ONLY=<regex>` env in `shots.mjs` renders just those
+- Shots: `shots/phase6`. Fingerprint: collision unchanged, 753 boxes, spawns identical
+
+Real FPS (second run): factory front 21, factory street 34, factory south 29, yard west 26, yard east 24,
+train 33. The factory front view (factory plus the city behind it) is the weakest spot; phase 8.
+
 ## Phases
 
 0. Baseline ✔
@@ -250,7 +274,7 @@ Real FPS (second run): metro steps from the top 23, broken steps 25, platform 27
 3. Outer city ring from the modular kit (replaces the canvas backdrop) ✔
 4. Yard props: containers, trucks, wrecks, barriers, crates, drums, bins ✔ (crates and wrecks pending, see above)
 5. Hall rebuilt (shell; interior kept) ✔
-6. Factory exterior shell (interior and collision unchanged)
+6. Factory exterior: model kept, battle-worn in its shaders (interior and collision unchanged) ✔
 7. Metro entrances; unified lighting and materials
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week). The default was switched early,
    on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map; the performance pass is still to do

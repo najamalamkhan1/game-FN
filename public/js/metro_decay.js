@@ -209,7 +209,7 @@ function rusty(mat, rustMap, amount) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vRW;
 uniform sampler2D rustMap;
-float rh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rh(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no sin(): exact on every GPU
 float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y); }
 void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
@@ -219,13 +219,13 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
     float low = smoothstep(-3.6, -5.6, vRW.y);                    // worst along the bottom
     float run = rn(vec2(p.x * 6.0, p.y * 0.4)) * smoothstep(-2.0, -4.5, vRW.y); // streaks running down
     float e = n * ${amount.toFixed(2)} + low * 0.35 + run * 0.2 + (rn(p * 23.0) - 0.5) * 0.08; // ragged edge
-    float m = smoothstep(0.61, 0.65, e);
+    float m = smoothstep(0.66, 0.7, e);
     float d = dot(texture2D(rustMap, p * 0.45).rgb, vec3(0.333));    // the photo gives the grain
-    vec3 rc = mix(vec3(0.03, 0.009, 0.003), vec3(0.2, 0.05, 0.012), rn(p * 4.7)) * (0.6 + 1.1 * d); // linear: dark brown to rust orange
+    vec3 rc = mix(vec3(0.018, 0.005, 0.002), vec3(0.11, 0.024, 0.006), rn(p * 4.7)) * (0.6 + 1.1 * d); // linear: dark brown to rust orange
     float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     vec3 dull = mix(diffuseColor.rgb, vec3(l), 0.4) * 0.78;          // the paint itself faded and filthy
-    dull *= 1.0 - 0.35 * smoothstep(0.55, 0.61, e);                    // a dark tide line round the rust
-    diffuseColor.rgb = mix(dull, rc * (0.8 + 2.0 * l), m);
+    dull *= 1.0 - 0.35 * smoothstep(0.6, 0.66, e);                    // a dark tide line round the rust
+    diffuseColor.rgb = mix(dull, rc * (0.5 + 1.2 * l), m);
   }`);
   };
   mat.customProgramCacheKey = () => `rusty${amount}`;

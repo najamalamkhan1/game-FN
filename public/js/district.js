@@ -6,6 +6,7 @@ import {MAP_BOXES} from '/shared/map.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay } from './metro_decay.js';
+import { factoryV2 } from './factory_v2.js';
 const base='/models/district/';
 // Map v2 (realistic rebuild, docs/map-v2) is the default; ?map=v1 shows the old map. Collision is the same in both.
 export const MAP_V2=new URLSearchParams(location.search).get('map')!=='v1';
@@ -126,32 +127,13 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
           t.repeat.set(6,3);t.anisotropy=4;mat.map=t;mat.color.setScalar(.95);
         }
         if(mat.map && !mat.transparent && !mat.emissiveMap){
-          m.material=new THREE.MeshLambertMaterial({map:mat.map,color:mat.color,side:mat.side,
+          m.material=new THREE.MeshLambertMaterial({name:mat.name,map:mat.map,color:mat.color,side:mat.side,
             alphaTest:mat.alphaTest,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
         }
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(MAP_V2&&name==='factory'){ // v2: the factory model pokes through the perimeter wall (roof slab) and its
-      // base ledge runs across the path between its west face and the perimeter wall: discard both in the shader
-      // (visual only; collision is the boxes)
-      const cut=new Map();
-      root.traverse(m=>{
-        if(!m.isMesh)return;
-        if(!cut.has(m.material)){
-          const c=m.material.clone();
-          c.onBeforeCompile=sh=>{
-            sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vFW;\nvoid main() {')
-              .replace('#include <project_vertex>','#include <project_vertex>\n  vFW=(modelMatrix*vec4(transformed,1.0)).xyz;');
-            sh.fragmentShader=sh.fragmentShader.replace('void main() {',
-              'varying vec3 vFW;\nvoid main() {\n  if(vFW.x<-45.68||(vFW.x<'+FACTORY_WEST.toFixed(2)+'&&vFW.y<0.8&&abs(vFW.z)>31.0))discard;');
-          };
-          c.customProgramCacheKey=()=>'factoryclip';
-          cut.set(m.material,c);
-        }
-        m.material=cut.get(m.material);
-      });
-    }
+    if(MAP_V2&&name==='factory')factoryV2(root,FACTORY_WEST); // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;if(MAP_V2)stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
