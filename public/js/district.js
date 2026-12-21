@@ -97,6 +97,9 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         if(name==='factory'||name==='hall'){
           mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-2;
         }
+        if(mat.transparent&&/^Water/.test(mat.name)){ // the factory's puddles: a fixed place in the draw order, above the road
+          mat.depthWrite=false;mat.polygonOffsetFactor=-3;mat.polygonOffsetUnits=-6;m.renderOrder=.6; // paint, or they swap and blink
+        }
         mat.metalness=.08;mat.roughness=.82;
         mat.color.setScalar(name==='factory'?1.28:1.18);
         if(name==='hall'&&mat.name==='Material.001'){ // v2: the sloped roof soffits were cracked rock, now the wall cladding
@@ -144,6 +147,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       if(m.name==='v2_slabs')oldSlabs(m); // the paving: twenty years of dirt, moss in the joints, stains
       if(o.name.startsWith('markings')){
         Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+        o.renderOrder=.5; // transparent overlays on the ground keep one fixed order (paint .5, puddles .6, decals 1+): sorting by distance made them blink
         if(!m.map&&m.color.r>.3){ // road paint: worn away, chipped along cracks, dirt ground in (UVs are world metres)
           const t=loader.load('/models/mapv2/decals/paintwear.png');
           t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(.25,.25);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
