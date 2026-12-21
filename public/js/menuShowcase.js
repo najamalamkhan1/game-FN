@@ -23,10 +23,10 @@ export function createShowcase(canvas) {
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
   camera.position.set(0, 1.25, 5.2); camera.lookAt(0, 0.95, 0);
 
-  let model = null, primary = 'ar', yaw = 0.5, drag = null, active = true, last = performance.now();
+  let model = null, primary = 'ar', skin = 'default', yaw = 0.5, drag = null, active = true, last = performance.now();
   function rebuild() {
     if (model) scene.remove(model);
-    model = makePlayer(TEAM_COLORS.A, FIGHTERS[primary].id);
+    model = makePlayer(TEAM_COLORS.A, FIGHTERS[primary].id, skin);
     setPlayerGun(model, primary);
     scene.add(model);
   }
@@ -52,7 +52,7 @@ export function createShowcase(canvas) {
   }
   rebuild(); loop();
   return {
-    set(id) { if (id !== primary) { primary = id; rebuild(); } },
+    set(id, sk = 'default') { if (id !== primary || sk !== skin) { primary = id; skin = sk; rebuild(); } },
     refresh: rebuild, // call when better models arrive
     setActive(v) { active = v; },
   };

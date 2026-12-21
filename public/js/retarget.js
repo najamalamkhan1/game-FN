@@ -59,4 +59,5 @@ export function dress(target,template){
     m.material.metalness=.1;
   });
   target.add(src);
+  return src;
 }

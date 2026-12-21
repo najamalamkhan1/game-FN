@@ -465,6 +465,19 @@ world space (triplanar, no UVs needed): `photoDetail(mat, name, opts)` and `phot
 - Not used yet: `gravel_concrete`, `brown_mud_rocks_01`, `dry_decay_leaves`, `concrete_debris` on the ground;
   `cotton_jersey` and `fabric_leather_02` are for the fighters' camo skins.
 
+## Camo skins for the fighters (2026-12-22)
+
+Not map work, noted here with the photo surfaces it uses. Each fighter has Default and three camos chosen for
+how they fight (`shared/skins.js`): Sarge woodland, desert, urban; Dash digital, tiger, night; Atlas woodland,
+arctic, desert; Breach urban, night, rust; Whisper forest, snow, desert. Picked in the menu under the fighter
+list, kept per fighter (`localStorage fl_skin_<fighter>`), sent to the server (`loadout` and `skin` messages,
+validated) and passed to everyone in the roster (`sk`); bots wear a random one.
+
+`public/js/skins.js` draws them: the outfit atlases are scattered, so the camo is worked out from the bind-pose
+position on the body (moves with it, no seams), only on cloth (skin and hair keep the model's colour), keeps the
+cloth's own folds and straps, and adds the `cotton_jersey` weave photo. Not yet on the first-person sleeves or
+on the guns.
+
 ## Phases
 
 0. Baseline ✔

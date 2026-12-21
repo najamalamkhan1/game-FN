@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
+import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { buildWorld } from './world.js';
 import { MAP_NAME } from './district.js';
@@ -165,6 +166,7 @@ function enterGame(room, you) {
   buildViewmodel();
   const saved = localStorage.getItem('fl_primary');
   if (saved && saved !== G.primary && PRIMARIES.includes(saved)) chooseLoadout(saved);
+  else send({ t: 'skin', skin: skinFor(G.primary) });
   lockPointer();
   if (room.isPrivate) toast(`Room ${room.code} is ready, press Esc to copy the invite link`, 5000);
 }
@@ -212,10 +214,10 @@ function onSnap(m) {
 function createRemote(id) {
   const info = G.rosterById.get(id);
   const team = info ? info.team : 'F';
-  const fighter = fighterOf(info ? info.w : 'ar');
-  const model = makePlayer(playerColor(team, id), fighter);
+  const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
+  const model = makePlayer(playerColor(team, id), fighter, skin);
   scene.add(model);
-  const r = { id, model, buf: [], team, fighter, name: null, tag: null, lastPos: new THREE.Vector3(), speed: 0 };
+  const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, lastPos: new THREE.Vector3(), speed: 0 };
   G.remotes.set(id, r);
   refreshRemoteTag(r);
   return r;
@@ -225,10 +227,11 @@ function refreshRemoteTag(r) {
   const info = G.rosterById.get(r.id);
   if (!info) return;
   const fighter = fighterOf(info.w);
-  if (info.team !== r.team || fighter !== r.fighter) { // team or fighter changed: rebuild the model
+  const skin = info.sk || 'default';
+  if (info.team !== r.team || fighter !== r.fighter || skin !== r.skin) { // team, fighter or skin changed: rebuild the model
     scene.remove(r.model);
-    r.model = makePlayer(playerColor(info.team, r.id), fighter); scene.add(r.model);
-    r.team = info.team; r.fighter = fighter; r.name = null; r.tag = null;
+    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); scene.add(r.model);
+    r.team = info.team; r.fighter = fighter; r.skin = skin; r.name = null; r.tag = null;
   }
   if (r.name === info.name && r.tag) return;
   if (r.tag) r.model.remove(r.tag);
@@ -499,7 +502,7 @@ function switchTo(wid) {
 function chooseLoadout(primary) {
   G.primary = primary;
   G.mags[primary] = WEAPONS[primary].mag;
-  send({ t: 'loadout', primary });
+  send({ t: 'loadout', primary, skin: skinFor(primary) });
   if (G.alive) { G.weapon = primary; G.reloadEnd = 0; G.switchUntil = nowS() + 0.5; buildViewmodel(); A.playSwitch(); }
   localStorage.setItem('fl_primary', primary);
   closeLoadout();
@@ -1148,6 +1151,21 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !G.inGame) closeM
 
 // ---- fighter roster + 3D stage ----
 const showcase = createShowcase($('fighterView'));
+// camo skins (shared/skins.js): one choice kept per fighter
+function skinFor(primary) { const f = fighterOf(primary); return validSkin(f, localStorage.getItem('fl_skin_' + f) || 'default'); }
+function skinSwatch(id) {
+  if (id === 'default') return 'background: linear-gradient(135deg, #5a5d55, #2c2e2b)';
+  const c = CAMOS[id].colors.map((h) => '#' + h.toString(16).padStart(6, '0'));
+  return `background: radial-gradient(circle at 30% 35%, ${c[1]} 0 22%, transparent 23%), radial-gradient(circle at 70% 60%, ${c[2]} 0 20%, transparent 21%), radial-gradient(circle at 45% 80%, ${c[3]} 0 14%, transparent 15%), ${c[0]}`;
+}
+function renderSkinList(cur) {
+  const f = fighterOf(cur), mine = skinFor(cur);
+  $('skinList').innerHTML = SKINS[f].map((id) => `<div class="skin ${id === mine ? 'on' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" tabindex="0"><i style="${skinSwatch(id)}"></i>${id === 'default' ? 'Default' : CAMOS[id].name}</div>`).join('');
+  $('skinList').querySelectorAll('.skin').forEach((el) => {
+    const pick = () => { localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); if (G.room) send({ t: 'skin', skin: el.dataset.skin }); };
+    el.onclick = pick; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+  });
+}
 function menuPrimary() { const p = localStorage.getItem('fl_primary'); return PRIMARIES.includes(p) ? p : 'ar'; }
 function renderFighterList() {
   const cur = menuPrimary();
@@ -1159,7 +1177,8 @@ function renderFighterList() {
     const pick = () => { localStorage.setItem('fl_primary', el.dataset.id); A.initAudio(); A.playUi(); renderFighterList(); };
     el.onclick = pick; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
   });
-  showcase.set(cur);
+  showcase.set(cur, skinFor(cur));
+  renderSkinList(cur);
   $('fighterName').textContent = FIGHTERS[cur].name;
   $('fighterRole').textContent = `${WEAPONS[cur].name} · ${FIGHTERS[cur].role}`;
   renderWeaponStats(cur);

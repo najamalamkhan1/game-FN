@@ -1,0 +1,107 @@
+// Camo skins (shared/skins.js) drawn on the fighters' outfits.
+// The outfits are Meshy models with one scattered texture atlas, so camo cannot be painted in UV space: it is
+// worked out from the bind-pose position of each point on the body (it moves with the body, no seams), and laid
+// over the cloth only: skin and hair keep the model's colour. The cloth keeps its own folds, straps and seams
+// (its light and dark), and a real cotton weave photo (Poly Haven, CC0) gives the fabric its grain.
+import * as THREE from 'three';
+import { CAMOS } from '/shared/skins.js';
+import { photo } from './photo_tex.js';
+
+const PATTERN = { blots: 0, digital: 1, tiger: 2 };
+const cache = new Map(); // `${material.uuid}:${skin}` -> material
+
+const GLSL = /* glsl */ `
+varying vec3 vCamo;
+varying vec3 vCamoN;
+uniform vec3 cC0, cC1, cC2, cC3;
+uniform float cLum;
+uniform sampler2D cFab;
+uniform vec3 cFabMean;
+float ch3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cn3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(ch3(i), ch3(i + vec3(1, 0, 0)), f.x), mix(ch3(i + vec3(0, 1, 0)), ch3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(ch3(i + vec3(0, 0, 1)), ch3(i + vec3(1, 0, 1)), f.x), mix(ch3(i + vec3(0, 1, 1)), ch3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float cf3(vec3 p) { return 0.55 * cn3(p) + 0.3 * cn3(p * 2.1 + 3.0) + 0.15 * cn3(p * 4.3 + 7.0); }
+float edge(float v, float t) { return smoothstep(t - 0.012, t + 0.012, v); }
+vec3 camo(vec3 p) {
+#if CAMO_PATTERN == 1
+  p = floor(p * 60.0) / 60.0;                                  // printed in blocks
+#endif
+  vec3 c = cC0;
+#if CAMO_PATTERN == 2
+  c = mix(c, cC1, edge(cf3(p * 8.0 + 1.0), 0.5));
+  float s = sin(p.y * 60.0 + cf3(p * 6.0) * 9.0 + cn3(p * 3.0) * 5.0);    // torn horizontal stripes
+  float br = cf3(p * 6.0 + 5.0);
+  c = mix(c, cC2, edge(s, 0.2) * edge(br, 0.44));
+  c = mix(c, cC3, edge(s, 0.55) * edge(br, 0.4));
+#else
+  c = mix(c, cC1, edge(cf3(p * 9.0 + 1.0), 0.5));               // patches a hand to a forearm long, then smaller ones over them
+  c = mix(c, cC2, edge(cf3(p * 11.0 + 9.0), 0.55));
+  c = mix(c, cC3, edge(cf3(p * 13.0 + 17.0), 0.6));
+#endif
+  return c;
+}
+`;
+
+function clothLum(tex) { // mean light of the outfit's cloth (not skin), so the camo keeps the same brightness
+  const img = tex && tex.image; if (!img) return 0.2;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, 64, 64);
+  const d = g.getImageData(0, 0, 64, 64).data; let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+    if (r - gg > 0.12 && r - b > 0.12 && r > 0.35) continue; // skin
+    sum += 0.3 * Math.pow(r, 2.2) + 0.59 * Math.pow(gg, 2.2) + 0.11 * Math.pow(b, 2.2); n++;
+  }
+  return n ? sum / n : 0.2;
+}
+
+function camoMaterial(src, skin, height) {
+  const key = `${src.uuid}:${skin}`;
+  if (cache.has(key)) return cache.get(key);
+  const def = CAMOS[skin], mat = src.clone(), fab = photo('cotton_jersey');
+  const col = (h) => new THREE.Color(h); // hex as sRGB -> linear working colour
+  const uni = {
+    cC0: { value: col(def.colors[0]) }, cC1: { value: col(def.colors[1]) }, cC2: { value: col(def.colors[2]) }, cC3: { value: col(def.colors[3]) },
+    cLum: { value: clothLum(src.map) }, cFab: { value: fab.map }, cFabMean: fab.mean, cK: { value: 1 / height },
+  };
+  mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern] };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCamo = position * cK; vCamoN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${GLSL}\nvoid main() {`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  { vec3 base = diffuseColor.rgb, s = pow(max(base, vec3(0.0)), vec3(1.0 / 2.2));
+    float skin = smoothstep(0.08, 0.14, s.r - s.g) * smoothstep(0.08, 0.14, s.r - s.b) * smoothstep(0.3, 0.38, s.r);
+    float hair = (1.0 - smoothstep(0.32, 0.42, s.r)) * smoothstep(0.04, 0.08, s.r - s.g) * smoothstep(0.06, 0.1, s.r - s.b);
+    float cloth = (1.0 - skin) * (1.0 - hair);
+    float l = dot(base, vec3(0.3, 0.59, 0.11));
+    float det = pow(clamp(l / max(cLum, 0.005), 0.3, 1.9), 0.5);           // the cloth's own folds, straps and seams
+    vec3 n = normalize(vCamoN), w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
+    vec3 P = vCamo * 38.0;                                                    // cotton weave, about 5 cm a repeat
+    vec3 fb = texture2D(cFab, P.zy).rgb * w.x + texture2D(cFab, P.xz).rgb * w.y + texture2D(cFab, P.xy).rgb * w.z;
+    float weave = mix(1.0, dot(fb / max(cFabMean, vec3(0.02)), vec3(0.3, 0.59, 0.11)), 0.35);
+    vec3 cam = camo(vCamo) * det * weave;
+    float worn = smoothstep(0.55, 0.85, cf3(vCamo * 9.0 + 31.0)) * 0.25;   // faded, dirty in places
+    cam = mix(cam, base, worn);
+    diffuseColor.rgb = mix(base, cam, cloth * 0.94); }`);
+  };
+  mat.customProgramCacheKey = () => `camo_${skin}`;
+  mat.needsUpdate = true;
+  cache.set(key, mat);
+  return mat;
+}
+
+// Dress a fighter's outfit (the Meshy model under the animated skeleton) in a camo skin.
+export function applySkin(outfit, skin) {
+  if (!outfit || !CAMOS[skin]) return;
+  let height = 0;
+  outfit.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox; height = Math.max(height, b.max.y - b.min.y);
+  });
+  if (!height) return;
+  outfit.traverse((o) => { if (o.isSkinnedMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => camoMaterial(m, skin, height)) : camoMaterial(o.material, skin, height); });
+}

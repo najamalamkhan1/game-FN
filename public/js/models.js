@@ -101,11 +101,11 @@ export const OUTFITS = {
   whisper: { shirt: 0x5b5a3c, pants: 0x4a4a32, boots: 0x2e2a22, skin: 0xe0b48e, width: 0.48, legW: 0.19, sleeve: 0x5b5a3c },
 };
 
-export function makePlayer(color, fighter = 'sarge') {
+export function makePlayer(color, fighter = 'sarge', skin = 'default') {
   // rigged, animated character when it has loaded
-  const ch = makeCharacter(fighter);
+  const ch = makeCharacter(fighter, false, skin);
   if (ch) {
-    ch.userData = { ...ch.userData, gunId: null, gun: null, fighter, walk: 0 };
+    ch.userData = { ...ch.userData, gunId: null, gun: null, fighter, skin, walk: 0 };
     return ch;
   }
   const o = OUTFITS[fighter] || OUTFITS.sarge;

@@ -1,6 +1,7 @@
 // One match room: players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
 import { MAP_BOXES, SPAWNS, PLATFORM, MAP_HALF } from '../shared/map.js';
-import { WEAPONS, PRIMARIES, GRENADES, PLAYER, damageAtDistance } from '../shared/weapons.js';
+import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, damageAtDistance } from '../shared/weapons.js';
+import { SKINS, validSkin } from '../shared/skins.js';
 import { bodyCollides, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
 import { findPath, randomOpenPoint } from './nav.js';
 import { addStats } from './accounts.js';
@@ -88,6 +89,7 @@ export class Room {
       id, name, bot, ws, accountKey: accountKey || null, team: 'A',
       body: makeBody(0, 0, 0), yaw: 0, pitch: 0, ads: false,
       hp: PLAYER.maxHp, alive: false, respawnAt: 0, lastDamage: 0, spawnedAt: 0,
+      skin: bot ? SKINS[FIGHTERS[primary].id][Math.floor(Math.random() * 4)] : 'default', // bots wear a random camo
       primary, weapon: primary, mags: { [primary]: WEAPONS[primary].mag, pistol: WEAPONS.pistol.mag },
       reloadUntil: 0, nextFireAt: 0, frags: GRENADES.frag.perLife, smokes: GRENADES.smoke.perLife, nextNadeAt: 0,
       kills: 0, deaths: 0, assists: 0, score: 0, damagers: new Map(),
@@ -191,7 +193,8 @@ export class Room {
       case 'shoot': return this.onShoot(p, m);
       case 'reload': return this.startReload(p);
       case 'switch': return this.onSwitch(p, m.weapon);
-      case 'loadout': return this.onLoadout(p, m.primary);
+      case 'loadout': return this.onLoadout(p, m.primary, m.skin);
+      case 'skin': p.skin = validSkin(FIGHTERS[p.primary].id, String(m.skin || '')); this.rosterDirty = true; return;
       case 'nade': return this.onNade(p, m);
       case 'chat': {
         const text = String(m.text || '').slice(0, 120).trim();
@@ -255,9 +258,11 @@ export class Room {
     if (p.weapon !== w) { p.weapon = w; p.reloadUntil = 0; p.nextFireAt = Math.max(p.nextFireAt, now() + 0.35); }
   }
 
-  onLoadout(p, primary) {
+  onLoadout(p, primary, skin) {
     if (!PRIMARIES.includes(primary)) return;
     p.primary = primary;
+    p.skin = validSkin(FIGHTERS[primary].id, String(skin || ''));
+    this.rosterDirty = true;
     p.mags[primary] = WEAPONS[primary].mag;
     p.weapon = primary; p.reloadUntil = 0; p.nextFireAt = now() + 0.5;
     this.send(p, { t: 'loadout', primary, mag: p.mags[primary] });
@@ -626,7 +631,7 @@ export class Room {
   roster() {
     return [...this.players.values()].map((p) => ({
       id: p.id, name: p.name, team: p.team, bot: p.bot, acct: !!p.accountKey,
-      k: p.kills, d: p.deaths, a: p.assists, s: p.score, ping: p.bot ? 0 : p.ping, w: p.primary,
+      k: p.kills, d: p.deaths, a: p.assists, s: p.score, ping: p.bot ? 0 : p.ping, w: p.primary, sk: p.skin || 'default',
     }));
   }
 

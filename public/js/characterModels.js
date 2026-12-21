@@ -14,6 +14,7 @@ const HEIGHT = 1.8;
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
 import {dress} from './retarget.js';
+import {applySkin} from './skins.js';
 const skins=new Map();
 const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
@@ -92,12 +93,12 @@ function findBone(root, part) {
 }
 
 // Returns a Group facing -Z with userData.char, or null if not loaded yet.
-export function makeCharacter(fighter,arms=false) {
+export function makeCharacter(fighter,arms=false,skin='default') {
   const t = templates.get(fighter);
   if (!t || !charactersReady()) return null;
   const inner = SkeletonUtils.clone(t.scene);
   const outfit=skins.get(outfits[fighter]);
-  if(outfit&&!arms)dress(inner,outfit);
+  if(outfit&&!arms){const worn=dress(inner,outfit);if(skin!=='default')applySkin(worn,skin);} // camo skin (skins.js)
   inner.scale.setScalar(t.scale);
   inner.position.y = t.offsetY * t.scale;
   inner.rotation.y = Math.PI; // Mixamo faces +Z, the game faces -Z
