@@ -317,31 +317,30 @@ function dirtPiles(scene, loader) {
   const dg = (a, b) => a + (b - a) * dr();
   const spots = [];
   for (let k = 0; k < 400 && spots.length < 34; k++) {
-    const x = dg(-44.5, 44.5), z = dg(-44.5, 44.5), R = dg(0.55, 1.05);
+    const x = dg(-44.5, 44.5), z = dg(-44.5, 44.5), R = dg(0.5, 0.9);
     if (!outside(x, z) || blocked(x, z, R * 0.9) || spots.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + R + 2)) continue;
-    spots.push([x, z, R, dg(0.24, 0.33)]); // the shape peaks at 1.25 H: under 0.42 m
+    spots.push([x, z, R, dg(0.3, 0.38)]); // the shape peaks at about 1.2 H: under 0.46 m
   }
   const geos = [];
-  for (let v = 0; v < 3; v++) { // three heap shapes, 1 m radius before scaling
-    const g = new THREE.CircleGeometry(1.25, 40, 0, Math.PI * 2); g.rotateX(-Math.PI / 2);
-    const seg = new THREE.PlaneGeometry(2.5, 2.5, 26, 26).rotateX(-Math.PI / 2);
-    const p = seg.attributes.position, o = [dg(0, 9), dg(0, 9)];
+  for (let v = 0; v < 3; v++) { // three heap shapes, 1 m radius before scaling: a polar mesh, so the outline is smooth
+    const o = [dg(0, 9), dg(0, 9)], RINGS = 18, SEG = 64, pos = [], idx = [];
     const n2 = (x, z) => Math.sin(x * 2.1 + o[0]) * Math.cos(z * 1.7 + o[1]) * 0.5 + Math.sin(x * 4.3 - z * 3.1 + o[0]) * 0.3 + Math.sin(x * 9.1 + z * 7.7 + o[1]) * 0.18 + Math.sin(x * 17.3 - z * 13.1) * 0.08;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), th = Math.atan2(z, x);
-      const edge = 0.82 + 0.16 * Math.sin(th * 3 + o[0]) + 0.08 * Math.sin(th * 7 + o[1]);   // ragged outline
-      const r = Math.hypot(x, z) / edge;
-      const h = r < 1 ? Math.pow(1 - r * r, 0.9) * (0.92 + 0.3 * n2(x, z)) + 0.07 * n2(x * 3, z * 3) * (1 - r) : -0.04 - 0.1 * (r - 1); // lumpy, dumped from a bucket
-      p.setY(i, Math.max(-0.06, h));
+    for (let i = 0; i <= RINGS; i++) for (let j = 0; j < SEG; j++) {
+      const th = j / SEG * Math.PI * 2, edge = 0.85 + 0.14 * Math.sin(th * 3 + o[0]) + 0.07 * Math.sin(th * 7 + o[1]) + 0.03 * Math.sin(th * 13);
+      const t = i / RINGS, r = t * 1.12, x = Math.cos(th) * r * edge, z = Math.sin(th) * r * edge;
+      const h = r < 1 ? Math.pow(1 - r * r, 0.75) * (0.9 + 0.28 * n2(x, z)) + 0.08 * n2(x * 3.3, z * 3.3) * (1 - r) : -0.05 * (r - 1) / 0.12; // the foot sinks into the ground
+      pos.push(x, h, z);
+      if (i < RINGS) { const a = i * SEG + j, b = i * SEG + (j + 1) % SEG; idx.push(a, b, a + SEG, b, b + SEG, a + SEG); }
     }
-    seg.computeVertexNormals(); geos.push(seg); g.dispose();
+    const seg = new THREE.BufferGeometry(); seg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); seg.setIndex(idx);
+    seg.computeVertexNormals(); geos.push(seg);
   }
   const tex = loader.load('/models/mapv2/decals/asphalt_chunk.jpg');
   tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8;
   const mat = new THREE.MeshLambertMaterial({ map: tex });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDW;\nvarying vec3 vDN;\nvoid main() {')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vDW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; vMapUv = vDW.xz * 1.4;\n  vDN = normalize(mat3(modelMatrix * instanceMatrix) * normal);');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vDW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; vMapUv = vDW.xz * 2.6 + vDW.y * 1.7;\n  vDN = normalize(mat3(modelMatrix * instanceMatrix) * normal);');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vDW;
 varying vec3 vDN;
 float dh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -349,10 +348,21 @@ float dn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(dh(i), dh(i + vec2(1, 0)), f.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), f.x), f.y); }
 void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
   { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-    vec3 earth = mix(vec3(0.2, 0.16, 0.12), vec3(0.3, 0.25, 0.19), dn(vDW.xz * 1.3)) * (0.35 + 1.3 * l); // gravelly brown earth, the photo's grit kept
+    vec3 earth = mix(vec3(0.2, 0.16, 0.12), vec3(0.3, 0.25, 0.19), dn(vDW.xz * 1.3)) * (0.15 + 2.1 * l); // gravelly brown earth: the asphalt photo's grit, strong
     earth *= 0.75 + 0.45 * dn(vDW.xz * 7.0) * dn(vDW.xz * 19.0 + 3.0);
     earth = mix(earth, vec3(0.2, 0.17, 0.13), (1.0 - smoothstep(0.0, 0.12, vDW.y)) * 0.6);           // damp at the foot
     earth = mix(earth, earth * vec3(0.85, 0.92, 0.7), smoothstep(0.7, 0.9, dn(vDW.xz * 2.0 + 7.0)) * 0.35); // a little green
+    for (int k = 0; k < 2; k++) { // round pebbles of two sizes, each cell maybe holding one
+      float sc = k == 0 ? 26.0 : 48.0; vec2 q = vDW.xz * sc + vDW.y * 3.0 + float(k) * 7.3, ci = floor(q), f = fract(q);
+      float hsh = dh(ci + 1.7), r = 0.18 + 0.22 * dh(ci + 9.1);
+      vec2 cc = vec2(0.3 + 0.4 * dh(ci), 0.3 + 0.4 * dh(ci + 3.3));
+      float d = length((f - cc) * vec2(1.0, 1.3));
+      float stone = (1.0 - smoothstep(r * 0.7, r, d)) * step(0.55, hsh);
+      vec3 sc3 = mix(vec3(0.36, 0.34, 0.3), vec3(0.2, 0.17, 0.14), dh(ci + 5.0)) * (0.8 + 0.5 * (cc.y - f.y + 0.5)); // lit from above
+      earth = mix(earth, sc3, stone * 0.45);
+      earth *= 1.0 - 0.35 * (1.0 - smoothstep(r, r * 1.35, d)) * smoothstep(r * 0.9, r, d) * step(0.55, hsh); // its shadow ring
+    }
+    earth *= 0.8 + 0.35 * dn(vDW.xz * 60.0);                                                     // fine grain
     vec3 nn = normalize(vDN);
     earth *= mix(0.55, 1.08, smoothstep(0.3, 0.95, nn.y)) * (0.9 + 0.2 * smoothstep(-0.5, 0.8, nn.x * 0.6 + nn.z * 0.4)); // the slopes darker: reads as a heap in the shade too
     diffuseColor.rgb = earth;
@@ -371,12 +381,14 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
     scene.add(mesh);
   });
   // clods and stones on the heaps and round their foot
-  const clodGeo = new THREE.IcosahedronGeometry(1, 0), clods = [];
-  for (const [x, z, R, H] of spots) for (let k = 0; k < 14; k++) {
+  const clodGeo = (() => { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, seen = new Map(), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = v.toArray().map((a) => a.toFixed(3)).join(); if (!seen.has(k)) seen.set(k, 0.7 + 0.5 * dr()); v.multiplyScalar(seen.get(k)); p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals(); return g; })(), clods = [];
+  for (const [x, z, R, H] of spots) for (let k = 0; k < 40; k++) {
     const t = dr() * 6.3, r = R * Math.sqrt(dr()) * 1.15, rr = Math.min(1, r / (R * 0.85));
-    clods.push([x + Math.cos(t) * r, Math.max(0, (1 - rr * rr) * H * 0.85), z + Math.sin(t) * r, dg(0.03, 0.09)]);
+    clods.push([x + Math.cos(t) * r, Math.max(0, Math.pow(Math.max(0, 1 - rr * rr), 0.75) * H * 0.85), z + Math.sin(t) * r, dg(0.012, 0.05)]);
   }
-  const cm = new THREE.InstancedMesh(clodGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), clods.length);
+  const cm = new THREE.InstancedMesh(clodGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), clods.length);
   const e = new THREE.Euler(), col = new THREE.Color();
   clods.forEach(([x, y, z, s], i) => {
     cm.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(dr() * 3, dr() * 3, dr() * 3)), new THREE.Vector3(s, s * 0.7, s * dg(0.8, 1.3))));

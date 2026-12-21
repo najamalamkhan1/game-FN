@@ -1,0 +1,43 @@
+{
+  "label": "fixes5",
+  "query": "",
+  "metrics": {
+    "cones": {
+      "calls": 173,
+      "triangles": 1352711
+    },
+    "forklift_spools": {
+      "calls": 240,
+      "triangles": 1375381
+    },
+    "hall_deck": {
+      "calls": 312,
+      "triangles": 1727499
+    },
+    "dirt": {
+      "calls": 263,
+      "triangles": 1506995
+    },
+    "paving": {
+      "calls": 184,
+      "triangles": 1345487
+    },
+    "metro_stairs": {
+      "calls": 145,
+      "triangles": 1140109
+    },
+    "metro_dark": {
+      "calls": 358,
+      "triangles": 1753430
+    },
+    "metro_tube": {
+      "calls": 293,
+      "triangles": 1607240
+    },
+    "crates": {
+      "calls": 218,
+      "triangles": 1293181
+    }
+  },
+  "errors": []
+}

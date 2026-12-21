@@ -65,7 +65,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     }
   }
   for(const s of [-1,1]){
-    for(let j=0;j<20;j++)if(!(MAP_V2&&brokenStep(s,j)))detail(MAP_V2?0x6e5a34:yellow,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08); // v2: worn, some gone
+    for(let j=0;j<20;j++)if(!(MAP_V2&&(brokenStep(s,j)||(j*3+(s>0?1:2))%4!==0)))detail(MAP_V2?0x2e251d:yellow,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08); // v2: the nosing strips rusted black, most torn off
     for(const x of [3.9,8.1])for(let j=0;j<5;j++)detail(steel,x,2.82,s*(22.2+2.4*j),.2,.38,.1);
     for(const z of [21.9,32.15])detail(0x832c22,6,2.79,z*s,4.8,.5,.2);
     if(!MAP_V2)for(const z of [18,23,28,33])detail(yellow,13,.009,z*s,.13,.014,2.6);
@@ -92,7 +92,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       detail(0xae7b27,x,.85,z,.55,.14,.03);
   }
   if(MAP_V2)stairDecay(scene);
-  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole'}; // v2: canopy boards, barrier reflectors, steel rusted
+  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole',[0x574734]:'crate',[0x685440]:'crate'}; // crate battens weathered like the crates // v2: canopy boards, barrier reflectors, steel rusted
   for(const [color,boxes] of parts){
     const mat=new THREE.MeshStandardMaterial({color,roughness:.78});
     if(MAP_V2&&WORN[color])entranceWear(mat,WORN[color]);
@@ -177,6 +177,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       const m=o.material;
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
+      if(m.name==='v2_slabs')oldSlabs(m); // the paving: twenty years of dirt, moss in the joints, stains
       if(o.name.startsWith('markings')){
         Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         if(!m.map&&m.color.r>.3){ // road paint: worn away, chipped along cracks, dirt ground in (UVs are world metres)
@@ -341,4 +342,29 @@ void main() {`).replace('#include <map_fragment>',`#include <map_fragment>
   }`);
   };
   m.customProgramCacheKey=()=>'covered_car_wear';
+}
+
+// v2: the concrete paving slabs, never cleaned in twenty years: the warm tan gone grey and blotchy, moss and black
+// dirt packed into the joints, damp dark patches, old oil and tyre marks
+function oldSlabs(m){
+  const prev=m.onBeforeCompile;
+  m.onBeforeCompile=(sh,r)=>{
+    if(prev)prev(sh,r);
+    sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vSlW;\nvoid main() {').replace('#include <project_vertex>','#include <project_vertex>\n  vSlW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vSlW;
+float slh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float sln(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(slh(i),slh(i+vec2(1,0)),f.x),mix(slh(i+vec2(0,1)),slh(i+vec2(1,1)),f.x),f.y);}
+float slf(vec2 p){return .55*sln(p)+.3*sln(p*2.3+5.)+.15*sln(p*5.1+1.);}
+void main() {`).replace('#include <map_fragment>',`#include <map_fragment>
+  { vec3 c=diffuseColor.rgb; float l=dot(c,vec3(.3,.59,.11));
+    c=mix(vec3(l),c,.35)*vec3(.82,.8,.76);                                              // the tan gone grey
+    c*=.62+.45*slf(vSlW.xz*.45);                                                         // blotchy, old dirt
+    float joint=1.-smoothstep(.0,.6,l/(dot(texture2D(map,vMapUv*.97+.013).rgb,vec3(.3,.59,.11))+.05)); // darker than its neighbourhood: a joint
+    c=mix(c,vec3(.1,.12,.06)*(.7+.6*sln(vSlW.xz*9.)),clamp(joint*1.6,0.,1.)*.8);          // moss and black dirt in the joints
+    c=mix(c,c*vec3(.55,.6,.45),smoothstep(.55,.8,slf(vSlW.xz*.3+4.))*.7);                 // damp, greenish patches
+    c=mix(c,vec3(.06,.055,.05),smoothstep(.66,.85,slf(vSlW.xz*.6+9.))*.55);               // old oil
+    diffuseColor.rgb=c; }`);
+  };
+  const pk=m.customProgramCacheKey?m.customProgramCacheKey():'';
+  m.customProgramCacheKey=()=>pk+'_v2slabs_old';
 }

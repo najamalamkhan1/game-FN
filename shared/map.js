@@ -82,6 +82,9 @@ box(26,0,14,34,.25,'proxy',7.7);
 
 
 box(25,-4,1.6,2,1.7,'crate');
+// The hall model's storage deck (2026-12-21): drawn at 2.41..2.51 m wall to wall, it had no collision, so a
+// player who climbed the crates and jumped up fell through it. From the 2 m crate's open edge a jump lands on it.
+box(26,-7.005,13.3,7.55,.1,'proxy',2.41);
 // Staggered cover through the yard.
 for(const [x,z,w,d,t] of [[1,13,2.6,10,'cont_blue'],[10,4,9,2.6,'cont_blue'],[4.5,-8,2.6,9,'cont_red'],[11,-16,9,2.6,'cont_green'],[-6,2,8,2.6,'cont_green'],[-5,26,2.6,9,'cont_blue']]){
   // Open-ended freight containers with a continuous walkable deck.

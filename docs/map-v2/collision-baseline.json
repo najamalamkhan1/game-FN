@@ -1,6 +1,6 @@
 {
-  "boxes": 785,
-  "boxesSha256": "f6422a2b796112b92760fa6b7db31c397416ec2f003bb545736e76a01082f2f9",
+  "boxes": 786,
+  "boxesSha256": "1ae356fc3bad4782f6e5043f15ccde1ffb2d5653b7def8c52fa316fac927ddf2",
   "spawnsSha256": "a1fb9eefb0fee2a0b333eca186e891021c70d4255b32365ee1ce5528a382e603",
   "mapHalf": 46,
   "platform": -5,
@@ -17,7 +17,7 @@
     "drum": 26,
     "paving": 5,
     "pole": 12,
-    "proxy": 546,
+    "proxy": 547,
     "rail": 6,
     "roof": 6,
     "truck_cab": 3,

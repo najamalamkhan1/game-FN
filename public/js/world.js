@@ -267,7 +267,7 @@ function addProps(scene, keep) {
   const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.4, 32); wheelGeo.rotateZ(Math.PI / 2);
   const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.43, 24); rimGeo.rotateZ(Math.PI / 2);
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); keep(o); return o; };
-  if (MAP_V2) { rim.color.setHex(0x5a4031); rim.roughness = 0.9; rim.metalness = 0.2; rim.map = surface('rusty_painted_metal'); tire.color.setHex(0x1b1a19); } // v2: rims rusted, rubber perished
+  if (MAP_V2) { rim.color.setHex(0x3a2a20); rim.roughness = 0.95; rim.metalness = 0.1; tire.color.setHex(0x1b1a19); } // v2: rims rusted dark, rubber perished // v2: rims rusted, rubber perished
   const wheel = (x, z) => { // v2: the tyres on the -x side are flat, sagging on the ground
     const flat = MAP_V2 && x < wheelSide; const w = new THREE.Mesh(wheelGeo, tire); w.position.set(x, flat ? 0.43 : 0.52, z);
     if (flat) w.scale.set(1.08, 0.83, 1); keep(w);

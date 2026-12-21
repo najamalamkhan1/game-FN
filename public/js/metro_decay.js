@@ -15,7 +15,7 @@ const range = (a, b) => a + (b - a) * rnd();
 const pickOne = (a) => a[Math.floor(rnd() * a.length)];
 
 // steps j = 0 (bottom, |z| 22..22.5) .. 19 (top, |z| 31.5..32) of the stairwell on side s; tread top -4.75 + .25 j
-export const brokenStep = (s, j) => j > 0 && j < 19 && ((j * 7 + (s > 0 ? 3 : 11)) % 6 === 0 || (j * 13 + (s > 0 ? 5 : 2)) % 9 === 0);
+export const brokenStep = (s, j) => j > 0 && j < 19 && ((j * 7 + (s > 0 ? 3 : 11)) % 6 === 0 || (j * 13 + (s > 0 ? 5 : 2)) % 9 === 0 || (j * 5 + (s > 0 ? 1 : 4)) % 4 === 0 || (j * 11 + (s > 0 ? 2 : 7)) % 7 === 0); // over half of them, after twenty years
 const tread = (j) => -4.75 + 0.25 * j;
 const floorAt = (az) => tread(Math.max(0, Math.min(19, Math.floor((az - 22) / 0.5)))); // stair floor under |z| = az
 
@@ -268,7 +268,7 @@ export function stairDecay(scene) {
         spall.push(['flat', x, tread(j) + 0.004, s * (az + 0.2), range(1, 1.7), Math.floor(rnd() * 4), 0.46]);
         notches.push([s, j, x, range(0.5, 1.1)]);
         spall.push(['riser', x + range(-0.1, 0.1), tread(j) - 0.125, s * (az - 0.006), range(0.8, 1.4), Math.floor(rnd() * 4), 0.27]);
-        for (let k = 0, n = 3 + Math.floor(rnd() * 5); k < n; k++) {
+        for (let k = 0, n = 6 + Math.floor(rnd() * 8); k < n; k++) {
           const jj = Math.max(0, j - 1 - Math.floor(rnd() * 2)); chunks.push([x + range(-0.5, 0.5), tread(jj), s * (22.1 + 0.5 * jj + range(0, 0.35)), range(0.03, 0.09)]);
         }
         if (rnd() < 0.7) chunks.push([x + range(-0.3, 0.3), tread(j - 1), s * (22.15 + 0.5 * (j - 1) + range(0.1, 0.25)), -range(0.18, 0.3)]); // a slab of the nosing
@@ -293,13 +293,16 @@ export function stairDecay(scene) {
   const pm = new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide });
   tufts(g, plants, pm, 'mstair_weeds');
   // concrete chunks: [x, y, z, size] (negative size: a broken-off piece of the step's edge, long and flat)
-  const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), chunks.length);
+  const rockGeo = (() => { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, seen = new Map(), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = v.toArray().map((a) => a.toFixed(3)).join(); if (!seen.has(k)) seen.set(k, 0.65 + 0.55 * rnd()); v.multiplyScalar(seen.get(k)); p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals(); return g; })(); // every broken piece a different lump
+  const mesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshLambertMaterial(), chunks.length);
   const col = new THREE.Color();
   chunks.forEach(([x, y, z, s], i) => {
     const slab = s < 0, a = Math.abs(s);
     const scale = slab ? sc.set(a * 1.6, 0.05, 0.09) : sc.set(a * range(1, 1.6), a * range(0.35, 0.6), a * range(0.8, 1.3));
     mesh.setMatrixAt(i, m4.compose(v3.set(x, y + scale.y * 0.6, z), q.setFromEuler(e.set(range(-0.2, 0.2), rnd() * 6.3, range(-0.2, 0.2))), scale));
-    const k = range(0.6, 0.85); mesh.setColorAt(i, col.setRGB(0.66 * k, 0.64 * k, 0.6 * k));
+    const k = range(0.45, 0.75); mesh.setColorAt(i, col.setRGB(0.5 * k, 0.48 * k, 0.44 * k)); // dirty broken concrete
   });
   mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'mstair_chunks'; mesh.computeBoundingSphere();
   g.add(mesh);
@@ -309,7 +312,7 @@ export function stairDecay(scene) {
   for (const [s, j, x, w] of notches) {
     const az = 22 + 0.5 * j, y = tread(j) + 0.005, n = 9, top = [], face = [];
     for (let k = 0; k <= n; k++) { // bite depth into the tread, deepest in the middle
-      const t = k / n, xx = x - w / 2 + w * t, dep = (Math.sin(t * Math.PI) * range(0.12, 0.26) + range(0, 0.05)) * (k && k < n ? 1 : 0);
+      const t = k / n, xx = x - w / 2 + w * t, dep = (Math.sin(t * Math.PI) * range(0.16, 0.34) + range(0, 0.07)) * (k && k < n ? 1 : 0);
       top.push([xx, y, s * (az + dep)]);
       const drop = (k && k < n ? Math.sin(t * Math.PI) * range(0.1, 0.2) + 0.03 : 0);
       face.push([xx, y - drop, s * (az - 0.005)]);
@@ -367,7 +370,7 @@ export function stationDecay(station) {
     if (rnd() < 0.45) vines.push([wallX - 0.03, -2.6, z + range(-1, 1), -Math.PI / 2, range(1, 1.6), range(1.2, 2.2), 0]);
   }
   for (let k = 0; k < 40; k++) floor.push([range(4.6, wallX - 0.4), -4.994, range(-21, 21), range(1.5, 3.2), Math.floor(rnd() * 4)]);
-  for (let k = 0; k < 16; k++) oil.push([range(4.6, wallX - 0.6), -4.992, range(-21, 21), range(1.2, 2.6), Math.floor(rnd() * 4)]);
+  for (let k = 0; k < 16; k++) { const o = [range(4.6, wallX - 0.6), -4.992, range(-21, 21), range(0.7, 1.4), Math.floor(rnd() * 4)]; if (k % 3 === 0) oil.push(o); } // a few old stains, not a rash of blobs
   for (let z = -21.5; z < 21.5; z += range(0.4, 1.4)) { // weeds along the wall and the platform edge
     if (rnd() < 0.7) plants.push([wallX - range(0.1, 0.25), -5, z, range(0.25, 0.5), Math.floor(rnd() * 4)]);
     if (rnd() < 0.4) plants.push([4.25 + range(0, 0.2), -5, z, range(0.2, 0.4), Math.floor(rnd() * 4)]);
@@ -379,7 +382,8 @@ export function stationDecay(station) {
   planes(g, graf, new THREE.MeshBasicMaterial({ map: graffitiAtlas(), color: tint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'mstation_graffiti', 5);
   planes(g, vines, new THREE.MeshBasicMaterial({ map: vineTexture(), color: tint, alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'mstation_vines', 6);
   tufts(g, plants, new THREE.MeshBasicMaterial({ map: plantAtlas(), color: tint, alphaTest: 0.4, side: THREE.DoubleSide }), 'mstation_weeds');
-  flickerBulb(g, (trainX + wallX) / 2 + 0.6, -6.5);
+  const light = flickerTube(g, (trainX + wallX) / 2 + 0.4, -6.5);
+  station.traverse((m) => { if (m.isMesh) for (const mat of [].concat(m.material)) if (!mat.userData.lit && mat.blending === THREE.NormalBlending) darkStation(mat, light); }); // multiply decals darken what is under them already
 }
 
 // the platform's tiles cracked, smashed out in patches down to the screed
@@ -389,46 +393,80 @@ function brokenFloor(mat) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vEN = vec3(0.0, 1.0, 0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${WEAR_GLSL}\nvoid main() {`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = brokenWall(diffuseColor.rgb, vEW.zx * vec2(1.0, 1.0) + vec2(3.1, 0.0));`);
+  diffuseColor.rgb = floorCracks(diffuseColor.rgb, vEW.zx + vec2(3.1, 0.0));`);
   };
   mat.customProgramCacheKey = () => 'station_floor_broken';
 }
 
-// one bare bulb still hanging on its wire over the platform, failing: it buzzes, dims and cuts out in bursts.
-// The station is lit by its baked texture, so the bulb's light is drawn: a glow round it and a pool on the floor
-// and the wall, added on top and flickering with it.
-function flickerBulb(g, x, z) {
-  const ceil = -1.9, y = -2.75, floorY = -4.985;
+// The power is long gone but for one circuit: one fluorescent tube over the platform still stutters on and off,
+// hanging askew where one of its chains has snapped. Everything else is dark. The station is drawn unlit from its
+// baked texture, so the darkness and the tube's light are worked out in its shaders (darkStation): a faint
+// ambient, and the tube's light falling off with distance from the tube.
+function flickerTube(g, x, z) {
+  const ceil = -1.9, a = new THREE.Vector3(x - 0.08, -2.3, z - 0.6), b = new THREE.Vector3(x + 0.08, -2.95, z + 0.6); // one end dropped
+  const uni = { tubeA: { value: a }, tubeB: { value: b }, tubeI: { value: 1 } };
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0b0a09 }); dark.userData.lit = true;
+  const chain = (p, len) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, len, 4), dark); m.position.set(p.x, p.y + len / 2, p.z); g.add(m); };
+  chain(a, ceil - a.y);
+  const snapped = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.35, 4), dark);
+  snapped.position.set(b.x + 0.05, ceil - 0.175, b.z); snapped.rotation.z = 0.15; g.add(snapped);  // the broken chain still hanging from the ceiling
+  const dir = b.clone().sub(a), len = dir.length(), mid = a.clone().add(b).multiplyScalar(0.5);
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.09, len + 0.06, 0.07), dark);
+  housing.position.copy(mid).add(new THREE.Vector3(0, 0.05, 0)); housing.quaternion.copy(quat); g.add(housing);
+  const tubeMat = new THREE.MeshBasicMaterial({ color: 0xe8f0ff, toneMapped: false }); tubeMat.userData.lit = true;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, len, 10), tubeMat);
+  tube.position.copy(mid); tube.quaternion.copy(quat); g.add(tube);
   const glowTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x2 = c.getContext('2d');
     const gr = x2.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.18, 'rgba(255,215,150,0.55)'); gr.addColorStop(0.5, 'rgba(255,190,120,0.14)'); gr.addColorStop(1, 'rgba(255,170,100,0)');
+    gr.addColorStop(0, 'rgba(225,235,255,0.9)'); gr.addColorStop(0.25, 'rgba(200,215,240,0.3)'); gr.addColorStop(1, 'rgba(180,200,230,0)');
     x2.fillStyle = gr; x2.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const add = (m) => new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: m, toneMapped: false, fog: false });
-  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, ceil - y - 0.06, 4), new THREE.MeshBasicMaterial({ color: 0x0c0b0a }));
-  wire.position.set(x, (ceil + y) / 2 + 0.03, z); g.add(wire);
-  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.07, 8), new THREE.MeshBasicMaterial({ color: 0x1a1612 }));
-  sock.position.set(x, y + 0.06, z); g.add(sock);
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, toneMapped: false });
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), bulbMat); bulb.position.set(x, y, z); g.add(bulb);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffd9a0, toneMapped: false, fog: false }));
-  halo.scale.set(1.3, 1.3, 1); halo.position.set(x, y, z); g.add(halo);
-  const poolMat = add(0xb08a5c), pool = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5).rotateX(-Math.PI / 2), poolMat);
-  pool.position.set(x, floorY, z); pool.renderOrder = 4; g.add(pool);
-  const ceilMat = add(0x6a5038), cpool = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 3.5).rotateX(Math.PI / 2), ceilMat);
-  cpool.position.set(x, ceil - 0.01, z); g.add(cpool);
-  let last = 0;
+  const haloMat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }); haloMat.userData.lit = true;
+  const halos = [-0.3, 0, 0.3].map((t) => { const h = new THREE.Sprite(haloMat); h.scale.set(0.9, 0.9, 1); h.position.copy(mid).addScaledVector(dir, t); g.add(h); return h; });
+  // a failing starter: long dead spells, stuttering strikes, a few seconds lit with a hum, then out again
+  let last = 0, state = 1, until = 0, strikes = 0;
   const tick = () => {
-    const t = performance.now() / 1000; if (t - last < 0.03) return; last = t;
-    const slot = Math.floor(t / 0.07), h = (Math.sin(slot * 12.9898) * 43758.5453) % 1, hh = Math.abs(h);
-    const bad = Math.sin(t * 0.63) + Math.sin(t * 1.71 + 1.3) > 0.7;              // a bad spell every few seconds
-    const on = bad ? (hh > 0.45 ? 1 : hh > 0.25 ? 0.25 : 0) : (hh > 0.03 ? 1 : 0.4);
-    const k = on * (0.88 + 0.12 * Math.sin(t * 63));                                // mains hum
-    bulbMat.color.setRGB(0.25 + 0.75 * k, 0.22 + 0.72 * k, 0.18 + 0.6 * k);
-    halo.material.opacity = k; poolMat.opacity = k; ceilMat.opacity = k;
+    const t = performance.now() / 1000; if (t - last < 0.025) return; last = t;
+    if (t > until) {
+      if (state === 1) { state = 0; until = t + 0.6 + Math.random() * 2.6; }                      // out
+      else if (state === 0) { state = 2; strikes = 2 + Math.floor(Math.random() * 5); until = t + 0.07; }
+      else if (strikes-- > 0) { until = t + 0.04 + Math.random() * 0.1; }                       // stuttering strikes
+      else { state = 1; until = t + 1.5 + Math.random() * 4; }                                     // lit
+    }
+    let k = state === 1 ? 0.92 + 0.08 * Math.sin(t * 100) : state === 2 ? (Math.random() < 0.5 ? 0.85 : 0.05) : 0.0;
+    if (state === 1 && Math.random() < 0.02) k = 0.3;                                              // a dip now and then
+    uni.tubeI.value = k;
+    tubeMat.color.setRGB(0.12 + 0.88 * k, 0.12 + 0.9 * k, 0.13 + 0.95 * k);
+    haloMat.opacity = k;
   };
-  bulb.onBeforeRender = pool.onBeforeRender = halo.onBeforeRender = cpool.onBeforeRender = tick; // whichever is on screen
+  for (const o of [tube, housing, ...halos]) o.onBeforeRender = tick;
+  return uni;
+}
+
+// the station in the dark: what its baked texture shows times a faint ambient, plus the tube's light
+function darkStation(mat, uni) {
+  mat.userData.lit = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDarkW;\nvoid main() {')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    if (!/vDarkW = /.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader.replace(/}\s*$/, '  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n}');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vDarkW;
+uniform vec3 tubeA;
+uniform vec3 tubeB;
+uniform float tubeI;
+void main() {`).replace('#include <opaque_fragment>', `{ vec3 ab = tubeB - tubeA; float s = clamp(dot(vDarkW - tubeA, ab) / dot(ab, ab), 0.0, 1.0);
+    float d = length(vDarkW - (tubeA + ab * s));
+    float lit = tubeI * 2.2 / (1.0 + 0.55 * d * d) ;
+    outgoingLight *= 0.055 + lit * vec3(0.9, 0.95, 1.05); }
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => prevKey + '_dark';
+  mat.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- the stairwell entrances above ground (phase 7)
@@ -460,6 +498,14 @@ float spallF(vec2 p) {
     best = max(best, r * (0.75 + 0.35 * en(vec2(a * 2.0, eh(cc) * 9.0)) + 0.15 * en(p * 9.0)) - length(q * vec2(1.0, 1.25)));
   }
   return best; }
+// cracks only (the platform floor): broken runs across the tiles, dark core, chipped lit edge
+vec3 floorCracks(vec3 c, vec2 p) {
+  float vis = smoothstep(0.5, 0.62, ef(p * 0.33 + 3.0)) * smoothstep(0.35, 0.55, en(p * 1.9 + 5.0));
+  float w = 0.006 + 0.01 * en(p * 6.0), v0 = vor(p * 1.3), v1 = vor((p + vec2(0.0, 0.02)) * 1.3);
+  float core = (1.0 - smoothstep(w * 0.5, w, v0)) * vis, lip = (1.0 - smoothstep(w * 0.6, w * 1.4, v1)) * (1.0 - core) * vis;
+  c = mix(c, c * 0.15, core); c *= 1.0 + 0.2 * lip; c *= 1.0 - 0.3 * (1.0 - smoothstep(w, w * 5.0, v0)) * vis;
+  c *= 0.85 + 0.25 * en(p * 0.8);                                  // grime worked into the tiles unevenly
+  return c; }
 // cracked and broken blocks on a wall (u: along the wall, y: height); depth faked with a shadow under the top
 // edge of each broken patch and a lit lip below it, and a dark core with a pale chipped edge along each crack
 vec3 brokenWall(vec3 c, vec2 p) {
@@ -471,7 +517,7 @@ vec3 brokenWall(vec3 c, vec2 p) {
   } else if (fd > 0.0) c *= 1.18;                               // the lit lip under it
   else c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.08, -f));     // dust and chips round it
   float vis = smoothstep(0.52, 0.64, ef(p * 0.33 + 3.0)) + (1.0 - smoothstep(0.0, 0.5, -f)) * 0.9; // a few cracked areas, and out of every break
-  vis *= smoothstep(0.35, 0.55, en(p * 1.9 + 5.0));             // broken runs, not a net
+  vis *= smoothstep(0.5, 0.62, en(p * 1.3 + 5.0)) * smoothstep(0.38, 0.58, en(p * 3.7 + 1.0)); // broken runs, never a closed net
   float w = 0.008 + 0.016 * en(p * 6.0);
   float v0 = vor(p * 1.6), v1 = vor((p + vec2(0.0, 0.025)) * 1.6);
   float core = (1.0 - smoothstep(w * 0.5, w, v0)) * clamp(vis, 0.0, 1.0);
@@ -489,7 +535,12 @@ const WEAR = {
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.4), g * 0.85);       // damp from the ground
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.12), smoothstep(0.58, 0.8, ef(vec2(u, vEW.y) * 1.3 + 4.0)) * (g * 0.8 + 0.25 * up));
   diffuseColor.rgb *= 1.0 - 0.35 * up * ef(vEW.xz * 1.7);                                          // grime on the tops
-  if (side > 0.7) diffuseColor.rgb = brokenWall(diffuseColor.rgb, vec2(u, vEW.y));                 // blocks cracked and broken`,
+  if (side > 0.7) diffuseColor.rgb = brokenWall(diffuseColor.rgb, vec2(u, vEW.y));                 // blocks cracked and broken
+  else if (up > 0.7 && vEW.y < -0.1) {                                                              // the treads down to the metro
+    diffuseColor.rgb = brokenWall(diffuseColor.rgb, vEW.xz * 1.4 + 11.0);                           // smashed patches and cracks
+    diffuseColor.rgb *= (0.5 + 0.35 * ef(vEW.xz * 3.0)) * vec3(0.95, 0.92, 0.86);                  // twenty years of dirt trodden and washed in
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.14, 0.1), smoothstep(0.62, 0.85, ef(vEW.xz * 1.1 + 7.0)) * 0.6); // silt washed down
+  }`,
   rail: `
   diffuseColor.rgb *= vec3(0.72, 0.64, 0.5);                                                       // faded paint
   float r = smoothstep(0.42, 0.66, ef(vec2(u * 1.6, vEW.y * 3.0) + vEW.xz * 0.3));
@@ -497,12 +548,19 @@ const WEAR = {
   pole: `
   diffuseColor.rgb = mix(diffuseColor.rgb * 0.8, vec3(0.32, 0.17, 0.08) * (0.6 + 0.7 * en(vec2(u, vEW.y) * 7.0)), 0.35 + 0.55 * smoothstep(0.3, 0.7, ef(vec2(u * 3.0, vEW.y * 1.5))));`,
   crate: `
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), 0.55) * vec3(0.8, 0.76, 0.7); // sun-bleached grey
-  diffuseColor.rgb *= 0.72 + 0.28 * ef(vec2(u * 0.8, vEW.y * 0.9) + vEW.xz * 0.2);                // weathered unevenly
-  diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.55, 0.85, ef(vec2(u * 4.0, vEW.y * 0.3))) * side;  // rain streaks
-  float g = 1.0 - smoothstep(0.0, 0.6, vEW.y + (ef(vEW.xz * 2.0 + u) - 0.5) * 0.35);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.45, 0.45, 0.36), g * 0.85);  // rotting and damp from the ground
-  diffuseColor.rgb *= 1.0 - 0.3 * up * ef(vEW.xz * 2.3);                                          // dirt on the lids`,
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.18) * vec3(0.66, 0.63, 0.58);             // twenty years of sun: silver-grey timber
+    diffuseColor.rgb *= 0.62 + 0.45 * ef(vec2(u * 0.8, vEW.y * 0.9) + vEW.xz * 0.2);              // weathered unevenly
+    diffuseColor.rgb *= 0.8 + 0.35 * en(vec2(u * 2.0, vEW.y * 60.0) + vEW.xz * 3.0);              // the grain opened up
+    float streak = smoothstep(0.5, 0.82, ef(vec2(u * 5.0, vEW.y * 0.25))) * side;
+    diffuseColor.rgb *= 1.0 - 0.5 * streak;                                                       // rain run-off from the lid
+    float mould = smoothstep(0.6, 0.78, ef(vec2(u, vEW.y) * 2.6 + vEW.xz * 0.7 + 5.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.06, 0.05), mould * 0.75);                // black mould
+    float g = 1.0 - smoothstep(0.0, 0.7, vEW.y + (ef(vEW.xz * 2.0 + u) - 0.5) * 0.4);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.1, 0.07), g * 0.85);                     // rotten and wet from the ground
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.14, 0.08), g * smoothstep(0.55, 0.8, ef(vec2(u * 3.0, vEW.y * 4.0))) * 0.35); // a little algae
+    diffuseColor.rgb *= 1.0 - 0.45 * up * ef(vEW.xz * 2.3);                                       // dirt and leaves on the lids
+  }`,
   cont_red: `
   diffuseColor.rgb *= vec3(0.62, 0.5, 0.44);                                                       // the red long gone dull
   float r = smoothstep(0.38, 0.7, ef(vec2(u * 0.9, vEW.y * 2.0) + vEW.xz * 0.4));

@@ -160,6 +160,7 @@ export function factoryV2(root, westFace) {
     }
     m.geometry.setAttribute('aFTop', new THREE.BufferAttribute(t, 1));
   }
+  takeCones(root);
   const tri = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tri.wrapS = tri.wrapT = THREE.RepeatWrapping; tri.colorSpace = THREE.SRGBColorSpace; tri.anisotropy = 8;
   const done = new Map();
@@ -252,7 +253,84 @@ ${clip(kerb)}`);
 
 // graffiti low on the facades, creepers hanging from above, weeds at the foot; placed on the faces of the
 // factory's tall collision proxies that look onto open ground. Visual only; weeds stay under 0.5 m.
+// The model's four traffic cones were low-poly blocks in a flat green: cut them out of its props mesh and keep
+// where they stood; factoryDressing puts real ones there (see oldCones).
+const CONE_SPOTS = [];
+function takeCones(root) {
+  root.traverse((m) => {
+    if (!m.isMesh || m.isInstancedMesh || !/^Props2_/.test(m.material.name || '') || !m.geometry.index) return;
+    const g = m.geometry, p = g.attributes.position, I = g.index.array, n = p.count, v = new THREE.Vector3(), W = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); W[3 * i] = v.x; W[3 * i + 1] = v.y; W[3 * i + 2] = v.z; }
+    const weld = new Map(), rep = new Int32Array(n), par = Int32Array.from({ length: n }, (_, i) => i);
+    for (let i = 0; i < n; i++) { const k = `${Math.round(W[3 * i] * 200)},${Math.round(W[3 * i + 1] * 200)},${Math.round(W[3 * i + 2] * 200)}`; if (!weld.has(k)) weld.set(k, i); rep[i] = weld.get(k); }
+    const f = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    for (let t = 0; t < I.length; t += 3) { const a = f(rep[I[t]]); par[f(rep[I[t + 1]])] = a; par[f(rep[I[t + 2]])] = a; }
+    const comp = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = f(rep[i]); let c = comp.get(r);
+      if (!c) comp.set(r, c = { mn: [1e9, 1e9, 1e9], mx: [-1e9, -1e9, -1e9] });
+      for (let k = 0; k < 3; k++) { c.mn[k] = Math.min(c.mn[k], W[3 * i + k]); c.mx[k] = Math.max(c.mx[k], W[3 * i + k]); }
+    }
+    const cone = new Set();
+    for (const [r, c] of comp) {
+      const h = c.mx[1] - c.mn[1], w = c.mx[0] - c.mn[0], d = c.mx[2] - c.mn[2];
+      if (c.mn[1] < 0.3 && h > 0.85 && h < 1.15 && w < 0.7 && d < 0.7) { cone.add(r); CONE_SPOTS.push([(c.mn[0] + c.mx[0]) / 2, c.mn[1], (c.mn[2] + c.mx[2]) / 2]); }
+    }
+    if (!cone.size) return;
+    const keep = [];
+    for (let t = 0; t < I.length; t += 3) if (!cone.has(f(rep[I[t]]))) keep.push(I[t], I[t + 1], I[t + 2]);
+    g.setIndex(keep);
+  });
+}
+
+// Real traffic cones, as left for twenty years: the fluorescent orange faded to a chalky salmon on the sun side,
+// the reflective sleeves grey and peeling, the rubber base cracked and caked with mud. Two knocked over, one
+// crushed under something heavy. 0.7 m standing; the lying ones are under 0.4 m.
+function oldCones(scene) {
+  if (!CONE_SPOTS.length) return;
+  const prof = [[0.17, 0], [0.165, 0.03], [0.15, 0.06], [0.04, 0.66], [0.032, 0.69], [0.0, 0.695]].map(([r, y]) => new THREE.Vector2(r, y));
+  const body = new THREE.LatheGeometry(prof, 28);
+  const base = new THREE.BoxGeometry(0.4, 0.035, 0.4).translate(0, 0.0175, 0);
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  bodyMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vCL;\nvarying vec3 vCWN;\nvoid main() {\n  vCL = position;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vCWN = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vCL;
+varying vec3 vCWN;
+float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  { float y = vCL.y, a = atan(vCL.z, vCL.x);
+    vec2 p = vec2(a * 2.0, y * 6.0);
+    vec3 c = mix(vec3(0.42, 0.15, 0.06), vec3(0.62, 0.3, 0.2), smoothstep(-0.2, 0.9, vCWN.y + 0.3 * fn(p * 1.3))); // faded most where the sun hit
+    c *= 0.8 + 0.35 * fn(p * 4.0 + 3.0);
+    float band = step(0.36, y) * step(y, 0.46) + step(0.52, y) * step(y, 0.58);
+    float peel = smoothstep(0.45, 0.7, fn(p * 3.0 + 9.0));
+    c = mix(c, vec3(0.36, 0.35, 0.32) * (0.75 + 0.4 * fn(p * 9.0)), band * (1.0 - peel));      // reflective sleeves gone grey, peeling
+    c = mix(c, vec3(0.2, 0.16, 0.12), (1.0 - smoothstep(0.0, 0.22, y)) * 0.75);               // mud splashed up
+    c *= 1.0 - 0.45 * smoothstep(0.6, 0.85, fn(vec2(a * 6.0, y * 30.0)));                     // scuffs and scratches
+    c *= 1.0 - 0.35 * smoothstep(0.55, 0.8, fn(vec2(a * 3.0, y * 1.5) + 5.0));                // grime run down
+    diffuseColor.rgb = c; }`);
+  };
+  bodyMat.customProgramCacheKey = () => 'factory_old_cone';
+  const baseMat = new THREE.MeshLambertMaterial({ color: 0x2b2723 }); // rubber dusty with dried mud
+  const bodies = [], bases = [], q = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4();
+  CONE_SPOTS.forEach(([x, y, z], i) => {
+    let pos = new THREE.Vector3(x, y, z), sc = new THREE.Vector3(1, 1, 1);
+    if (i % 4 === 1 || i % 4 === 3) { // knocked over: on its side, resting on the base edge and the tip
+      e.set(0, i * 1.7, Math.PI / 2 + 0.27); pos.y = 0.2; pos.z += 1.1; // rolled off the kerb into the road: the base's edge and the tip on the ground
+    } else if (i % 4 === 2) { e.set(0.12, i, 0.05); sc.set(1.15, 0.62, 1.0); }             // crushed and splayed
+    else e.set(0.04, i * 2.3, -0.03);                                                        // still standing, leaning
+    m4.compose(pos, q.setFromEuler(e), sc);
+    bodies.push(body.clone().applyMatrix4(m4)); bases.push(base.clone().applyMatrix4(m4));
+  });
+  const add = (geos, mat, name) => { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.name = name; m.castShadow = m.receiveShadow = true; scene.add(m); };
+  add(bodies, bodyMat, 'factory_old_cones'); add(bases, baseMat, 'factory_old_cone_bases');
+}
+
 export function factoryDressing(scene) {
+  oldCones(scene);
   let seed = 41;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const range = (a, b) => a + (b - a) * rnd();

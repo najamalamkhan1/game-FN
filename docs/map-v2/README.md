@@ -417,6 +417,29 @@ Visual only; collision unchanged (785 boxes, spawns identical). Shots: `docs/map
 - Footsteps (`audio.js`): a soft heel thud and a quiet grit scuff instead of the clicky noise burst.
 - FPS in the real browser at the south spawn: 32.
 
+## Twenty years shut: cones, spools, forklift, a dark metro, the hall deck (2026-12-21, second round)
+
+Shots: `docs/map-v2/shots/fixes5/`.
+
+- Collision (gameplay, asked for): the hall model's storage deck at 2.41..2.51 m (x 19.35..32.65, z -10.78..-3.23)
+  had no collision, so a player who climbed the crates and jumped up fell through it. It is now a `proxy` box;
+  from the 2 m crate's open edge a jump lands on it (checked with `stepBody`). Fingerprint rewritten: 786 boxes.
+- The road blinking by the forklift: `yard.js` laid transparent contact-shadow squares at 0.014 m over every
+  ground box; their draw order against the road paint changed as the camera moved. Gone in v2 (real shadows).
+- Old-map leftovers in v2: the vertex-coloured cable drums of `yard.js` replaced by old ones (`oldSpools`): split,
+  rotten plywood, perished cable with rust showing, a loose end lying in the yard.
+- Cones: the factory model's four low-poly green cones are cut out of its props mesh (`takeCones`) and real ones
+  stand there (`oldCones`): faded orange, grey peeling sleeves, mud; two knocked over, one crushed.
+- Forklifts rusted, chalky and leaning on a flat tyre (`rustWrecks` in `props.js`); crates and their battens grey,
+  mouldy and rotten at the foot; trailer rims plain dark rust.
+- Dirt heaps rebuilt as polar meshes (smooth outline, no stair steps), steeper, with grit and small stones.
+- Paving slabs grey and blotchy, damp and oil patches (`oldSlabs` in `district.js`).
+- Metro station dark: every station material is darkened in its shader (`darkStation`), lit only by one hanging
+  fluorescent tube with a snapped chain, which stutters on and off (`flickerTube`). Floor: fewer stains, cracks only.
+- Metro stairs: over half the steps broken, deeper bites, smashed patches and silt on the treads, most nosing
+  strips gone and the rest rusted black, more debris.
+- FPS in the real browser at the south-west spawn: 33. No console errors.
+
 ## Phases
 
 0. Baseline ✔
