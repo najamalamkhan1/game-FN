@@ -9,6 +9,7 @@
 //    windows with only shards left, damp and moss up the walls; graffiti, creepers and weeds on the facades
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { graffitiAtlas, plantAtlas, vineTexture, planes, tufts } from './metro_decay.js';
 
 // damp and moss: green-grey up from the ground and in runs below ledges
@@ -172,10 +173,12 @@ export function factoryV2(root, westFace) {
       : /^Concrete/.test(name) ? 'concrete'
       : /^(Building|Brickwork)/.test(name) ? 'wall'
       : /^GarageDoor/.test(name) ? 'shutter'
-      : /^(RustyMetal|RoofingIron|WaterTower|Pipes)/.test(name) ? 'metal' : 'plain';
+      : /^(RustyMetal|RoofingIron|WaterTower|Pipes)/.test(name) ? 'metal'
+      : /^Props2_/.test(name) ? 'cones' : /^TrashBags_/.test(name) ? 'bags' : /^Drums_/.test(name) ? 'fdrum'
+      : /^Cables_/.test(name) ? 'cables' : 'plain';
     const c = m.material.clone();
     const kerb = name.startsWith('Concrete02');
-    if (kind !== 'plain' && kind !== 'glass') c.side = THREE.DoubleSide; // where the top fell in, the inside shows
+    if (['concrete', 'wall', 'shutter', 'metal'].includes(kind)) c.side = THREE.DoubleSide; // where the top fell in, the inside shows
     c.onBeforeCompile = (sh) => {
       sh.uniforms.triMap = { value: tri };
       sh.uniforms.factMask = { value: mask };
@@ -196,6 +199,37 @@ ${clip(kerb)}`);
       else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}`;
       else if (kind === 'metal') body = `${n}\n  diffuseColor.rgb *= 1.0 - 0.8 * battle(vFW, nW, 0.0);`;
       else if (kind === 'shutter') body = `${n}${SHUTTER}`;
+      else if (kind === 'cones') body = `${n}
+  if (vFW.y < 1.3) { // the traffic cones (green and white in the atlas): sun-faded orange, the white band filthy
+    vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.3, 0.59, 0.11));
+    float green = smoothstep(0.004, 0.03, c0.g - c0.r);                               // green and teal parts
+    vec3 orange = vec3(0.5, 0.24, 0.11) * (0.5 + 0.8 * l) * (0.75 + 0.35 * fn(vFW.xz * 9.0 + vFW.y * 7.0));
+    orange = mix(orange, vec3(0.3, 0.25, 0.2) * (0.6 + 0.6 * l), 0.25 + 0.3 * fn(vFW.xz * 4.0 + vFW.y * 3.0)); // grime over the plastic
+    diffuseColor.rgb = mix(c0, orange, green);
+    float white = smoothstep(0.3, 0.5, l) * (1.0 - green);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.285, 0.26) * (0.75 + 0.3 * fn(vFW.xz * 13.0 + vFW.y * 21.0)), white);
+    diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(0.0, 0.35, vFW.y));              // mud splashed up the base
+    diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, fn(vec2(atan(nW.z, nW.x) * 3.0, vFW.y * 9.0) + vFW.xz)); // scuffs
+  }`;
+      else if (kind === 'bags') body = `${n}
+  { // black bin bags left for years: the plastic matt and grey with dust, its baked shine knocked down, split and sagging
+    float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    float k = 0.05 + 0.16 * smoothstep(0.0, 0.55, l);                                  // shine compressed
+    diffuseColor.rgb = vec3(0.105, 0.11, 0.115) * (k / 0.12);
+    float dust = smoothstep(0.1, 0.9, nW.y) * (0.5 + 0.5 * fn(vFW.xz * 5.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.34, 0.3), dust * 0.55);      // dust and grime settled on top
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.2, 0.17), (1.0 - smoothstep(0.0, 0.25, vFW.y)) * 0.6); // wet dirt at the foot
+    diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.72, 0.8, fn(vFW.xz * 3.0 + vFW.y * 4.0)) * (1.0 - smoothstep(0.3, 0.8, nW.y)); // torn, rubbish showing
+  }`;
+      else if (kind === 'fdrum') body = `${n}
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l), 0.55) * vec3(0.78, 0.72, 0.6);
+    float r = smoothstep(0.42, 0.62, fn(vec2(atan(nW.z, nW.x) * 3.0, vFW.y * 4.0) + vFW.xz * 1.3) + (1.0 - smoothstep(0.0, 0.6, vFW.y)) * 0.3);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.16, 0.07) * (0.6 + 0.7 * fn(vFW.xz * 11.0 + vFW.y * 13.0)), r * 0.85);
+    diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.25, vFW.y));
+  }`;
+      else if (kind === 'cables') body = `if (inside < 0.5) discard; // the wires spanning the streets came down (see fallenCables); the runs on the walls stay
+  diffuseColor.rgb *= 0.6;`;
       else if (kind === 'glass') body = `${n}
   vec2 pc = vec2(along(vFW, nW) / 1.3, vFW.y / 1.1), pf = fract(pc);
   float pane = fh(floor(pc));
@@ -206,7 +240,7 @@ ${clip(kerb)}`);
   } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
-      if (kind !== 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
+      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
     c.customProgramCacheKey = () => `factoryv2d_${kind}${kerb ? '_k' : ''}`;
@@ -225,13 +259,36 @@ export function factoryDressing(scene) {
   const solid = MAP_BOXES.filter((b) => !['paving', 'boundary', 'roof', 'warehouse', 'catwalk'].includes(b[6]) && b[1] < 1.2 && b[4] > 0.05);
   const blocked = (x, z, r) => solid.some(([x0, , z0, x1, , z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r);
   const open = (x, z) => Math.abs(x) < 45.3 && Math.abs(z) < 45.3 && !blocked(x, z, 0.05);
-  const graf = [], vines = [], weeds = [];
+  const graf = [], vines = [], weeds = [], wires = [];
+  let cseed = 977; // the fallen wires draw from their own sequence: the rest keeps its placement
+  const crnd = () => { cseed = (cseed * 1664525 + 1013904223) >>> 0; return cseed / 4294967296; };
+  const crange = (a, b) => a + (b - a) * crnd();
   for (const [x0, y0, z0, x1, y1, z1, t] of MAP_BOXES) {
     if (t !== 'proxy' || y1 < 5 || y0 > 0.5 || x1 > 3) continue;
     for (const [axis, plane, sgn, a0, a1] of [['x', x0, -1, z0, z1], ['x', x1, 1, z0, z1], ['z', z0, -1, x0, x1], ['z', z1, 1, x0, x1]]) {
       if (a1 - a0 < 1.5) continue;
       const yaw = axis === 'x' ? (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) : (sgn > 0 ? 0 : Math.PI);
       const at = (a, off) => (axis === 'x' ? [plane + sgn * off, a] : [a, plane + sgn * off]);
+      // wires that once spanned the street: torn off, hanging from the facade and lying in loops on the ground
+      if (y1 >= 6 && a1 - a0 > 3 && crnd() < 0.45) {
+        const a = crange(a0 + 1, a1 - 1), [ox, oz] = at(a, 1.2);
+        if (open(ox, oz)) {
+          const n = 1 + Math.floor(crnd() * 3), h = crange(4.5, Math.min(y1, 9.5)), dir = crnd() < 0.5 ? -1 : 1, reach = crange(0.7, 1.5);
+          for (let w = 0; w < n; w++) {
+            const sp = (w - (n - 1) / 2) * 0.05, pts = [];
+            const P = (al, off, y) => { const [x, z] = at(a + al + sp, off); pts.push(new THREE.Vector3(x, y, z)); };
+            P(0, 0.06, h); P(dir * 0.1, reach * 0.25, h * 0.66); P(dir * 0.25, reach * 0.6, h * 0.3); P(dir * 0.45, reach, 0.35); P(dir * 0.7, reach + 0.15, 0.012);
+            let al = dir * 0.7, off = reach + 0.15, heading = crange(-0.5, 0.5);
+            for (let k = 0, len = 4 + Math.floor(crnd() * 8); k < len; k++) { // lying on the ground, wandering away along the wall
+              heading += crange(-0.6, 0.6); heading = Math.max(-1.1, Math.min(1.1, heading));
+              const nal = al + dir * 0.8 * Math.cos(heading), noff = Math.max(0.3, off + 0.8 * Math.sin(heading));
+              const [x, z] = at(a + nal + sp, noff); if (!open(x, z)) break;
+              al = nal; off = noff; P(al, off, 0.012);
+            }
+            if (pts.length > 5) wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), pts.length * 8, 0.011 + 0.004 * crnd(), 4, false));
+          }
+        }
+      }
       for (let a = a0 + range(0.5, 2); a < a1 - 0.8; a += range(2.5, 5)) {
         const [gx, gz] = at(a, 0.8);
         if (!open(gx, gz)) continue;
@@ -248,6 +305,11 @@ export function factoryDressing(scene) {
   planes(g, graf, new THREE.MeshLambertMaterial({ map: graffitiAtlas(), color: 0xb8b0a6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'factory_graffiti', 5);
   planes(g, vines, new THREE.MeshLambertMaterial({ map: vineTexture(), alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'factory_vines', 6);
   tufts(g, weeds, new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide }), 'factory_weeds');
+  if (wires.length) {
+    const m = new THREE.Mesh(mergeGeometries(wires), new THREE.MeshLambertMaterial({ color: 0x161514 }));
+    m.castShadow = true; m.receiveShadow = true; m.name = 'factory_fallen_wires';
+    g.add(m);
+  }
   scene.add(g);
   return { graffiti: graf.length, vines: vines.length, weeds: weeds.length };
 }

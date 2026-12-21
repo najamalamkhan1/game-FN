@@ -396,6 +396,27 @@ To look round the map without bots: menu, Custom room, Bots "No bots" (the defau
 - Checked for flicker: shot pairs 2 cm apart showed only edges and texture detail, no z-fighting patches; the
   player's view does not move while standing still. Collision unchanged (785 boxes). Shots: `shots/fixes3`.
 
+## Fake-looking props fixed, dirt heaps, broken metro, a failing bulb (2026-12-21)
+
+Visual only; collision unchanged (785 boxes, spawns identical). Shots: `docs/map-v2/shots/fixes4/`.
+
+- Factory (`factory_v2.js`): cones sun-faded orange with a filthy band and mud at the base (the atlas had them
+  green); bin bags matt, dusty and dirty at the foot; factory drums faded and rusted; overhead cable spans
+  outside the footprint dropped, and new wires (`factory_fallen_wires`) hang off the facades and lie on the ground.
+- Trucks: the box truck's cab is rusted (an uncrushed `wreckedCab`) and leans over on flat tyres; trailers have
+  rusted rims, perished tyres and flat tyres on one side (`world.js`).
+- Barriers: the reflector strips, base slab and caps (v1 detail boxes) are gone in v2; they floated beside the model.
+- Pallets: the v1 box stacks are gone; `pallet.glb` is weathered silver-grey, rotten and mossy, knocked askew.
+- Covered cars: the cover faded, dusty on top with leaves and bird mess, mud splashed up, settled to one side.
+- Rubble (`decay.js`): irregular chunks with the concrete photo in world space instead of flat-coloured
+  dodecahedrons; holes have a dirty edge, no pale rim.
+- Dirt heaps: 34 low mounds (at most 0.42 m) of brown, gravelly earth with clods, on open ground.
+- Metro (`metro_decay.js`): stair walls have broken-off patches and real crack networks (dark core, lit chipped
+  edge); the station floor too; the soot blobs on the stairs are gone. One bare bulb hangs over the platform and
+  flickers, with its glow and light pool drawn (the station is unlit).
+- Footsteps (`audio.js`): a soft heel thud and a quiet grit scuff instead of the clicky noise burst.
+- FPS in the real browser at the south spawn: 32.
+
 ## Phases
 
 0. Baseline ✔

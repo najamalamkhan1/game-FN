@@ -176,9 +176,16 @@ export function playEmpty() {
   if (!ctx) return;
   noise(out(0.3), { dur: 0.03, freq: 4000, type: 'highpass', vol: 0.6 });
 }
+// A boot on gritty concrete: a soft, low heel thud (slow attack, no click), then the sole rolling over grit, a
+// quiet scuff a moment later. Every step a little different, alternating feet slightly left and right.
+let stepSide = 1;
 export function playStep(vol = 0.18) {
   if (!ctx) return;
-  noise(out(vol), { dur: 0.08, freq: 350 + Math.random() * 150, vol: 0.8 });
+  stepSide = -stepSide;
+  const o = out(vol * (0.85 + Math.random() * 0.3), stepSide * 0.12);
+  noise(o, { dur: 0.11 + Math.random() * 0.04, freq: 150 + Math.random() * 70, q: 0.7, attack: 0.009, vol: 1.1 });          // heel
+  tone(o, { f0: 95 + Math.random() * 20, f1: 55, dur: 0.07, vol: 0.35 });                                                    // weight landing
+  noise(o, { dur: 0.09 + Math.random() * 0.05, freq: 1700 + Math.random() * 900, type: 'bandpass', q: 1.4, attack: 0.02, vol: 0.13 + Math.random() * 0.08, delay: 0.025 + Math.random() * 0.02 }); // grit under the sole
 }
 export function playThrow() {
   if (!ctx) return;

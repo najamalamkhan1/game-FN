@@ -106,7 +106,7 @@ export async function addRealProps(scene) {
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
-      const t = MAP_V2 && z0 < 0 ? wreckedCab(T) : T.truck; if (!t) continue; // v2: the two tanker cabs are wrecks
+      const t = MAP_V2 ? (z0 < 0 ? wreckedCab(T) : wreckedCab(T, false)) : T.truck; if (!t) continue; // v2: tanker cabs wrecked, the box truck's cab rusted
       const size = t.box.getSize(new THREE.Vector3()), s = (x1 - x0) / size.x;
       const o = t.scene.clone(true), holder = new THREE.Group();
       const c = t.box.getCenter(new THREE.Vector3());
@@ -114,6 +114,7 @@ export async function addRealProps(scene) {
       holder.add(o); holder.scale.setScalar(s);
       holder.rotation.y = front > 0 ? 0 : Math.PI;
       holder.position.set((x0 + x1) / 2, 0, front > 0 ? z1 : z0);
+      if (MAP_V2 && z0 >= 0) { holder.rotation.z = 0.065; holder.position.y = 0.02; } // flat tyres on one side: leaning over
       root.add(holder);
     }
   }
@@ -128,7 +129,10 @@ export async function addRealProps(scene) {
     for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers()) fit('container_open', a, b, c, d, e, f, { tint: TINT[type] });
   }
   for (const [x, z, t] of FORKLIFTS) fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });
-  for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 });
+  for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) {
+    const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 + (MAP_V2 ? (j - 1) * 0.17 : 0) });
+    if (h && MAP_V2) { h.userData.pallet = true; if (j === 2) { h.rotation.z = 0.09; h.position.y += 0.04; } } // v2: knocked askew, the top one slipped
+  }
 
   // small set dressing along the boundary walls (no collision: all knee-high or flat on the wall)
   const H = 45.6;
@@ -164,7 +168,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); rustDrums(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); rustDrums(root); rotPallets(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 
@@ -246,6 +250,40 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
   });
 }
 
+// v2: pallets left out for years: the wood silver-grey, rotten dark at the ends and the foot, moss in the damp
+function rotPallets(root) {
+  const done = new Map();
+  root.traverse((h) => {
+    if (!h.userData.pallet) return;
+    h.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      if (!done.has(o.material)) {
+        const m = o.material.clone();
+        m.onBeforeCompile = (sh) => {
+          SKY_FILL(sh);
+          sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vPW;\nvoid main() {')
+            .replace('#include <project_vertex>', '#include <project_vertex>\n  vPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vPW;
+float ph(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(ph(i), ph(i + vec2(1, 0)), f.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), f.x), f.y); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.25) * vec3(0.78, 0.76, 0.72);           // weathered silver-grey
+    diffuseColor.rgb *= 0.7 + 0.45 * pn(vPW.xz * vec2(3.0, 40.0)) * pn(vPW.zx * vec2(3.0, 40.0) + 3.0); // grain opened up
+    float rot = smoothstep(0.5, 0.8, pn(vPW.xz * 2.3 + vPW.y * 5.0)) + (1.0 - smoothstep(0.0, 0.18, vPW.y)) * 0.6;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.1), clamp(rot, 0.0, 1.0) * 0.75); // rotten and black where it stays wet
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.25, 0.12), smoothstep(0.62, 0.82, pn(vPW.xz * 1.7 + 9.0)) * 0.6); // moss
+  }`);
+        };
+        m.customProgramCacheKey = () => 'props_pallet_rot';
+        done.set(o.material, m);
+      }
+      o.material = done.get(o.material);
+    });
+  });
+}
+
 // Every copy of a template shares its geometry and material: draw each such pair once as an
 // InstancedMesh instead of once per copy (hundreds of draw calls fewer, same picture).
 function instanceAll(root) {
@@ -286,12 +324,13 @@ const rustMap = () => {
   return rustTex;
 };
 // v2: the truck cab as a battlefield wreck — paint burnt to rust, lights dead, the front pushed in
-function wreckedCab(T) {
-  if (T.truck_wreck !== undefined || !T.truck) return T.truck_wreck;
+function wreckedCab(T, crushed = true) {
+  const key = crushed ? 'truck_wreck' : 'truck_rusty';
+  if (T[key] !== undefined || !T.truck) return T[key];
   const src = T.truck, scene = src.scene.clone(true), box = src.box;
   scene.updateMatrixWorld(true);
   const size = box.getSize(new THREE.Vector3()), unit = size.x / 2.5; // template units per metre
-  const crush = 1.0 * unit, push = 0.55 * unit;
+  const crush = 1.0 * unit, push = crushed ? 0.55 * unit : 0.06 * unit; // rusty: only a dent in the front
   const nz = (a, b, c) => Math.sin(a * 2.7 + b * 1.3) * Math.sin(b * 2.1 - c * 3.3) + 0.5 * Math.sin(a * 6.1 - c * 4.7);
   const mats = new Map(), v = new THREE.Vector3(), inv = new THREE.Matrix4();
   scene.traverse((o) => {
@@ -323,8 +362,8 @@ function wreckedCab(T) {
     });
     if (o.material.length === 1) o.material = o.material[0];
   });
-  T.truck_wreck = { scene, box };
-  return T.truck_wreck;
+  T[key] = { scene, box };
+  return T[key];
 }
 
 // drop large triangles lying in an end plane of the mesh's long axis (an end wall panel); the

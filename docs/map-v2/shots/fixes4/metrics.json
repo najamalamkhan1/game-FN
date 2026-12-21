@@ -1,0 +1,43 @@
+{
+  "label": "fixes4",
+  "query": "",
+  "metrics": {
+    "truck": {
+      "calls": 267,
+      "triangles": 1386837
+    },
+    "dirt": {
+      "calls": 262,
+      "triangles": 1367123
+    },
+    "barrier": {
+      "calls": 191,
+      "triangles": 1083981
+    },
+    "car": {
+      "calls": 211,
+      "triangles": 1317396
+    },
+    "cones_bags": {
+      "calls": 155,
+      "triangles": 1190393
+    },
+    "pallets": {
+      "calls": 268,
+      "triangles": 1434140
+    },
+    "metro_stairs": {
+      "calls": 168,
+      "triangles": 1103928
+    },
+    "metro_bulb": {
+      "calls": 286,
+      "triangles": 1437353
+    },
+    "metro_wall": {
+      "calls": 181,
+      "triangles": 1208677
+    }
+  },
+  "errors": []
+}

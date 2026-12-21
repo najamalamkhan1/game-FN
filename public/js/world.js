@@ -267,7 +267,12 @@ function addProps(scene, keep) {
   const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.4, 32); wheelGeo.rotateZ(Math.PI / 2);
   const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.43, 24); rimGeo.rotateZ(Math.PI / 2);
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); keep(o); return o; };
-  const wheel = (x, z) => { const w = new THREE.Mesh(wheelGeo, tire); w.position.set(x, 0.52, z); keep(w); const r = new THREE.Mesh(rimGeo, rim); r.position.copy(w.position); keep(r); };
+  if (MAP_V2) { rim.color.setHex(0x5a4031); rim.roughness = 0.9; rim.metalness = 0.2; rim.map = surface('rusty_painted_metal'); tire.color.setHex(0x1b1a19); } // v2: rims rusted, rubber perished
+  const wheel = (x, z) => { // v2: the tyres on the -x side are flat, sagging on the ground
+    const flat = MAP_V2 && x < wheelSide; const w = new THREE.Mesh(wheelGeo, tire); w.position.set(x, flat ? 0.43 : 0.52, z);
+    if (flat) w.scale.set(1.08, 0.83, 1); keep(w);
+    const r = new THREE.Mesh(rimGeo, rim); r.position.copy(w.position); if (flat) r.position.y += 0.03; keep(r); };
+  let wheelSide = 0;
   for (const b of MAP_BOXES) {
     const [x0, y0, z0, x1, y1, z1, t] = b;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -295,6 +300,7 @@ function addProps(scene, keep) {
         }
         box(.7,.18,.68,dark,cx,3.48,cz);
       }                                                  // box container: real model in props.js
+      wheelSide = cx;
       box(1.2, 0.35, len, dark, cx, 0.95, cz);                // chassis rails
       for (const zz of [z0 + 1.2, z0 + 2.4, z1 - 2.4]) { wheel(cx - 1.0, zz); wheel(cx + 1.0, zz); }
       box(2.3, 0.5, 0.1, dark, cx, 0.6, z0 + 0.05); box(2.3, 0.5, 0.1, dark, cx, 0.6, z1 - 0.05); // bumpers

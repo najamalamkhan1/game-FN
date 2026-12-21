@@ -122,7 +122,9 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     if (kind === 'spall') { // the hole in the road: grey crushed base course, darker towards the middle, never green
       mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); vec2 c = vMapUv * 2.0 - floor(vMapUv * 2.0) - 0.5;
-    diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.15) * vec3(0.92, 0.9, 0.87) * mix(0.68, 1.0, smoothstep(0.05, 0.4, length(c))); }`); };
+    diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.15) * vec3(0.92, 0.9, 0.87) * mix(0.68, 1.0, smoothstep(0.05, 0.4, length(c)));
+    diffuseColor.rgb = min(diffuseColor.rgb, vec3(0.3, 0.29, 0.275));           // no pale rim: the broken edge is as dirty as the road
+    diffuseColor.a = smoothstep(0.12, 0.7, diffuseColor.a); }`); };
       mat.customProgramCacheKey = () => 'decay_spall_ground';
     }
     for (let v = 0; v < 4; v++) {
@@ -180,18 +182,43 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       const gx = axis === 'x' ? plane + sgn * 0.5 : a, gz = axis === 'x' ? a : plane + sgn * 0.5;
       rubble.push([gx, gz, 1.0, 12, true]);
     }
-  const chunkGeo = new THREE.DodecahedronGeometry(1, 0);
-  const brick = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), conc = brick; // per-chunk colour below
+  // irregular broken pieces, textured with the factory's concrete photo in world space (no flat plastic colour)
+  let rs = 321; const rr = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 4294967296; };
+  const rock = (g, amt) => { // pushed in and out per vertex: every piece broken differently
+    g = g.toNonIndexed(); const p = g.attributes.position, v = new THREE.Vector3(), seen = new Map();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); const key = v.toArray().map((a) => a.toFixed(3)).join();
+      if (!seen.has(key)) seen.set(key, 1 + (rr() - 0.5) * 2 * amt);
+      v.multiplyScalar(seen.get(key)); p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals(); return g;
+  };
+  const chunkGeos = { conc: rock(new THREE.IcosahedronGeometry(1, 1), 0.28), brick: rock(new THREE.BoxGeometry(1.6, 0.9, 1, 2, 1, 2), 0.12) };
+  const ctex = loader.load('/models/mapv2/factory_concrete.jpg');
+  ctex.colorSpace = THREE.SRGBColorSpace; ctex.wrapS = ctex.wrapT = THREE.RepeatWrapping; ctex.anisotropy = 4;
+  const chunkMat = (key) => {
+    const m = new THREE.MeshLambertMaterial({ map: ctex });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+  { mat4 mi = modelMatrix * instanceMatrix; vec3 wp = (mi * vec4(position, 1.0)).xyz, an = abs(normalize(mat3(mi) * normal));
+    vMapUv = (an.y > max(an.x, an.z) ? wp.xz : an.x > an.z ? wp.zy : wp.xy) * ${key === 'brick' ? '1.6' : '0.9'}; }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.2) * 1.5;`);
+    };
+    m.customProgramCacheKey = () => 'decay_rubble_tex_' + key;
+    return m;
+  };
+  const brick = chunkMat('brick'), conc = chunkMat('conc');
   const chunks = { brick: [], conc: [] };
   for (const [cx, cz, spread, n, isBrick] of rubble) for (let k = 0; k < n; k++) {
     const r = spread * Math.sqrt(rnd()), t = rnd() * Math.PI * 2, x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r;
     if (!inMap(x, z) || blocked(x, z, 0)) continue;
-    const s = range(0.05, 0.2) * (1 - 0.5 * r / spread);
+    const s = range(0.035, 0.13) * (1 - 0.5 * r / spread); // broken pieces, not boulders
     (isBrick && rnd() < 0.7 ? chunks.brick : chunks.conc).push([x, z, s]);
   }
   for (const [key, mat] of [['brick', brick], ['conc', conc]]) {
     const list = chunks[key]; if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(chunkGeo, mat, list.length);
+    const mesh = new THREE.InstancedMesh(chunkGeos[key], mat, list.length);
     const e = new THREE.Euler(), col = new THREE.Color();
     list.forEach(([x, z, s], i) => {
       q.setFromEuler(e.set(rnd() * 3, rnd() * 3, rnd() * 3));
@@ -199,7 +226,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       q.setFromEuler(e.set(range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3))); // lying flat-ish, not balanced on a point
       mesh.setMatrixAt(i, m4.compose(v3.set(x, s * h * 0.6, z), q, new THREE.Vector3(s * range(1, 1.9), s * h, s * range(0.8, 1.5))));
       const k = range(0.55, 1); // dusty, sooted, never clean
-      mesh.setColorAt(i, key === 'brick' ? col.setRGB(0.42 * k, 0.24 * k, 0.18 * k) : col.setRGB(0.26 * k, 0.255 * k, 0.25 * k)); // gravel and base course, as dark as the road
+      mesh.setColorAt(i, key === 'brick' ? col.setRGB(0.5 * k, 0.27 * k, 0.19 * k) : col.setRGB(0.36 * k, 0.35 * k, 0.33 * k)); // dusty brick, grey concrete
     });
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = `decay_rubble_${key}`;
     mesh.computeBoundingSphere();
@@ -213,7 +240,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     const tex = loader.load('/models/mapv2/decals/asphalt_chunk.jpg');
     tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.repeat.set(0.35, 0.35);
     const top = new THREE.MeshLambertMaterial({ map: tex, color: 0xffffff });
-    const edge = new THREE.MeshLambertMaterial({ color: 0x9a9893, flatShading: true }); // the broken edge: grey base course
+    const edge = new THREE.MeshLambertMaterial({ color: 0x57544f, flatShading: true }); // the broken edge: dirty grey base course
     const shapes = [];
     for (let v = 0; v < 4; v++) { // four broken outlines, 1 m across before scaling
       const sh = new THREE.Shape(), n = 5 + v, pts = [];
@@ -279,4 +306,82 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       propRoot.add(holder);
     }
   }
+  dirtPiles(scene, loader);
+}
+
+// ---------------------------------------------------------------- heaps of earth and spoil, dumped and washed flat
+// Low mounds (0.15..0.42 m, under the 0.5 m rule), a ragged outline that sinks into the ground, gravelly brown
+// earth with damp dark at the foot and a few stones; on open ground, in corners and along the walls.
+function dirtPiles(scene, loader) {
+  let ds = 2024; const dr = () => { ds = (ds * 1664525 + 1013904223) >>> 0; return ds / 4294967296; };
+  const dg = (a, b) => a + (b - a) * dr();
+  const spots = [];
+  for (let k = 0; k < 400 && spots.length < 34; k++) {
+    const x = dg(-44.5, 44.5), z = dg(-44.5, 44.5), R = dg(0.55, 1.05);
+    if (!outside(x, z) || blocked(x, z, R * 0.9) || spots.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + R + 2)) continue;
+    spots.push([x, z, R, dg(0.24, 0.33)]); // the shape peaks at 1.25 H: under 0.42 m
+  }
+  const geos = [];
+  for (let v = 0; v < 3; v++) { // three heap shapes, 1 m radius before scaling
+    const g = new THREE.CircleGeometry(1.25, 40, 0, Math.PI * 2); g.rotateX(-Math.PI / 2);
+    const seg = new THREE.PlaneGeometry(2.5, 2.5, 26, 26).rotateX(-Math.PI / 2);
+    const p = seg.attributes.position, o = [dg(0, 9), dg(0, 9)];
+    const n2 = (x, z) => Math.sin(x * 2.1 + o[0]) * Math.cos(z * 1.7 + o[1]) * 0.5 + Math.sin(x * 4.3 - z * 3.1 + o[0]) * 0.3 + Math.sin(x * 9.1 + z * 7.7 + o[1]) * 0.18 + Math.sin(x * 17.3 - z * 13.1) * 0.08;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), th = Math.atan2(z, x);
+      const edge = 0.82 + 0.16 * Math.sin(th * 3 + o[0]) + 0.08 * Math.sin(th * 7 + o[1]);   // ragged outline
+      const r = Math.hypot(x, z) / edge;
+      const h = r < 1 ? Math.pow(1 - r * r, 0.9) * (0.92 + 0.3 * n2(x, z)) + 0.07 * n2(x * 3, z * 3) * (1 - r) : -0.04 - 0.1 * (r - 1); // lumpy, dumped from a bucket
+      p.setY(i, Math.max(-0.06, h));
+    }
+    seg.computeVertexNormals(); geos.push(seg); g.dispose();
+  }
+  const tex = loader.load('/models/mapv2/decals/asphalt_chunk.jpg');
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8;
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDW;\nvarying vec3 vDN;\nvoid main() {')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vDW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; vMapUv = vDW.xz * 1.4;\n  vDN = normalize(mat3(modelMatrix * instanceMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vDW;
+varying vec3 vDN;
+float dh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float dn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dh(i), dh(i + vec2(1, 0)), f.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), f.x), f.y); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    vec3 earth = mix(vec3(0.2, 0.16, 0.12), vec3(0.3, 0.25, 0.19), dn(vDW.xz * 1.3)) * (0.35 + 1.3 * l); // gravelly brown earth, the photo's grit kept
+    earth *= 0.75 + 0.45 * dn(vDW.xz * 7.0) * dn(vDW.xz * 19.0 + 3.0);
+    earth = mix(earth, vec3(0.2, 0.17, 0.13), (1.0 - smoothstep(0.0, 0.12, vDW.y)) * 0.6);           // damp at the foot
+    earth = mix(earth, earth * vec3(0.85, 0.92, 0.7), smoothstep(0.7, 0.9, dn(vDW.xz * 2.0 + 7.0)) * 0.35); // a little green
+    vec3 nn = normalize(vDN);
+    earth *= mix(0.55, 1.08, smoothstep(0.3, 0.95, nn.y)) * (0.9 + 0.2 * smoothstep(-0.5, 0.8, nn.x * 0.6 + nn.z * 0.4)); // the slopes darker: reads as a heap in the shade too
+    diffuseColor.rgb = earth;
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'decay_dirt';
+  const lists = [[], [], []];
+  spots.forEach((sp) => lists[Math.floor(dr() * 3)].push(sp));
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  lists.forEach((list, v) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(geos[v], mat, list.length);
+    list.forEach(([x, z, R, H], i) => mesh.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0.005, z), q.setFromAxisAngle(up, dr() * 6.3), new THREE.Vector3(R * dg(0.8, 1.2), H, R))));
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = `decay_dirt_${v}`;
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+  });
+  // clods and stones on the heaps and round their foot
+  const clodGeo = new THREE.IcosahedronGeometry(1, 0), clods = [];
+  for (const [x, z, R, H] of spots) for (let k = 0; k < 14; k++) {
+    const t = dr() * 6.3, r = R * Math.sqrt(dr()) * 1.15, rr = Math.min(1, r / (R * 0.85));
+    clods.push([x + Math.cos(t) * r, Math.max(0, (1 - rr * rr) * H * 0.85), z + Math.sin(t) * r, dg(0.03, 0.09)]);
+  }
+  const cm = new THREE.InstancedMesh(clodGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), clods.length);
+  const e = new THREE.Euler(), col = new THREE.Color();
+  clods.forEach(([x, y, z, s], i) => {
+    cm.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(dr() * 3, dr() * 3, dr() * 3)), new THREE.Vector3(s, s * 0.7, s * dg(0.8, 1.3))));
+    const k = dg(0.6, 1); cm.setColorAt(i, dr() < 0.6 ? col.setRGB(0.24 * k, 0.19 * k, 0.14 * k) : col.setRGB(0.33 * k, 0.32 * k, 0.3 * k));
+  });
+  cm.castShadow = true; cm.receiveShadow = true; cm.name = 'decay_dirt_clods'; cm.computeBoundingSphere();
+  scene.add(cm);
 }

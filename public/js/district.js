@@ -46,7 +46,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         else detail(0x90918a,x+k*(X-x),1.32,Z+.04,.055,2.4,.06);
       }
     }
-    if(type==='barrier'){
+    if(type==='barrier'&&!MAP_V2){ // v2: the concrete barrier model stands on the ground by itself
       detail(0x74716a,(x+X)/2,.14,(z+Z)/2,X-x+.08,.28,Z-z+.35);
       for(const f of [.2,.8])detail(0x363433,x+(X-x)*f,Y+.025,(z+Z)/2,.14,.055,.13);
     }
@@ -81,13 +81,13 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     }
   }
   // Repeated pallet stacks and timber slats, batched by finish.
-  for(const [x,z] of [[-3,4],[12,6],[16,-18],[20,26],[-10,29],[38,-12],[-32,6],[2,16]]){
+  if(!MAP_V2)for(const [x,z] of [[-3,4],[12,6],[16,-18],[20,26],[-10,29],[38,-12],[-32,6],[2,16]]){ // v2: pallet.glb (props.js)
     for(let j=0;j<3;j++){
       for(const dx of [-.54,0,.54])detail(0x69472c,x+dx,.075+j*.16,z,.12,.12,1.08);
       for(let k=0;k<6;k++)detail(0x98734a,x,.14+j*.16,z-.47+.19*k,1.28,.04,.16);
     }
   }
-  for(const b of MAP_BOXES.filter(b=>b[6]==='barrier')){
+  if(!MAP_V2)for(const b of MAP_BOXES.filter(b=>b[6]==='barrier')){ // v2: no reflector strips (they hung in the air beside the model)
     for(const z of [b[2]-.01,b[5]+.01])for(let x=b[0]+.4;x<b[3];x+=1.1)
       detail(0xae7b27,x,.85,z,.55,.14,.03);
   }
@@ -154,13 +154,14 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     const bounds=new THREE.Box3().setFromObject(car,true);
     const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
     car.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z));
-    car.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.material.metalness=.18;}});
+    car.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.material.metalness=.18;if(MAP_V2)coverWear(o.material);}});
     for(const [x,y,z,X,Y,Z,type] of MAP_BOXES){
       if(type!=='wreck')continue;
       const holder=new THREE.Group();holder.add(car.clone());
       holder.scale.set((X-x)/size.x,(Y-y)/size.y,(Z-z)/size.z);
       holder.position.set((x+X)/2,0,(z+Z)/2);
       holder.rotation.y=z<0?Math.PI:0;
+      if(MAP_V2){holder.rotation.z=(x>0?1:-1)*.035;holder.rotation.x=.02;holder.position.y=-.03;} // v2: tyres gone flat, settled to one side
       outside.push(holder);scene.add(holder);
     }
     renderer.shadowMap.needsUpdate=true;
@@ -313,4 +314,31 @@ function backdrop(scene) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), groundMat);
     g.rotation.x = -Math.PI / 2; g.position.set(x, -0.05, z); scene.add(g);
   }
+}
+
+// v2: the cover over the wrecked cars has stood out for years: the fabric bleached and grey, dust and grime
+// settled on every upward surface, dead leaves and bird mess on the roof, mud splashed up from the ground
+function coverWear(m){
+  if(m.userData.coverWear)return; m.userData.coverWear=true;
+  m.roughness=1;m.metalness=0;
+  m.onBeforeCompile=(sh)=>{
+    sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vCW;\nvarying vec3 vCN;\nvoid main() {')
+      .replace('#include <project_vertex>','#include <project_vertex>\n  vCW=(modelMatrix*vec4(transformed,1.0)).xyz;\n  vCN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vCW;
+varying vec3 vCN;
+float ch2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float cn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ch2(i),ch2(i+vec2(1,0)),f.x),mix(ch2(i+vec2(0,1)),ch2(i+vec2(1,1)),f.x),f.y);}
+float cf2(vec2 p){return .55*cn2(p)+.3*cn2(p*2.3+5.)+.15*cn2(p*5.1+1.);}
+void main() {`).replace('#include <map_fragment>',`#include <map_fragment>
+  { vec3 n=normalize(vCN); float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+    diffuseColor.rgb=mix(vec3(l),diffuseColor.rgb,.45)*.95+.03;                          // faded towards grey
+    float up=smoothstep(.15,.85,n.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.28,.24)*(.75+.4*cf2(vCW.xz*3.)),up*(.3+.35*cf2(vCW.xz*.9)));    // dust
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.17,.1),up*smoothstep(.62,.8,cf2(vCW.xz*2.2+4.))*.8);           // dead leaves
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.68,.62),up*step(.985,ch2(floor(vCW.xz*14.)))*.7);               // bird mess
+    diffuseColor.rgb*=1.-.4*(1.-smoothstep(.0,.55,vCW.y))*(.6+.4*cf2(vCW.xz*6.+vCW.y*3.));                         // mud splashed up
+    diffuseColor.rgb*=1.-.3*smoothstep(.55,.85,cf2(vec2(vCW.x+vCW.z,vCW.y*2.)*1.7))*(1.-up);                     // rain streaks
+  }`);
+  };
+  m.customProgramCacheKey=()=>'covered_car_wear';
 }
