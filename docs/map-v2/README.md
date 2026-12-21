@@ -440,6 +440,14 @@ Shots: `docs/map-v2/shots/fixes5/`.
   strips gone and the rest rusted black, more debris.
 - FPS in the real browser at the south-west spawn: 33. No console errors.
 
+## The old map deleted (2026-12-21)
+
+At the user's request the old map is gone: no `?map=v1`, no `MAP_V2` flag. Removed from the client: the old paving
+batch and its textures (`district/nor_gl.jpg`, `district/Rough.jpg`), the canvas skyline (`backdrop`), the old
+barrier, pallet, wall-pilaster, ground-line and hall detail boxes, the vertex-coloured cable drums and the contact
+shadow squares in `yard.js`. The tables below still compare with v1 as it was; the old map is in git history before
+this date. Collision is unchanged (786 boxes).
+
 ## Phases
 
 0. Baseline ✔

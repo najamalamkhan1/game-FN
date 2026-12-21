@@ -92,8 +92,8 @@ export function buildWorld(scene, renderer) {
   const meshes = [];
   const meshesFor = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); meshes.push(m); };
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
-  if (MAP_V2) { CUSTOM.add('boundary'); CUSTOM.add('warehouse'); } // drawn by mapv2/ground.glb and mapv2/hall.glb
-  const modelled = new Set(MAP_V2 ? hollowContainers().flatMap((s) => s.boxes) : []); // v2: container model (props.js)
+  CUSTOM.add('boundary'); CUSTOM.add('warehouse'); // drawn by mapv2/ground.glb and mapv2/hall.glb
+  const modelled = new Set(hollowContainers().flatMap((s) => s.boxes)); // v2: container model (props.js)
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
   addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   const batches=new Map();
@@ -113,7 +113,7 @@ export function buildWorld(scene, renderer) {
     if(type==='bin')mat.color.set(0x607665);
     if(type==='cont_green')mat.color.set(0x879587);
     if(type==='crate')mat.color.set(0xc2b7a8);
-    if(MAP_V2)entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
+    entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
     const mesh = new THREE.Mesh(boxGeometry(list, st.tile, st.perBox), mat);
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
@@ -267,9 +267,9 @@ function addProps(scene, keep) {
   const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.4, 32); wheelGeo.rotateZ(Math.PI / 2);
   const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.43, 24); rimGeo.rotateZ(Math.PI / 2);
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); keep(o); return o; };
-  if (MAP_V2) { rim.color.setHex(0x3a2a20); rim.roughness = 0.95; rim.metalness = 0.1; tire.color.setHex(0x1b1a19); } // v2: rims rusted dark, rubber perished // v2: rims rusted, rubber perished
+  rim.color.setHex(0x3a2a20); rim.roughness = 0.95; rim.metalness = 0.1; tire.color.setHex(0x1b1a19); // rims rusted dark, rubber perished
   const wheel = (x, z) => { // v2: the tyres on the -x side are flat, sagging on the ground
-    const flat = MAP_V2 && x < wheelSide; const w = new THREE.Mesh(wheelGeo, tire); w.position.set(x, flat ? 0.43 : 0.52, z);
+    const flat = x < wheelSide; const w = new THREE.Mesh(wheelGeo, tire); w.position.set(x, flat ? 0.43 : 0.52, z);
     if (flat) w.scale.set(1.08, 0.83, 1); keep(w);
     const r = new THREE.Mesh(rimGeo, rim); r.position.copy(w.position); if (flat) r.position.y += 0.03; keep(r); };
   let wheelSide = 0;
@@ -284,7 +284,7 @@ function addProps(scene, keep) {
       const top = new THREE.Mesh(lidGeo, lid); top.rotation.x = -Math.PI / 2; top.position.set(cx, y0 + 0.9, cz); keep(top);
     } else if (t === 'truck_trailer') {
       const len = z1 - z0;
-      if(z0<0&&MAP_V2){ wreckedTanker(keep,cx,z0,z1,n++);continue; }
+      if(z0<0){ wreckedTanker(keep,cx,z0,z1,n++);continue; }
       else if(z0<0){
         const tankMat=trailerMat.clone();tankMat.map=surface('worn_corrugated_iron');
         tankMat.color.setHex(0xb5997d);
@@ -331,6 +331,6 @@ function addProps(scene, keep) {
 }
 
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
-import {district, MAP_V2} from './district.js';
+import {district} from './district.js';
 import { entranceWear } from './metro_decay.js';
 import {addRealProps, isSolidContainer, hollowContainers} from './props.js';

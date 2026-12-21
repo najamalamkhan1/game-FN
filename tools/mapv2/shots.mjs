@@ -1,7 +1,6 @@
 // Renders the map from 12 fixed camera points, so every Map v2 phase can be compared with the baseline.
 //   node tools/mapv2/shots.mjs <label> [query]
-//   e.g. node tools/mapv2/shots.mjs mylabel         -> docs/map-v2/shots/mylabel/*.jpg + metrics.json (map v2, the default)
-//        node tools/mapv2/shots.mjs old map=v1      -> same points on the old map (?map=v1)
+//   e.g. node tools/mapv2/shots.mjs mylabel         -> docs/map-v2/shots/mylabel/*.jpg + metrics.json 
 // Renders headless (software GL), so it is for pictures and draw-call/triangle counts, not for FPS.
 import { chromium } from '../../../Industrial-District/test/node_modules/playwright-core/index.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';

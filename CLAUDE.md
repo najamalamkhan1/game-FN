@@ -3,20 +3,17 @@
 Browser multiplayer FPS. The map is called Abandoned Factory. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
 Client: Three.js r170 in `public/js`. Shared map, weapons and physics in `shared/`.
 
-## The new map (map v2) is the default
+## The map (map v2) is the only map
 
-Since 2026-12-19 the realistic rebuild of the map (map v2) is what the game shows: http://localhost:3000
-The old map is still there for comparison with `?map=v1`: http://localhost:3000/?map=v1
-
-The flag is read in `public/js/district.js` and `public/js/props.js` (`MAP_V2` is true unless `?map=v1`).
-When a developer pulls and asks where the old map went, tell them `?map=v1`.
+The realistic rebuild (map v2) is the only map: http://localhost:3000
+The old map (`?map=v1`, the `MAP_V2` flag) was deleted on 2026-12-21 at the user's request; it is in git history
+before that date. When a developer pulls and asks where the old map went, tell them that.
 
 ## Rules for map v2 work
 
-- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 785 boxes); server and client
+- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 786 boxes); server and client
   share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
   2026-12-21), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
-- Keep v2 code behind `MAP_V2` (`if (MAP_V2) ...`), so `?map=v1` still shows the old map.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.
 - Plan, phases, checks, FPS numbers and screenshots: `docs/map-v2/README.md`. Read it before changing
@@ -41,8 +38,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 
 ## Checking a change
 
-- Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/` (add `map=v1`
-  for the old map).
+- Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/`.
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

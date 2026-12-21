@@ -1,4 +1,4 @@
-// Industrial District. Ground elevation 0, station platform -5.
+// Abandoned Factory (once called Industrial District). Ground elevation 0, station platform -5.
 export const MAP_HALF=46, SKY_COLOR=0xb8d4e2, PLATFORM=-5;
 export const MAP_BOXES=[];
 function box(x,z,w,d,h,type='proxy',y=0){

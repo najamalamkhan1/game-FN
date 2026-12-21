@@ -8,7 +8,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
 
-const MAP_V2 = new URLSearchParams(globalThis.location?.search ?? '').get('map') !== 'v1'; // v2 is the default
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
   'cement_bag', 'plastic_crate_01', 'street_lamp_01'];
@@ -106,7 +105,7 @@ export async function addRealProps(scene) {
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
-      const t = MAP_V2 ? (z0 < 0 ? wreckedCab(T) : wreckedCab(T, false)) : T.truck; if (!t) continue; // v2: tanker cabs wrecked, the box truck's cab rusted
+      const t = z0 < 0 ? wreckedCab(T) : wreckedCab(T, false); if (!t) continue; // v2: tanker cabs wrecked, the box truck's cab rusted
       const size = t.box.getSize(new THREE.Vector3()), s = (x1 - x0) / size.x;
       const o = t.scene.clone(true), holder = new THREE.Group();
       const c = t.box.getCenter(new THREE.Vector3());
@@ -114,11 +113,11 @@ export async function addRealProps(scene) {
       holder.add(o); holder.scale.setScalar(s);
       holder.rotation.y = front > 0 ? 0 : Math.PI;
       holder.position.set((x0 + x1) / 2, 0, front > 0 ? z1 : z0);
-      if (MAP_V2 && z0 >= 0) { holder.rotation.z = 0.065; holder.position.y = 0.02; } // flat tyres on one side: leaning over
+      if (z0 >= 0) { holder.rotation.z = 0.065; holder.position.y = 0.02; } // flat tyres on one side: leaning over
       root.add(holder);
     }
   }
-  if (MAP_V2 && T.container) { // open containers: the same model without its doors, open at both ends
+  if (T.container) { // open containers: the same model without its doors, open at both ends
     const open = T.container.scene.clone(true);
     open.traverse((o) => {
       if (!o.isMesh) return;
@@ -130,11 +129,11 @@ export async function addRealProps(scene) {
   }
   for (const [x, z, t] of FORKLIFTS) {
     const h = fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });
-    if (h && MAP_V2) { h.userData.wreckPaint = true; h.rotation.x = 0.035 * t; h.position.y -= 0.03; } // v2: abandoned, a tyre gone flat
+    if (h) { h.userData.wreckPaint = true; h.rotation.x = 0.035 * t; h.position.y -= 0.03; } // v2: abandoned, a tyre gone flat
   }
   for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) {
-    const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 + (MAP_V2 ? (j - 1) * 0.17 : 0) });
-    if (h && MAP_V2) { h.userData.pallet = true; if (j === 2) { h.rotation.z = 0.09; h.position.y += 0.04; } } // v2: knocked askew, the top one slipped
+    const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 + (j - 1) * 0.17 });
+    if (h) { h.userData.pallet = true; if (j === 2) { h.rotation.z = 0.09; h.position.y += 0.04; } } // v2: knocked askew, the top one slipped
   }
 
   // small set dressing along the boundary walls (no collision: all knee-high or flat on the wall)
@@ -171,7 +170,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); rustDrums(root); rotPallets(root); rustWrecks(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  { addDecay(scene, T, root); lambertAll(root); rustDrums(root); rotPallets(root); rustWrecks(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 
