@@ -18,6 +18,30 @@ const DAMP = `
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.7, 0.48), clamp(dm, 0.0, 1.0) * (1.0 - abs(nW.y)));
     diffuseColor.rgb *= 0.72 + 0.28 * fn(vec2(u * 0.18, vFW.y * 0.12) + 9.0); } // decades of dirt, in big patches`;
 
+// shell craters in the walls below the collapse: the face blown off in a ragged patch, rough and dark inside,
+// a charred rim and cracks running out (painted: the walls stay solid, as their collision is)
+const CRATER = `
+  { float u = along(vFW, nW); vec2 cc = floor(vec2(u / 3.5, vFW.y / 3.0));
+    if (vFW.y > 0.6 && vFW.y < 8.0 && fh(cc + 13.0) < 0.3 && abs(nW.y) < 0.5) {
+      vec2 q = (fract(vec2(u / 3.5, vFW.y / 3.0)) - 0.5 - (vec2(fh(cc + 2.0), fh(cc + 4.0)) - 0.5) * 0.35) * vec2(3.5, 3.0);
+      float r = 0.45 + 0.7 * fh(cc + 6.0), k = length(q) / r + (fn(q * 3.5 + cc) - 0.5) * 0.55;
+      float crack = (1.0 - smoothstep(0.0, 0.05, abs(fn(vec2(atan(q.y, q.x) * 2.5, length(q) * 0.8) + cc) - 0.5) * 0.35)) * (1.0 - smoothstep(1.2, 2.6, k));
+      if (k < 1.0) diffuseColor.rgb *= mix(0.12, 0.38, fn(q * 9.0) * fn(q * 23.0 + 3.0)) * (0.45 + 0.55 * k); // the face gone: deep, broken, sooty
+      else diffuseColor.rgb *= max(0.12, 1.0 - 0.75 * (1.0 - smoothstep(1.0, 1.7, k)) - 0.6 * crack);
+    } }`;
+
+// the roller shutters: rusted through, slats dented, one corner torn up with the dark room behind
+const SHUTTER = `
+  float u = along(vFW, nW), y = vFW.y;
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.75, vec3(0.34, 0.18, 0.08) * (0.55 + 0.7 * fn(vec2(u, y) * 6.0)), smoothstep(0.35, 0.65, fn(vec2(u * 0.9, y * 1.6))) * 0.85);
+  diffuseColor.rgb *= 1.0 - 0.45 * step(0.82, fh(vec2(floor(y / 0.12), floor(u / 1.5)))) ;          // dented slats
+  diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.55, 0.8, fn(vec2(u * 3.0, y * 0.25))) ;              // rust run-off
+  float cell = floor(u / 4.0), side = fh(vec2(cell, 3.0)) < 0.5 ? fract(u / 4.0) : 1.0 - fract(u / 4.0);
+  float tear = (0.35 + 0.5 * fh(vec2(cell, 7.0))) * (1.0 - side * 1.6) * 2.2 + (fn(vec2(u * 3.0, cell)) - 0.5) * 0.35 - y;
+  if (fh(vec2(cell, 9.0)) < 0.75 && tear > 0.0) diffuseColor.rgb = vec3(0.03, 0.028, 0.025);       // torn open: dark inside
+  else if (fh(vec2(cell, 9.0)) < 0.75 && tear > -0.12) diffuseColor.rgb = vec3(0.4, 0.27, 0.16) * 0.8; // the curled bright edge
+  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 0.0) * 0.8;`;
+
 const DAMAGE = /* glsl */ `
 varying vec3 vFW;
 varying vec3 vFN;
@@ -109,7 +133,8 @@ export function factoryV2(root, westFace) {
     const kind = /Windows/.test(name) ? 'glass'
       : /^Concrete/.test(name) ? 'concrete'
       : /^(Building|Brickwork)/.test(name) ? 'wall'
-      : /^(RustyMetal|RoofingIron|GarageDoor|WaterTower|Pipes)/.test(name) ? 'metal' : 'plain';
+      : /^GarageDoor/.test(name) ? 'shutter'
+      : /^(RustyMetal|RoofingIron|WaterTower|Pipes)/.test(name) ? 'metal' : 'plain';
     const c = m.material.clone();
     const kerb = name.startsWith('Concrete02');
     if (kind !== 'plain' && kind !== 'glass') c.side = THREE.DoubleSide; // where the top fell in, the inside shows
@@ -119,7 +144,7 @@ export function factoryV2(root, westFace) {
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       let f = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {
   if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;
-  if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.4) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
+  if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.6) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
       let body = '';
       const n = 'vec3 nW = normalize(vFN);';
       if (kind === 'concrete') body = `${n}
@@ -129,9 +154,10 @@ export function factoryV2(root, westFace) {
   float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   tc = mix(vec3(dot(tc, vec3(0.3, 0.59, 0.11))), tc, 0.3);          // the photo is warm; this concrete is grey
   diffuseColor.rgb = tc * (0.35 + 0.75 * L);
-  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}`;
-      else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}`;
+  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}`;
+      else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}`;
       else if (kind === 'metal') body = `${n}\n  diffuseColor.rgb *= 1.0 - 0.8 * battle(vFW, nW, 0.0);`;
+      else if (kind === 'shutter') body = `${n}${SHUTTER}`;
       else if (kind === 'glass') body = `${n}
   vec2 pc = vec2(along(vFW, nW) / 1.3, vFW.y / 1.1), pf = fract(pc);
   float pane = fh(floor(pc));
@@ -145,7 +171,7 @@ export function factoryV2(root, westFace) {
       if (kind !== 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2b_${kind}${kerb ? '_k' : ''}`;
+    c.customProgramCacheKey = () => `factoryv2c_${kind}${kerb ? '_k' : ''}`;
     done.set(m.material, c);
     m.material = c;
   });

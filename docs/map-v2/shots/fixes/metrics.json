@@ -1,0 +1,31 @@
+{
+  "label": "fixes",
+  "query": "",
+  "metrics": {
+    "wall-south-was-door": {
+      "calls": 106,
+      "triangles": 756817
+    },
+    "wall-north-was-door": {
+      "calls": 110,
+      "triangles": 773176
+    },
+    "gap-mouth": {
+      "calls": 340,
+      "triangles": 1473787
+    },
+    "shutter": {
+      "calls": 212,
+      "triangles": 1148197
+    },
+    "city-east": {
+      "calls": 116,
+      "triangles": 832001
+    },
+    "city-north": {
+      "calls": 133,
+      "triangles": 822467
+    }
+  },
+  "errors": []
+}

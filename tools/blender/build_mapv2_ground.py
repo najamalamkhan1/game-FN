@@ -115,7 +115,8 @@ wall_mats = {'brick': (BRICK, 2.8, 2.8), 'concrete': (CONCRETE, 3, 3), 'coping':
 
 T_IN, BODY_IN, PLINTH, BODY_TOP, TOP = 0.3, 0.22, 0.4, 4.7, 5.0
 # cut-outs per wall, keyed by (axis the wall runs along, side): (u0, u1, kind)
-CUTS = {('z', 1): [(-5.0, 5.0, 'gate')], ('x', -1): [(-30.6, -29.4, 'door')], ('x', 1): [(19.4, 20.6, 'door')]}
+# the two pedestrian doors (south x -30, north x 20) were removed on 2026-12-21 at the user's request: plain wall there now
+CUTS = {('z', 1): [(-5.0, 5.0, 'gate')]}
 
 for b in M.boxes_of(data, 'boundary'):
     (bx0, _, bz0), (bx1, _, bz1) = b['min'], b['max']

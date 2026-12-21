@@ -110,12 +110,29 @@ export function cityDamage(city) {
     float dep = (2.0 + 7.0 * ch(vec2(bc, 8.1))) * (0.45 + 0.55 * cn(vec2(vAl * 0.5, bc))) * (1.0 - smoothstep(0.55, 1.0, e) * 0.8);
     cut = vTop - dep - (cn(vec2(vAl * 4.0, 1.0)) - 0.5) * 0.7;
   }
-  if (vCW.y > cut) discard;`)
+  if (vCW.y > cut) discard;
+  // shell holes blown through the walls (15% of 4.5 x 3.2 m patches above the ground floor): the burnt inside shows
+  float hole = 9.0;
+  {
+    vec2 hc = floor(vec2(vAl / 4.5, vCW.y / 3.2)), hf = fract(vec2(vAl / 4.5, vCW.y / 3.2)) - 0.5;
+    if (hc.y >= 1.0 && ch(hc + 41.0) < 0.15) {
+      vec2 q = (hf - (vec2(ch(hc + 3.0), ch(hc + 5.0)) - 0.5) * 0.3) * vec2(4.5, 3.2);
+      hole = length(q / vec2(1.0 + ch(hc + 9.0), 0.8 + 0.6 * ch(hc + 11.0))) + (cn(q * 2.2 + hc) - 0.5) * 0.7;
+      // (the shells have no inside walls: the hole is painted as the burnt room, not cut, so no sky shows through)
+    }
+  }`)
           .replace('#include <map_fragment>', `#include <map_fragment>
   {
     vec3 n = normalize(vCN);
     float u = vAl, y = vCW.y, d = 0.0;
-    ${glass ? 'float pane = ch(floor(vec2(u / 1.6, y / 3.0)) + 17.0); diffuseColor.rgb *= pane < 0.5 ? 0.06 : mix(0.3, 0.7, pane);' : ''}
+    ${glass ? `vec2 pc = vec2(u / 1.6, y / 3.0), pf = fract(pc); float pane = ch(floor(pc) + 17.0);
+    float edge = min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y));
+    if (pane < 0.4) {                                   // smashed: jagged shards round the frame, the dark room behind
+      diffuseColor.rgb *= edge * 6.0 - cn(pc * 7.0 + pane * 23.0) * 1.2 > 0.1 ? 0.025 : 0.3; // the room dark, shards grey
+    } else if (pane < 0.58) {                           // boarded up: weathered planks
+      float pl = fract(pf.y * 5.0 + cn(pc * 3.0) * 0.15);
+      diffuseColor.rgb = vec3(0.3, 0.24, 0.17) * (0.55 + 0.45 * cn(vec2(pf.x * 9.0, floor(pf.y * 5.0) + pane * 50.0))) * (pl < 0.08 ? 0.35 : 1.0);
+    } else diffuseColor.rgb *= pane < 0.75 ? 0.05 : mix(0.25, 0.5, pane); // burnt black, or filthy` : ''}
     // soot plume above a burnt-out window
     float c = floor(u / 6.0), h = ch(vec2(c, 7.3));
     if (h < 0.55) {
@@ -126,13 +143,18 @@ export function cityDamage(city) {
     // streaks of rain and soot down the facade
     d = max(d, smoothstep(0.5, 0.75, cn(vec2(u * 3.0, 0.5)) * cn(vec2(u * 0.9, y * 0.1))) * 0.5);
     d *= 1.0 - smoothstep(0.6, 0.9, abs(n.y)); // walls only, not roofs
+    // cracks running up from the ground and from the holes
+    d = max(d, (1.0 - smoothstep(0.0, 0.035, abs(cn(vec2(u * 0.7, y * 0.35)) - 0.5) * 0.4)) * smoothstep(0.55, 0.7, cn(vec2(u * 0.13, y * 0.08) + 4.0)) * 0.7);
+    // charred and spalled round the shell holes
+    d = max(d, (1.0 - smoothstep(1.0, 1.9, hole)) * 0.9);
     // charred along the break
     if (cut < 1e4) d = max(d, (1.0 - smoothstep(0.0, 3.0, cut - y)) * 0.85);
     diffuseColor.rgb *= 1.0 - d;
+    if (hole < 1.0) diffuseColor.rgb = vec3(0.04, 0.035, 0.03) * (0.7 + 0.6 * cn(vec2(u, y) * 1.7)); // the burnt room through the hole
     if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.045, 0.04, 0.037); // the burnt-out inside
   }`);
       };
-      c.customProgramCacheKey = () => `city_damage_${glass ? 'g' : 'w'}`;
+      c.customProgramCacheKey = () => `city_damage2_${glass ? 'g' : 'w'}`;
       done.set(m, c);
       return c;
     });

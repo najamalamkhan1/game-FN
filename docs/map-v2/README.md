@@ -358,6 +358,23 @@ yard west 24 -> 38, yard east 27 -> 47, north wall 45 -> 59, west wall 38 -> 51,
 Not done: the map boxes (`world.js`) are still PBR; making them Lambert measured only 0 to 5 fps more.
 Shots: `shots/p8` (props a little darker than in `p7`, everything else identical).
 
+## Follow-up fixes (2026-12-21, user feedback)
+
+- The raised strip across the mouth of the closed west gap: the factory's `Concrete02` kerb there rises to
+  0.49 m, above the old 0.4 m clip. The clip now runs from 3.5 to 60 cm (no `Concrete02` inside the map is
+  higher than 0.54 m, so no floor is lost).
+- The two pedestrian doors in the perimeter wall (south x -30, north x 20) are gone: plain wall there now
+  (`CUTS` in `build_mapv2_ground.py`, `ground.glb` rebuilt, validator PASS). The power box on the south one
+  stays, on the wall. Collision unchanged (the wall boxes never had a gap).
+- City ring (`cityDamage`): windows smashed (dark room, jagged shards), boarded with weathered planks, burnt
+  black or filthy; shell holes in 15% of 4.5 x 3.2 m patches above the ground floor (painted as the burnt room:
+  the buildings are shells, a cut would show the sky); cracks; charred, spalled rims.
+- Factory (`factory_v2.js`): the roller shutters (`GarageDoor`) rusted through, slats dented, a corner torn up
+  with the dark room behind; shell craters in the walls below 8 m (painted, the walls stay solid as their
+  collision is), with charred rims and cracks.
+- Shots: `shots/fixes`, full set `shots/p8b`. FPS not measured again (the browser pane was hidden); the
+  changes are shader-only.
+
 ## Phases
 
 0. Baseline ✔
