@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
+import { applyGunSkin } from './skins.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { buildWorld } from './world.js';
 import { MAP_NAME } from './district.js';
@@ -525,8 +526,9 @@ function buildViewmodel() {
   // first-person arms packs: hands animated around the real gun. Always preferred once
   // loaded: the hands are authored around each gun, so the grip and the sights line up.
   if (fpsArmsReady()) {
-    let fv = fpsCache.get(G.weapon);
-    if (!fv) { fv = makeFpsViewmodel(G.weapon); if (fv) fpsCache.set(G.weapon, fv); }
+    const vmSkin = skinFor(G.primary), vmKey = G.weapon + ':' + vmSkin; // the gun and sleeves in the fighter's camo
+    let fv = fpsCache.get(vmKey);
+    if (!fv) { fv = makeFpsViewmodel(G.weapon); if (fv) { if (vmSkin !== 'default') applyGunSkin(fv.model, vmSkin); fpsCache.set(vmKey, fv); } }
     if (fv) {
       vmRoot.add(fv.holder);
       fv.holder.add(vmFlash);

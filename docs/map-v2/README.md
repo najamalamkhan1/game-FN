@@ -475,8 +475,9 @@ validated) and passed to everyone in the roster (`sk`); bots wear a random one.
 
 `public/js/skins.js` draws them: the outfit atlases are scattered, so the camo is worked out from the bind-pose
 position on the body (moves with it, no seams), only on cloth (skin and hair keep the model's colour), keeps the
-cloth's own folds and straps, and adds the `cotton_jersey` weave photo. Not yet on the first-person sleeves or
-on the guns.
+cloth's own folds and straps, and adds the `cotton_jersey` weave photo. The gun (in first and third person) and
+the first-person sleeves wear the same camo (`applyGunSkin`): on guns it is a dull, darker painted wrap that
+keeps the gun's parts readable; lenses, reticles and rounds keep their own look.
 
 ## Phases
 

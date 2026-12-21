@@ -56,8 +56,8 @@ function clothLum(tex) { // mean light of the outfit's cloth (not skin), so the 
   return n ? sum / n : 0.2;
 }
 
-function camoMaterial(src, skin, height) {
-  const key = `${src.uuid}:${skin}`;
+function camoMaterial(src, skin, height, kind = 'cloth') {
+  const key = `${src.uuid}:${skin}:${kind}:${height.toFixed(4)}`;
   if (cache.has(key)) return cache.get(key);
   const def = CAMOS[skin], mat = src.clone(), fab = photo('cotton_jersey');
   const col = (h) => new THREE.Color(h); // hex as sRGB -> linear working colour
@@ -65,7 +65,7 @@ function camoMaterial(src, skin, height) {
     cC0: { value: col(def.colors[0]) }, cC1: { value: col(def.colors[1]) }, cC2: { value: col(def.colors[2]) }, cC3: { value: col(def.colors[3]) },
     cLum: { value: clothLum(src.map) }, cFab: { value: fab.map }, cFabMean: fab.mean, cK: { value: 1 / height },
   };
-  mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern] };
+  mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern], CAMO_GUN: kind === 'gun' ? 1 : 0 };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\nvoid main() {')
@@ -76,18 +76,27 @@ function camoMaterial(src, skin, height) {
     float skin = smoothstep(0.08, 0.14, s.r - s.g) * smoothstep(0.08, 0.14, s.r - s.b) * smoothstep(0.3, 0.38, s.r);
     float hair = (1.0 - smoothstep(0.32, 0.42, s.r)) * smoothstep(0.04, 0.08, s.r - s.g) * smoothstep(0.06, 0.1, s.r - s.b);
     float cloth = (1.0 - skin) * (1.0 - hair);
+#if CAMO_GUN == 1
+    cloth = 0.88;                                                             // a painted wrap over the whole gun
+#endif
     float l = dot(base, vec3(0.3, 0.59, 0.11));
     float det = pow(clamp(l / max(cLum, 0.005), 0.3, 1.9), 0.5);           // the cloth's own folds, straps and seams
     vec3 n = normalize(vCamoN), w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
     vec3 P = vCamo * 38.0;                                                    // cotton weave, about 5 cm a repeat
     vec3 fb = texture2D(cFab, P.zy).rgb * w.x + texture2D(cFab, P.xz).rgb * w.y + texture2D(cFab, P.xy).rgb * w.z;
     float weave = mix(1.0, dot(fb / max(cFabMean, vec3(0.02)), vec3(0.3, 0.59, 0.11)), 0.35);
+#if CAMO_GUN == 1
+    weave = 1.0; det = pow(clamp(l / max(cLum, 0.005), 0.25, 2.2), 0.7);     // paint on metal: no weave, the gun's own edges and parts show
+#endif
     vec3 cam = camo(vCamo) * det * weave;
+#if CAMO_GUN == 1
+    cam = mix(vec3(dot(cam, vec3(0.3, 0.59, 0.11))), cam, 0.7) * 0.5;      // paint on a gun: flat, dull, darker than cloth
+#endif
     float worn = smoothstep(0.55, 0.85, cf3(vCamo * 9.0 + 31.0)) * 0.25;   // faded, dirty in places
     cam = mix(cam, base, worn);
     diffuseColor.rgb = mix(base, cam, cloth * 0.94); }`);
   };
-  mat.customProgramCacheKey = () => `camo_${skin}`;
+  mat.customProgramCacheKey = () => `camo_${skin}_${kind}`;
   mat.needsUpdate = true;
   cache.set(key, mat);
   return mat;
@@ -104,4 +113,29 @@ export function applySkin(outfit, skin) {
   });
   if (!height) return;
   outfit.traverse((o) => { if (o.isSkinnedMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => camoMaterial(m, skin, height)) : camoMaterial(o.material, skin, height); });
+}
+
+// Guns (and the first-person arms that come with them): the same camo as the fighter wears, as a painted wrap.
+// Lenses, reticles and rounds keep their own look; hands and gloves keep theirs, sleeves get the cloth camo.
+const KEEP = /lens|reticle|bullet|slug/i, ARMS = /arm|hand|glove/i;
+export function applyGunSkin(root, skin) {
+  if (!root || !CAMOS[skin]) return;
+  const size = new Map(); // material -> largest part using it, in its own geometry units
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox, d = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
+    for (const m of [].concat(o.material)) size.set(m, Math.max(size.get(m) || 0, d));
+  });
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const swap = (m) => {
+      const n = m.name || '';
+      if (KEEP.test(n) || !size.get(m) || m.userData.camo) return m;
+      const c = camoMaterial(m, skin, ARMS.test(n) ? size.get(m) * 2.5 : size.get(m), ARMS.test(n) ? 'cloth' : 'gun');
+      c.userData.camo = true;
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+  });
 }

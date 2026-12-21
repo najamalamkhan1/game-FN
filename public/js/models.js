@@ -4,6 +4,7 @@ import { makeTpGun } from './fpsArms.js';
 import { nameTag } from './textures.js';
 import { weaponModel } from './weaponModels.js';
 import { makeCharacter, poseCharacter } from './characterModels.js';
+import { applyGunSkin } from './skins.js';
 
 const matCache = new Map();
 function mat(color, opts = {}) {
@@ -186,6 +187,7 @@ export function setPlayerGun(model, id) {
     if (u.gun) model.remove(u.gun);
     // the same gun as in first person, placed by the pack's two hand grips; loose model as fallback
     u.gun = makeTpGun(id) || makeGun(id).group;
+    if (u.skin && u.skin !== 'default') applyGunSkin(u.gun, u.skin); // the gun in the fighter's camo
     model.add(u.gun);
     u.gunId = id;
     return;
