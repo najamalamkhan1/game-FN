@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MAP_BOXES} from '/shared/map.js';
+import {photoSurfaces,BUILDING_PHOTOS} from './photo_tex.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
@@ -113,7 +114,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST);factoryGapFill(scene,gapTop);factoryDressing(scene);} // v2: clipped where it overlaps, battle-worn outside
+    if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
@@ -160,6 +161,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     raiseWall(g,WALL_EXTRA); // drawn taller than its 5 m collision
+    photoSurfaces(g,BUILDING_PHOTOS); // real photo surfaces: cracked concrete, rust (photo_tex.js)
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   });
   // v2: the hall's shell (its eight wall boxes), see docs/map-v2
@@ -171,6 +173,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       for(const t of [m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
     });
+    photoSurfaces(h,BUILDING_PHOTOS);
     scene.add(h);renderer.shadowMap.needsUpdate=true;
   });
   // v2: modular-kit city ring outside the wall (see docs/map-v2)
@@ -193,6 +196,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       if(o.material.length===1)o.material=o.material[0];
     });
     cityDamage(c); // fought over too: collapsed tops, soot, burnt-out windows
+    photoSurfaces(c,BUILDING_PHOTOS);
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   });
   const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]);

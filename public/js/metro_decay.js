@@ -8,6 +8,7 @@
 //    creepers hanging off the train and the wall
 // Graffiti, plants and creepers are drawn on canvases here: random words, colours and styles every time.
 import * as THREE from 'three';
+import { photoDetail } from './photo_tex.js';
 
 let seed = 91;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -344,6 +345,7 @@ export function stationDecay(station) {
     else if (n.startsWith('Station_furniture') || n.startsWith('Track_and_tunnel')) rusty(m.material, rust, 0.7);
     else if (n.startsWith('Platform_floor')) brokenFloor(m.material);
     else if (n.startsWith('Smoked')) { m.material.color.multiplyScalar(0.55); m.material.opacity = Math.min(1, (m.material.opacity || 1) * 1.25); }
+    stationPhotos(m.material, n);
   });
   // find the train's side and the platform wall: a handful of rays across the platform
   const ray = new THREE.Raycaster(), hitX = (meshes, dir) => {
@@ -384,6 +386,16 @@ export function stationDecay(station) {
   tufts(g, plants, new THREE.MeshBasicMaterial({ map: plantAtlas(), color: tint, alphaTest: 0.4, side: THREE.DoubleSide }), 'mstation_weeds');
   const light = flickerTube(g, (trainX + wallX) / 2 + 0.4, -6.5);
   station.traverse((m) => { if (m.isMesh) for (const mat of [].concat(m.material)) if (!mat.userData.lit && mat.blending === THREE.NormalBlending) darkStation(mat, light); }); // multiply decals darken what is under them already
+}
+
+// Real photo surfaces over the baked station (photo_tex.js): grimy tiles and broken screed underfoot, the walls'
+// plaster blown and stained, the track bed full of broken concrete, rust on everything made of steel.
+function stationPhotos(mat, n) {
+  if (mat.userData.photos) return; mat.userData.photos = true;
+  if (n.startsWith('Platform_floor')) { photoDetail(mat, 'dirty_tiles', { scale: 0.7, amount: 1.0, tint: 0.5 }); photoDetail(mat, 'concrete_floor_damaged_01', { scale: 0.3, amount: 0.55, tint: 0.2 }); }
+  else if (n.startsWith('Platform_structure')) { photoDetail(mat, 'damaged_plaster', { scale: 0.55, amount: 1.0, tint: 0.5 }); photoDetail(mat, 'cracked_concrete_wall', { scale: 0.22, amount: 0.45, tint: 0.1 }); }
+  else if (n.startsWith('Track_and_tunnel')) { photoDetail(mat, 'concrete_debris', { scale: 0.5, amount: 0.8, tint: 0.3, only: 'up' }); photoDetail(mat, 'rust_coarse_01', { scale: 0.7, amount: 0.6, tint: 0.4 }); }
+  else if (n.startsWith('Metro_car') || n.startsWith('Station_furniture')) photoDetail(mat, 'rust_coarse_01', { scale: 0.6, amount: 0.7, tint: 0.45 });
 }
 
 // the platform's tiles cracked, smashed out in patches down to the screed
@@ -462,6 +474,8 @@ uniform float tubeI;
 void main() {`).replace('#include <opaque_fragment>', `{ vec3 ab = tubeB - tubeA; float s = clamp(dot(vDarkW - tubeA, ab) / dot(ab, ab), 0.0, 1.0);
     float d = length(vDarkW - (tubeA + ab * s));
     float lit = tubeI * 2.2 / (1.0 + 0.55 * d * d) ;
+    float lum = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
+    outgoingLight = mix(vec3(lum) * vec3(1.05, 0.98, 0.9), outgoingLight, 0.22) * 1.25; // the baked red horror light gone: old grey-brown concrete and tile
     outgoingLight *= 0.055 + lit * vec3(0.9, 0.95, 1.05); }
 #include <opaque_fragment>`);
   };
@@ -583,4 +597,8 @@ export function entranceWear(mat, type) {
   };
   mat.customProgramCacheKey = () => 'entrance_wear_' + type;
   if (type === 'cont_red' || type === 'rail' || type === 'pole') { mat.metalness = 0.05; mat.roughness = 0.95; }
+  // real photo surfaces under the wear: broken, stained concrete; coarse rust on the steel
+  if (type === 'concrete') { photoDetail(mat, 'concrete_floor_damaged_01', { scale: 0.55, amount: 0.95, tint: 0.35, only: 'up' }); photoDetail(mat, 'cracked_concrete_wall', { scale: 0.45, amount: 0.9, tint: 0.3, only: 'side' }); }
+  else if (type === 'rail' || type === 'pole') photoDetail(mat, 'rust_coarse_01', { scale: 0.9, amount: 0.75, tint: 0.4 });
+  else if (type === 'cont_red') photoDetail(mat, 'rusty_corrugated_iron', { scale: 0.5, amount: 0.8, tint: 0.35 });
 }

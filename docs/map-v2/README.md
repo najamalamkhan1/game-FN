@@ -448,6 +448,23 @@ barrier, pallet, wall-pilaster, ground-line and hall detail boxes, the vertex-co
 shadow squares in `yard.js`. The tables below still compare with v1 as it was; the old map is in git history before
 this date. Collision is unchanged (786 boxes).
 
+## Real photo surfaces (2026-12-22)
+
+Fourteen Poly Haven CC0 photo sets (1k JPG: colour, normal, ARM or roughness; 42 files, 32.6 MB, checksums
+verified) are in `public/models/mapv2/tex/`. `public/js/photo_tex.js` lays them over the models' own materials in
+world space (triplanar, no UVs needed): `photoDetail(mat, name, opts)` and `photoSurfaces(root, BUILDING_PHOTOS)`.
+
+- Metro station: grimy tiles and broken screed on the platform, blown plaster on walls and columns, broken
+  concrete in the track bed, rust on the cars and furniture. The baked red "horror" light is taken out (grey-brown
+  concrete under one white tube).
+- Stairwells: broken concrete treads, cracked walls, rusty rails and posts, rusted canopy.
+- Hall: corrugated cladding rusted, plinth cracked, steel rusty, floor broken. Yard wall, coping, gate; the
+  factory's concrete, walls, metal and shutters; the city's plaster and brick.
+- The road paint and the factory puddles have a fixed draw order (they blinked).
+- FPS with and without the photos at the same four points (south spawn, hall, yard, metro): within 2 frames.
+- Not used yet: `gravel_concrete`, `brown_mud_rocks_01`, `dry_decay_leaves`, `concrete_debris` on the ground;
+  `cotton_jersey` and `fabric_leather_02` are for the fighters' camo skins.
+
 ## Phases
 
 0. Baseline ✔

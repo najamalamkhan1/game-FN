@@ -1,0 +1,31 @@
+{
+  "label": "photos1",
+  "query": "",
+  "metrics": {
+    "metro_station": {
+      "calls": 359,
+      "triangles": 1753442
+    },
+    "metro_tube": {
+      "calls": 291,
+      "triangles": 1598388
+    },
+    "metro_stairs": {
+      "calls": 145,
+      "triangles": 1140109
+    },
+    "entrance": {
+      "calls": 174,
+      "triangles": 1313179
+    },
+    "hall_in": {
+      "calls": 311,
+      "triangles": 1724923
+    },
+    "hall_out": {
+      "calls": 264,
+      "triangles": 1545961
+    }
+  },
+  "errors": []
+}
