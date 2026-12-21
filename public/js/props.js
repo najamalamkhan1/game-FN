@@ -95,7 +95,8 @@ export async function addRealProps(scene) {
     if (isSolidContainer(b)) {
       along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.03, by, c + 0.03, d - 0.03, ey, f - 0.03, { tint: TINT[type], turn: (k++ % 2) * Math.PI }));
     } else if (type === 'drum') {
-      fit(k++ % 3 ? 'Barrel_01' : 'barrel_03', x0, y0, z0, x1, y1, z1, { uniform: true, turn: k * 1.7 });
+      const h = fit(k++ % 3 ? 'Barrel_01' : 'barrel_03', x0, y0, z0, x1, y1, z1, { uniform: true, turn: k * 1.7 });
+      if (h) h.userData.drum = true;
     } else if (type === 'barrier') {
       along(b, Math.max(1, Math.round(L / 1.55)), (a, by, c, d, ey, f) => fit('concrete_road_barrier', a, by, c, d, ey, f, { turn: (k++ % 2) * Math.PI }));
     } else if (type === 'bin') {
@@ -163,7 +164,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  if (MAP_V2) { addDecay(scene, T, root); lambertAll(root); rustDrums(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 
@@ -195,6 +196,54 @@ function lambertAll(root) {
     return done.get(m);
   };
   root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material); });
+}
+
+// v2: nobody left new drums in an abandoned factory. The paint is faded and flaking, rust eats it in patches
+// (most at the foot, where the rain stands), runs down from the rim, and the lowest hand's width is caked in dirt.
+const RUST_TEX = (() => { let t; return () => t ||= (() => { const r = new THREE.TextureLoader().load('/models/props/tanker_burnt.jpg');
+  r.colorSpace = THREE.SRGBColorSpace; r.wrapS = r.wrapT = THREE.RepeatWrapping; r.anisotropy = 4; return r; })(); })();
+function rustDrums(root) {
+  const done = new Map();
+  root.traverse((h) => {
+    if (!h.userData.drum) return;
+    h.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return;
+      const g = o.geometry; g.computeBoundingBox();
+      const key = o.material.uuid + g.uuid;
+      if (!done.has(key)) {
+        const m = o.material.clone(), y0 = g.boundingBox.min.y, dy = Math.max(1e-4, g.boundingBox.max.y - y0), seed = done.size * 7.31;
+        m.onBeforeCompile = (sh) => {
+          SKY_FILL(sh);
+          sh.uniforms.rustMap = { value: RUST_TEX() };
+          sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDL;\nvarying vec3 vDN;\nvoid main() {\n  vDL = position; vDN = normal;');
+          sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D rustMap;
+varying vec3 vDL;
+varying vec3 vDN;
+float dh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float dn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dh(i), dh(i + vec2(1, 0)), f.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), f.x), f.y); }
+float dfbm(vec2 p) { return 0.5 * dn(p) + 0.25 * dn(p * 2.1) + 0.125 * dn(p * 4.3) + 0.0625 * dn(p * 8.7); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  { float h = clamp((vDL.y - ${y0.toFixed(4)}) / ${dy.toFixed(4)}, 0.0, 1.0);
+    float a = atan(vDL.z, vDL.x) / 6.2832 + 0.5;
+    vec2 p = vec2(a * 9.0, h * 4.5) + ${seed.toFixed(2)};
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), 0.8) * 0.72;               // sun-faded, chalky paint
+    float rust = smoothstep(0.44, 0.62, dfbm(p) + (1.0 - h) * 0.28 + (abs(vDN.y) > 0.7 ? 0.18 : 0.0));
+    rust = max(rust, 0.6 * smoothstep(0.45, 0.68, dn(p * 5.0 + 9.0)) + 0.18);         // pitted all over: no side is clean
+    float runs = smoothstep(0.62, 0.9, dn(vec2(a * 60.0 + ${seed.toFixed(2)}, 0.0))) * smoothstep(0.35, 1.0, h) * (0.6 + 0.4 * dn(vec2(a * 60.0, h * 8.0)));
+    vec3 rc = texture2D(rustMap, vec2(a * 3.0, h * 1.5)).rgb * vec3(0.95, 0.74, 0.52);
+    diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rust * 0.92 + runs * 0.55, 0.0, 1.0));
+    diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, dfbm(p * 3.0 + 4.0));    // grime
+    diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.02, 0.2, h));                    // caked dirt at the foot
+  }`);
+        };
+        m.customProgramCacheKey = () => 'props_drum_rust' + key;
+        done.set(key, m);
+      }
+      o.material = done.get(key);
+    });
+  });
 }
 
 // Every copy of a template shares its geometry and material: draw each such pair once as an

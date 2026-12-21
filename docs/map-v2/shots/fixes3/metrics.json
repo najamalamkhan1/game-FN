@@ -1,0 +1,31 @@
+{
+  "label": "fixes3",
+  "query": "",
+  "metrics": {
+    "road-cracks": {
+      "calls": 345,
+      "triangles": 1524409
+    },
+    "road-yard": {
+      "calls": 199,
+      "triangles": 994853
+    },
+    "drum-a": {
+      "calls": 151,
+      "triangles": 1034346
+    },
+    "drum-b": {
+      "calls": 131,
+      "triangles": 965182
+    },
+    "drum-c": {
+      "calls": 227,
+      "triangles": 1190860
+    },
+    "metro-station": {
+      "calls": 329,
+      "triangles": 1443030
+    }
+  },
+  "errors": []
+}

@@ -279,10 +279,9 @@ export function stairDecay(scene) {
     // creepers hanging over the header (seen coming down)
     for (let x = 4.3; x < 7.8; x += range(0.8, 1.4)) { const h = range(0.8, 1.8); vines.push([x, 0.9 - h / 2, s * 22.16, s > 0 ? 0 : Math.PI, range(0.8, 1.3), h, 0]); }
   }
+  // (2026-12-21) the drawn wall and floor cracks are no longer drawn: they read as paint, not cracks
   const g = new THREE.Group(); g.name = 'metro_stair_decay'; scene.add(g);
-  planes(g, cracks, multiply(atlas('wallcracks'), 2), 2, 2, 'mstair_crack', 4);
   planes(g, streaks, multiply(atlas('walls'), 1), 2, 2, 'mstair_streak', 3);
-  flats(g, floorMarks, multiply(atlas('cracks'), 1), 'mstair_tcrack', 3);
   flats(g, grime, multiply(atlas('soot'), 0), 'mstair_grime', 2);
   const gm = new THREE.MeshLambertMaterial({ map: graffitiAtlas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   planes(g, graf, gm, 4, 2, 'mstair_graffiti', 5);
@@ -375,9 +374,7 @@ export function stationDecay(station) {
   }
   // the station is unlit (baked red light): unlit paint and plants, dimmed to sit in it
   const tint = 0x7a5048;
-  planes(g, cracks, multiply(atlas('wallcracks'), 2), 2, 2, 'mstation_crack', 4);
   planes(g, streaks, multiply(atlas('walls'), 1), 2, 2, 'mstation_streak', 3);
-  flats(g, floor, multiply(atlas('cracks'), 1), 'mstation_floorcrack', 3);
   flats(g, oil, multiply(atlas('oil'), 2), 'mstation_oil', 4);
   planes(g, graf, new THREE.MeshBasicMaterial({ map: graffitiAtlas(), color: tint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'mstation_graffiti', 5);
   planes(g, vines, new THREE.MeshBasicMaterial({ map: vineTexture(), color: tint, alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'mstation_vines', 6);

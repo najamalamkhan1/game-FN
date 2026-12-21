@@ -115,6 +115,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       }
   // ground decals (after the walls: fires at the foot of the walls add soot)
   ['spall', 'cracks', 'oil', 'soot'].forEach((kind, layer) => {
+    if (kind === 'cracks') return; // the drawn crack lines read as paint: the photo ground's own cracks are the real ones
     const mat = kind === 'spall'
       ? new THREE.MeshLambertMaterial({ map: atlas(kind), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
       : multiply(atlas(kind), layer);

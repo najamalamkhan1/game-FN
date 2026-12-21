@@ -386,6 +386,16 @@ Collision unchanged (785 boxes). Shots: `shots/fixes2`.
 
 To look round the map without bots: menu, Custom room, Bots "No bots" (the default there), Create room.
 
+### Drawn cracks gone, drums rusted (2026-12-21, third round)
+
+- The drawn crack decals (`cracks.png` on the roads, paving, hall floor and metro floors, `wallcracks.png` on the
+  metro walls) read as painted lines next to the photo ground's own cracks, so they are no longer drawn
+  (`decay.js`, `metro_decay.js`; their placement still runs, so every other random placement is unchanged).
+- Standing drums (`props.js`, `rustDrums`): paint faded and greyed, rust in patches (most at the foot) and
+  pitted all over, rust runs from the rim, grime, dirt caked at the foot.
+- Checked for flicker: shot pairs 2 cm apart showed only edges and texture detail, no z-fighting patches; the
+  player's view does not move while standing still. Collision unchanged (785 boxes). Shots: `shots/fixes3`.
+
 ## Phases
 
 0. Baseline ✔
