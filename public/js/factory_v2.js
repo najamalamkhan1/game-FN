@@ -46,6 +46,7 @@ const DAMAGE = /* glsl */ `
 varying vec3 vFW;
 varying vec3 vFN;
 uniform sampler2D triMap;
+uniform sampler2D factMask;
 varying float vFTop;
 float gCut;
 float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no sin(): exact on every GPU
@@ -97,8 +98,44 @@ const CUT = /* glsl */ `
   }
   if (vFW.y > gCut) discard;`;
 
+// The factory's footprint (its tall collision proxies, grown 12 cm) baked into a 5 cm mask: the model's raised
+// kerbs are cut outside it only, so the plinth under the walls stays and the building stands on the ground
+const MASK0 = [-46.5, -26.0], MASK_SIZE = [50.0, 58.0], MASK_RES = 0.05, GROW = 0.12;
+function footprintMask() {
+  const w = Math.round(MASK_SIZE[0] / MASK_RES), h = Math.round(MASK_SIZE[1] / MASK_RES), d = new Uint8Array(w * h);
+  for (const [x0, y0, z0, x1, y1, z1, t] of MAP_BOXES) {
+    if (t !== 'proxy' || y1 < 5 || y0 > 0.5 || x1 > 3) continue;
+    const i0 = Math.max(0, Math.floor((x0 - GROW - MASK0[0]) / MASK_RES)), i1 = Math.min(w - 1, Math.ceil((x1 + GROW - MASK0[0]) / MASK_RES));
+    const j0 = Math.max(0, Math.floor((z0 - GROW - MASK0[1]) / MASK_RES)), j1 = Math.min(h - 1, Math.ceil((z1 + GROW - MASK0[1]) / MASK_RES));
+    for (let j = j0; j <= j1; j++) d.fill(255, j * w + i0, j * w + i1 + 1);
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
+  return t;
+}
+
 export function factoryV2(root, westFace) {
   let gapTop = 0;
+  const mask = footprintMask();
+  // what the shaders cut away must not cast a shadow either (the shadow map draws with its own depth material)
+  const clip = (kerb) => `
+  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;
+  if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it
+  float inside = 0.0; // the footprint, grown 12 cm to hold the plinth under the walls
+  { vec2 mu = (vFW.xz - vec2(${MASK0[0].toFixed(1)}, ${MASK0[1].toFixed(1)})) / vec2(${MASK_SIZE[0].toFixed(1)}, ${MASK_SIZE[1].toFixed(1)});
+    if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) inside = texture2D(factMask, mu).r; }${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.6 && inside < 0.5) discard; // its raised kerbs along the roads (no collision); the plinth under the walls stays' : ''}`;
+  const depthMats = {};
+  const depthFor = (kerb) => depthMats[kerb] ||= (() => {
+    const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    d.onBeforeCompile = (sh) => {
+      sh.uniforms.factMask = { value: mask };
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aFTop;\nvarying float vFTop;\nvarying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {\n  vFTop = aFTop;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {\n${clip(kerb)}`);
+    };
+    d.customProgramCacheKey = () => 'factory_depth' + (kerb ? '_k' : '');
+    return d;
+  })();
   // per vertex: the top of whatever stands in its 1 m cell (its wall, roof or tower)
   const v = new THREE.Vector3(), tops = new Map(), meshes = [];
   root.updateWorldMatrix(true, true);
@@ -129,6 +166,7 @@ export function factoryV2(root, westFace) {
     if (!m.isMesh) return;
     const name = m.material.name || '';
     if (/^(Road|Paving)_/.test(name)) { m.visible = false; return; } // the v2 ground runs under the factory
+    m.customDepthMaterial = depthFor((m.material.name || '').startsWith('Concrete02'));
     if (done.has(m.material)) { m.material = done.get(m.material); return; }
     const kind = /Windows/.test(name) ? 'glass'
       : /^Concrete/.test(name) ? 'concrete'
@@ -140,11 +178,11 @@ export function factoryV2(root, westFace) {
     if (kind !== 'plain' && kind !== 'glass') c.side = THREE.DoubleSide; // where the top fell in, the inside shows
     c.onBeforeCompile = (sh) => {
       sh.uniforms.triMap = { value: tri };
+      sh.uniforms.factMask = { value: mask };
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aFTop;\nvarying float vFTop;\nvarying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {\n  vFTop = aFTop;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       let f = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {
-  if (vFW.x < -45.68 || (vFW.x < ${westFace.toFixed(2)} && vFW.y < 0.8 && abs(vFW.z) > 31.0)) discard;
-  if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.6) discard; // its raised kerbs along the roads (no collision): only the floor level stays' : ''}`);
+${clip(kerb)}`);
       let body = '';
       const n = 'vec3 nW = normalize(vFN);';
       if (kind === 'concrete') body = `${n}
@@ -171,7 +209,7 @@ export function factoryV2(root, westFace) {
       if (kind !== 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2c_${kind}${kerb ? '_k' : ''}`;
+    c.customProgramCacheKey = () => `factoryv2d_${kind}${kerb ? '_k' : ''}`;
     done.set(m.material, c);
     m.material = c;
   });

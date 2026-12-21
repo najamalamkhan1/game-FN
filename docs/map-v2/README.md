@@ -375,6 +375,17 @@ Shots: `shots/p8` (props a little darker than in `p7`, everything else identical
 - Shots: `shots/fixes`, full set `shots/p8b`. FPS not measured again (the browser pane was hidden); the
   changes are shader-only.
 
+### Factory standing on the ground again (2026-12-21, second round)
+
+The user walked all round the factory: it looked lifted, with a pale band and a dark slot under every wall.
+Cause: the kerb clip in `factory_v2.js` cut all `Concrete02` between 3.5 and 60 cm, and with the road kerbs
+it took the plinth under the walls. Now the clip only cuts outside the factory's footprint (its tall collision
+proxies grown 12 cm, baked into a 5 cm mask texture `factMask`), so the plinth under the walls stays and the
+kerbs along the roads stay gone. The same cuts run in a custom depth material, so what is cut casts no shadow.
+Collision unchanged (785 boxes). Shots: `shots/fixes2`.
+
+To look round the map without bots: menu, Custom room, Bots "No bots" (the default there), Create room.
+
 ## Phases
 
 0. Baseline ✔

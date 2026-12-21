@@ -1,0 +1,27 @@
+{
+  "label": "fixes2",
+  "query": "",
+  "metrics": {
+    "gap-mouth": {
+      "calls": 341,
+      "triangles": 1473799
+    },
+    "foot-profile": {
+      "calls": 138,
+      "triangles": 930672
+    },
+    "foot-south": {
+      "calls": 355,
+      "triangles": 1525025
+    },
+    "foot-north": {
+      "calls": 324,
+      "triangles": 1465125
+    },
+    "foot-east": {
+      "calls": 221,
+      "triangles": 1156988
+    }
+  },
+  "errors": []
+}
