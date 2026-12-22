@@ -53,7 +53,7 @@ function cut(mesh) {
 let cloth = null;
 function weave() {
   if (cloth) return cloth;
-  const w = 256, h = 64, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), d = x.createImageData(w, h);
+  const w = 256, h = 64, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }), d = x.createImageData(w, h);
   const soft = (i, j) => Math.sin(i * 0.049 + Math.sin(j * 0.11) * 1.7) * Math.sin(j * 0.13 + i * 0.0245 * 2) * 0.5 + 0.5;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     let l = 208 + ((i >> 1) + (j >> 1)) % 2 * 14 + Math.random() * 16 - 95 * soft(i, j) * soft(i * 2 + 40, j + 9) - 26 * Math.max(0, Math.sin(i * 0.21 + Math.sin(j * 0.16) * 1.4)); // dirt, creases

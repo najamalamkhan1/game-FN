@@ -586,9 +586,19 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
 - Tried and taken back: container, barrier, barrel, car and lamp with 30 to 45 % of their triangles. No gain measured.
 - Start until the match, shaders already in Chrome's cache: Medium 16.5 s, before 16.6 s; High 25.3 and 18.0 s, before 18.0 and
   17.9 s. The very first start on High: 72 and 88 s, before 61 and 65 s.
-- **Open: Chrome's page crashed in some test runs** ("Target crashed"). Dumps from the same day are older than this change,
-  but in the side-by-side runs only the new code crashed. After that, taken in turn: six starts each on High and two each
-  with an empty cache, no crash. The cause is not known; memory was nearly full, but starts with even less left were fine.
+
+### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
+
+- "Target crashed" came from the tests, not the game. Git Bash's `timeout 60 node ...` also ends Chrome's processes, which
+  leaves crash dumps (`chrome.dll+0x6444ce0`, Chrome 159). The dumps lie at the time limit; the old, healthy code stopped at
+  15 s gives the same. New code hit the limit because its shaders were not in Chrome's cache yet. **Give a first run after a
+  shader change more than 90 s.**
+- One dump was real: Intel's driver (`igd10um64gen11.DLL`) fell over once while building shaders. It did not come back.
+- After such a restart the game went on, but without sunlight and with black crates and metro walls. Now
+  `LiveShadows.lost()` draws the sun's shadow again, and canvases that become textures are made with `willReadFrequently`, so
+  they stay in ordinary memory. **Do the same for a new canvas texture.** The picture stands still for about 25 s while the
+  shaders are built again. Not covered: the wound marks at the screen's edge (`hurt.js`).
+- To test it: `(await context.newCDPSession(page)).send('Browser.crashGpuProcess')` in Playwright.
 
 ### A match with bots (2026-12-22)
 

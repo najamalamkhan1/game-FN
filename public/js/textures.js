@@ -4,7 +4,8 @@ import * as THREE from 'three';
 function canvas(size = 256) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  return [c, c.getContext('2d')];
+  // here and wherever a canvas becomes a texture: kept in ordinary memory, or it is blank after the graphics driver restarts
+  return [c, c.getContext('2d', { willReadFrequently: true })];
 }
 function noise(ctx, size, amount, alpha = 0.08) {
   for (let i = 0; i < amount; i++) {
@@ -212,7 +213,7 @@ export function cabPaint(base = '#b8402f') {
 // sky: vertical gradient for the inside of a dome
 export function skyGradient() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 512;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const grad = g.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, '#3f78b8'); grad.addColorStop(0.42, '#86b5df'); grad.addColorStop(0.5, '#cfe0ea'); grad.addColorStop(0.56, '#e8e2d2'); grad.addColorStop(1, '#a9a99c');
   g.fillStyle = grad; g.fillRect(0, 0, 4, 512);

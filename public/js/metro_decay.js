@@ -49,7 +49,7 @@ const PAINT = ['#c8322a', '#e6e0cc', '#161616', '#2a62c4', '#e2ae1c', '#2c9a4a',
 
 export function graffitiAtlas(cols = 4, rows = 2, C = 512) {
   const cv = document.createElement('canvas'); cv.width = cols * C; cv.height = rows * C;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   g.lineJoin = 'round'; g.lineCap = 'round';
   for (let i = 0; i < cols * rows; i++) {
     const ox = (i % cols) * C, oy = Math.floor(i / cols) * C, style = i % 4;
@@ -102,7 +102,7 @@ export function graffitiAtlas(cols = 4, rows = 2, C = 512) {
 
 export function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; alpha
   const cv = document.createElement('canvas'); cv.width = cv.height = 2 * C;
-  const g = cv.getContext('2d'); g.lineCap = 'round';
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.lineCap = 'round';
   const greens = ['#3d5a22', '#52702a', '#2f4a1c', '#6a7a30', '#44602a'], dry = ['#8a7a4a', '#9a8656', '#6e6038', '#a89462'];
   for (let v = 0; v < 4; v++) {
     const ox = (v % 2) * C + C / 2, oy = Math.floor(v / 2) * C + C - 4;
@@ -139,7 +139,7 @@ export function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass,
 
 export function vineTexture(W = 512, H = 1024) { // creepers hanging from the top edge; alpha
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d'); g.lineCap = 'round';
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.lineCap = 'round';
   const pal = ['#2e4a1c', '#3f5e22', '#24391a', '#56692c', '#6a5a30'];
   for (let k = 0; k < 16; k++) {
     let x = range(20, W - 20), y = 0; const len = range(H * 0.3, H * 0.98), sway = range(-0.5, 0.5);
@@ -432,7 +432,7 @@ function flickerTube(g, x, z) {
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, len, 10), tubeMat);
   tube.position.copy(mid); tube.quaternion.copy(quat); g.add(tube);
   const glowTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const x2 = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x2 = c.getContext('2d', { willReadFrequently: true });
     const gr = x2.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(225,235,255,0.9)'); gr.addColorStop(0.25, 'rgba(200,215,240,0.3)'); gr.addColorStop(1, 'rgba(180,200,230,0)');
     x2.fillStyle = gr; x2.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;

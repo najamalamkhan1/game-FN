@@ -20,6 +20,7 @@ export class LiveShadows {
     if (size && s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
     this.r.shadowMap.needsUpdate = true;
   }
+  lost() { this.light.shadow.map = this.still = null; this.r.shadowMap.needsUpdate = true; } // the graphics driver restarted: both pictures are gone
   frame(models) {
     const map = this.light?.shadow.map, r = this.r;
     if (!map || r.shadowMap.needsUpdate) { this.stale = true; return; } // it is drawn afresh with this frame; go on from the next

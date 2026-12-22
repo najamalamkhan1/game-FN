@@ -77,6 +77,7 @@ const hurt = createHurt($('hurt'));
 
 // ---------------- graphics level ----------------
 const shadows = new LiveShadows(renderer, scene);
+canvas.addEventListener('webglcontextrestored', () => shadows.lost());
 let post = null;
 const fitFighter = (m) => { dressFor(m, LEVELS[graphics.level].pbr > 0); shadows.adopt(m); };
 function applyLevel() { // everything a level changes besides the resolution; before the map is in there is little to change

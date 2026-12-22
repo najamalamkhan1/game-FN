@@ -49,7 +49,7 @@ export class Effects {
     this.holes = {};
     for (const [k, [size, f]] of Object.entries(HOLES)) {
       const c = document.createElement('canvas'); c.width = c.height = 64;
-      const g = c.getContext('2d'), im = g.createImageData(64, 64);
+      const g = c.getContext('2d', { willReadFrequently: true }), im = g.createImageData(64, 64);
       for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const p = f((i + .5) / 32 - 1, 1 - (j + .5) / 32), o = (j * 64 + i) * 4; im.data[o] = p[0]; im.data[o + 1] = p[1]; im.data[o + 2] = p[2]; im.data[o + 3] = 255 * Math.min(1, p[3]) * sm(1, .9, Math.max(Math.abs(i / 32 - 1), Math.abs(j / 32 - 1))); }
       g.putImageData(im, 0, 0);
       const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
