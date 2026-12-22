@@ -580,9 +580,12 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
 - The burnt truck glowed white on Ultra: flattened triangles without a normal (`wreckedCab`).
 - Cost and savings: the sun's shadow lookup stops after 5 of 17 reads where they agree (`perf.js`); container, road barrier,
   barrel, covered car and street lamp have 30 to 45 % of their triangles (`gltf-transform simplify`, error .003 to .004).
-  What is left on Medium, switched on and off in one page: 0.6 to 1.8 ms. A match with 9 bots, two runs each: 23.6 ms, before 22.4 ms.
-- Chrome crashed in some runs, old code too: Windows had 55.4 of 55.9 GB of memory given out. Check free memory before
-  blaming a change.
+  What is left on Medium: 0.6 to 1.8 ms with the parts switched on and off in one page, but 2.8 ms between separate runs
+  of old and new code without bots (24.8 to 27.6 ms, four runs each). A match with 9 bots, two runs each: 22.4 to 23.6 ms.
+- Starting takes longer: on High, start plus two pictures took 35 s, before 25 s (six runs each). Not looked into yet.
+- **Open: Chrome's page crashed in some test runs** ("Target crashed"). Dumps from the same day are older than this change,
+  but in the side-by-side runs only the new code crashed. Six more starts each, taken in turn, had no crash. Memory was
+  nearly full (3 to 5 GB left to give out); that it is the cause is a guess, not shown.
 
 ### A match with bots (2026-12-22)
 
