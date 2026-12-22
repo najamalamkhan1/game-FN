@@ -486,7 +486,9 @@ patches of loose gravel (`gravel_concrete`), broken-up concrete (`concrete_debri
 spots (`brown_mud_rocks_01`) on the asphalt, and a drift of damp mud and rotted leaves (`dry_decay_leaves`)
 along the foot of the yard wall. Height blend: a layer fills the dark, low parts first and its own texture
 breaks the border, so there are no faint half-layers. Runs after the pavement's own grime (`color_fragment`).
-No measurable FPS cost (same poses, with and without). Shots: `docs/map-v2/shots/ground1/`.
+FPS cost not yet measured: the only runs (12-14 FPS, with and without) were in a hidden browser pane, which
+throttles frames. It adds five texture reads and some noise per ground pixel; if it costs, drop the `lo` read
+and use two noise octaves for the masks. Shots: `docs/map-v2/shots/ground1/`.
 
 ## Phases
 
