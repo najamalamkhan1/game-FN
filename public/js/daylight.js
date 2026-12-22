@@ -79,7 +79,7 @@ const NEAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (
     float open = wP.y < -0.2 || (d.r > 0.999 && d.b < 0.001) ? 0.0 : 1.0;                       // the stairs and the hall keep their own light
     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.72, 0.68, 0.59) * (d.b * side * saturate(1.0 - wP.y * 0.143) * open * 0.72); // sun thrown back by the ground
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(vec3(0.34), vec3(1.38, 1.54, 1.8), see), open);
-    reflectedLight.indirectDiffuse *= clamp(1.0 + 1.1 * dot(normal - nonPerturbedNormal, viewMatrix[1].xyz), 0.35, 1.7); // bumps show in the shade too: what looks up sees more sky`;
+    reflectedLight.indirectDiffuse *= mix(1.0, clamp(1.0 + 1.1 * dot(normal - nonPerturbedNormal, viewMatrix[1].xyz), 0.35, 1.7), open); // bumps show in the shade too: what looks up sees more sky`;
 const EYE = `
     vec3 eye = toEye * inversesqrt(dot(toEye, toEye)); float nv = dot(wN, eye), f = 1.0 - saturate(nv), ry = 2.0 * nv * wN.y - eye.y; f *= f * f;`;
 const SHEEN = (g) => EYE + `

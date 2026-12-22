@@ -597,11 +597,14 @@ User request: bricks and plaster looked flat from close up.
 - Factory and house concrete: the bumps of the same Poly Haven photo that gives its cracks (`relief` in `photo_tex.js`), one more
   texture read. From 4 m on they get softer, down to a fifth: at full strength far walls showed the photo repeating.
 - Perimeter brick: its own normal map, 1.7 times as strong.
-- `daylight.js`: bumps also show in the shade (what looks up sees more sky). This holds for every lit material with a normal map.
+- `daylight.js`: bumps also show in the shade (what looks up sees more sky), only under open sky: metro and hall look as before (compared).
 - `broken_wall` is a photo of rough stone, so its bumps are not used on brick.
 - Not done: city buildings and the hall's cladding got no new relief. Black soot patches and dark shaded factory walls are as before.
 - Cost on Medium without bots, five close and far views, three runs each in turn: 25.5 to 25.7 ms. With 9 bots, two matches each:
-  24.6 before, 24.2 after, which is noise; freezes 1 before and 3 after, too few to tell apart. No late shaders.
+  24.6 before, 24.2 after, which is noise; freezes 1 before and 3 after, too few to tell apart. No late shaders. High and Ultra: no difference beyond
+  the spread between runs (two each). Start until the match on Medium: 19.7 and 18.8 s before, 21.0 and 20.0 s after.
+- Flicker while turning slowly (three frames a third of a pixel apart): pixels that jump, 1.28 % before and after in the open view.
+- The bake tool uses `sharp`, `@gltf-transform/core` and `meshoptimizer`, which come with `@gltf-transform/cli`.
 
 ### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
 
