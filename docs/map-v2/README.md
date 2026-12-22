@@ -564,6 +564,26 @@ one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the s
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
 
+### Daylight, containers, windows (2026-12-22)
+
+User request: walls and buildings looked dull. Measured causes: container paint gave back 1 to 2 % of the light (its dark
+texture times the box's tint), the shade had almost no blue in it, and windows were a flat colour.
+
+- `public/js/daylight.js`, called from `lightMaterials()`: sky light by how much sky a spot sees, bluer in the shade;
+  sun thrown back by sunlit ground; a sheen of the sky on walls and metal; the sky and the sun in the city's windows.
+  The hall's inside and everything below ground are left out. PBR materials (Ultra) keep their own reflections.
+- `public/models/mapv2/daylight.png` holds sky and sunlit ground every 18 cm, worked out from `MAP_BOXES`.
+  **After a change of collision run `node tools/mapv2/bake_light.mjs`.**
+- Containers: `containerPaint()` puts faded paint, rust and mud over the model, with the texture as a mask. The brown strips
+  along their edges are gone.
+- Sun 1.7 times its old strength (was .94), sky picture brighter, perimeter brick less orange.
+- The burnt truck glowed white on Ultra: flattened triangles without a normal (`wreckedCab`).
+- Cost and savings: the sun's shadow lookup stops after 5 of 17 reads where they agree (`perf.js`); container, road barrier,
+  barrel, covered car and street lamp have 30 to 45 % of their triangles (`gltf-transform simplify`, error .003 to .004).
+  What is left on Medium, switched on and off in one page: 0.6 to 1.8 ms. A match with 9 bots, two runs each: 23.6 ms, before 22.4 ms.
+- Chrome crashed in some runs, old code too: Windows had 55.4 of 55.9 GB of memory given out. Check free memory before
+  blaming a change.
+
 ### A match with bots (2026-12-22)
 
 `node tools/mapv2/bench_match.mjs` plays a real room with 9 bots; `OLD=<commit>` measures that commit. The average was

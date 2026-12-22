@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { noiseLookup } from './noise_tex.js';
+import { daylight } from './daylight.js';
 
 // Frame rate on ordinary laptops (measured on an Intel UHD 620, tools/mapv2/bench.mjs): two thirds of a frame or
 // more is shading pixels, not triangles or draw calls. So: cheaper materials, and fewer pixels shaded twice.
@@ -8,6 +9,16 @@ import { noiseLookup } from './noise_tex.js';
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
   '( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap',
   '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap');
+
+// Of the 17 reads of a shadow lookup the four corners and the middle come first. Where all five agree, as nearly
+// everywhere (full sun, full shade), the other twelve are left out; along a shadow's edge the picture stays the same.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('float getShadow(', `float shAt(sampler2D m, vec2 uv, float z) { return step(z, unpackRGBAToDepth(textureLod(m, uv, 0.0))); }
+	float getShadow(`).replace(/shadow = \(\s*texture2DCompare[\s\S]*?\) \* \( 1\.0 \/ 17\.0 \);/, `vec2 c = shadowCoord.xy; float z = shadowCoord.z;
+			float few = shAt(shadowMap, c + vec2(dx0, dy0), z) + shAt(shadowMap, c + vec2(dx1, dy0), z) + shAt(shadowMap, c, z) + shAt(shadowMap, c + vec2(dx0, dy1), z) + shAt(shadowMap, c + vec2(dx1, dy1), z);
+			if (few < 0.5) shadow = 0.0; else if (few < 4.5) shadow = (few
+				+ shAt(shadowMap, c + vec2(0.0, dy0), z) + shAt(shadowMap, c + vec2(dx2, dy2), z) + shAt(shadowMap, c + vec2(0.0, dy2), z) + shAt(shadowMap, c + vec2(dx3, dy2), z)
+				+ shAt(shadowMap, c + vec2(dx0, 0.0), z) + shAt(shadowMap, c + vec2(dx2, 0.0), z) + shAt(shadowMap, c + vec2(dx3, 0.0), z) + shAt(shadowMap, c + vec2(dx1, 0.0), z)
+				+ shAt(shadowMap, c + vec2(dx2, dy3), z) + shAt(shadowMap, c + vec2(0.0, dy3), z) + shAt(shadowMap, c + vec2(dx3, dy3), z) + shAt(shadowMap, c + vec2(0.0, dy1), z)) / 17.0;`);
 
 // What the PBR materials also gave, as a few sums instead of an environment map: the light yard.hdr sends from each
 // of six directions (its cosine-weighted average x the scene's environmentIntensity .55), the pale sheen of that
@@ -64,6 +75,7 @@ export function lightMaterials(root) {
       m.needsUpdate = true;
     }
   });
+  daylight(root, (q) => (pbrOf.has(q) ? [q, pbrOf.get(q)] : [q]));
 }
 
 // Opaque things are drawn nearest first, so what they hide is thrown away before it is shaded (three.js sorts by

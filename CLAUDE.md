@@ -31,6 +31,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
+| Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Armbands: blue on friends, red on enemies | `public/js/armband.js` |
 | How others see the pistol held; finger joints of the outfits' hands | `pistol_hold.js`, `fingers.js` in `public/js/` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |

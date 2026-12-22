@@ -7,6 +7,7 @@ import { addDecay } from './decay.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
+import { containerPaint } from './daylight.js';
 
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
@@ -170,7 +171,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  { addDecay(scene, T, root); lambertAll(root); rustDrums(root); rotPallets(root); rustWrecks(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  { addDecay(scene, T, root); lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 
@@ -398,6 +399,7 @@ function wreckedCab(T, crushed = true) {
       }
     }
     o.geometry.computeVertexNormals();
+    { const n = o.geometry.attributes.normal; for (let i = 0; i < n.count; i++) if (!(n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > 0.01)) n.setXYZ(i, 0, 1, 0); } // a flattened triangle has no normal: it glowed white on Ultra
     o.material = [].concat(o.material).map((m) => {
       if (!mats.has(m)) {
         const c = m.clone(), light = /light|loght/i.test(m.name), darkPart = /dark/i.test(m.name);

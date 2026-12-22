@@ -28,17 +28,6 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   const steel=0x414344;
   for(const b of MAP_BOXES){
     const [x,y,z,X,Y,Z,type]=b;
-    if(type.startsWith('cont_') && y===0 && X-x>1 && Z-z>1){
-      for(const xx of [x,X])for(const zz of [z,Z])detail(steel,xx,1.33,zz,.11,2.7,.11);
-      for(const h of [.08,2.58]){
-        for(const xx of [x,X])detail(steel,xx,h,(z+Z)/2,.1,.11,Z-z);
-        for(const zz of [z,Z])detail(steel,(x+X)/2,h,zz,X-x,.11,.1);
-      }
-      for(const k of [.18,.42,.58,.82]){
-        if(X-x>Z-z)detail(0x90918a,X+.04,1.32,z+k*(Z-z),.06,2.4,.055);
-        else detail(0x90918a,x+k*(X-x),1.32,Z+.04,.055,2.4,.06);
-      }
-    }
     if(type==='bin'){
       detail(0x29302e,x+1.32,1.49,z+.75,2.76,.1,1.61);
       for(let i=0;i<9;i++)detail(0x454941,x+.13+i*.295,1.56,z+.75,.06,.06,1.43);
@@ -68,11 +57,11 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   addEquipment(scene);
   const sky=loader.load(base+'sky.jpg');
   sky.colorSpace=THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,color:0xd9d5ca,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,color:0xf6f3ec,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
   { // one mood for the whole map: smoke and dust in the air, a warmer, tired sun, the sky a little washed out
     scene.fog.color.set(0xb7b3a7);scene.fog.near=42;scene.fog.far=150;
-    sun.color.set(0xffe4c4);sun.intensity*=.94;
-    scene.traverse(o=>{if(o.isHemisphereLight){o.color.set(0xd6dbe0);o.groundColor.set(0x8a7c68);}});
+    sun.color.set(0xffe6c8);sun.intensity*=1.7;
+    scene.traverse(o=>{if(o.isHemisphereLight){o.color.set(0xd6dbe0);o.groundColor.set(0x8a7c68);o.intensity*=1.2;}});
   }
   const gltf=new GLTFLoader();
   gltf.setMeshoptDecoder(MeshoptDecoder); // the district models ship meshopt-compressed
@@ -146,6 +135,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       const m=o.material;
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
+      if(m.name==='v2_brick')m.color.setRGB(.9,1.06,1.3); // the photo is very orange: old, sooty brick
       if(m.name==='v2_slabs')oldSlabs(m); // the paving: twenty years of dirt, moss in the joints, stains
       if(m.name==='v2_slabs')groundLayers(m,{patches:false}); // the pavement: mud and dead leaves along the wall only
       if(m.name==='v2_asphalt')groundLayers(m); // gravel, broken concrete, mud and dead leaves on the yard (photo_tex.js)
