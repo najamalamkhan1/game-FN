@@ -128,7 +128,7 @@ export class Effects {
   explosion(x, y, z) {
     const f = this.fx, g = y < -.8 ? .45 : 1; y += .25;
     f.add(x, y, z, { cell: CELL.dot, size: 5, grow: 14, life: .11, add: true, color: [3, 2.2, 1.3], alpha: 1 });
-    for (let i = 0; i < 9; i++) f.add(x + rr(-.4, .4), y + rr(0, .6), z + rr(-.4, .4), { cell: CELL.fire, size: rr(1, 1.7), grow: rr(3, 6), life: rr(.26, .52), vel: [rr(-5, 5), rr(1, 5), rr(-5, 5)], drag: 5, add: true, color: [2.6, 1.3, .55], alpha: 1, spin: rr(-3, 3) });
+    for (let i = 0; i < 9; i++) f.add(x + rr(-.4, .4), y + rr(0, .6), z + rr(-.4, .4), { cell: CELL.fire, size: rr(1, 1.7), grow: rr(3, 6), life: rr(.26, .52), vel: [rr(-5, 5), rr(1, 5), rr(-5, 5)], drag: 5, add: .35, color: i < 3 ? [1.5, .8, .3] : [.85, .34, .09], alpha: .8, spin: rr(-3, 3) }); // fire covers what is behind it: nine that only add up would burn out to white
     for (let i = 0; i < 10; i++) f.add(x + rr(-.6, .6), y + rr(0, .8), z + rr(-.6, .6), { cell: R() < .5 ? CELL.smoke : CELL.smoke2, size: rr(.7, 1.2), grow: rr(.9, 1.7), life: rr(1.2, 2.4), vel: [rr(-3, 3), rr(.8, 3.4), rr(-3, 3)], drag: 2.4, grav: -.35, color: [.085 * g, .078 * g, .07 * g], alpha: .75, in: .1, spin: rr(-.6, .6) });
     for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28 + R(), s = rr(5, 9); f.add(x, y - .15, z, { cell: CELL.dust, size: .5, grow: 2.6, life: rr(.5, .9), vel: [Math.cos(a) * s, rr(.2, .9), Math.sin(a) * s], drag: 4.5, color: [.25 * g, .21 * g, .165 * g], alpha: .6 }); }
     for (let i = 0; i < 26; i++) f.add(x, y, z, { cell: CELL.chip, size: rr(.02, .07), life: rr(.6, 1.3), vel: [rr(-9, 9), rr(3, 11), rr(-9, 9)], grav: 14, drag: .5, spin: rr(-14, 14), color: [.12 * g, .11 * g, .1 * g], alpha: 1 });

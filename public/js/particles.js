@@ -96,7 +96,7 @@ export class Particles {
     const d = this.d, i = this.n++ * F, v = o.vel, c = o.color, x2 = o.axis || v;
     d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = v ? v[0] : 0; d[i + 4] = v ? v[1] : 0; d[i + 5] = v ? v[2] : 0;
     d[i + 6] = o.size; d[i + 7] = o.grow || 0; d[i + 8] = o.life; d[i + 9] = o.life; d[i + 10] = c ? c[0] : 1; d[i + 11] = c ? c[1] : 1; d[i + 12] = c ? c[2] : 1; d[i + 13] = o.alpha ?? 1;
-    d[i + 14] = o.cell; d[i + 15] = o.add ? 1 : 0; d[i + 16] = o.grav || 0; d[i + 17] = o.drag || 0; d[i + 18] = o.rot ?? Math.random() * 6.28; d[i + 19] = o.spin || 0; d[i + 20] = o.len || 0; d[i + 21] = o.in || 0;
+    d[i + 14] = o.cell; d[i + 15] = +o.add || 0; d[i + 16] = o.grav || 0; d[i + 17] = o.drag || 0; d[i + 18] = o.rot ?? Math.random() * 6.28; d[i + 19] = o.spin || 0; d[i + 20] = o.len || 0; d[i + 21] = o.in || 0;
     d[i + 22] = o.bullet ? 1 : 0; d[i + 23] = o.fixed ? 1 : 0; d[i + 24] = 1;
     const A = this.a.aAxis.array, j = (this.n - 1) * 3; if (x2) { A[j] = x2[0]; A[j + 1] = x2[1]; A[j + 2] = x2[2]; }
     return i;

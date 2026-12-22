@@ -38,7 +38,7 @@ const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the 
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
 // so the canvas is not rebuilt (flicker) every second
-let qualityHoldUntil=0, lowStreak=0, highStreak=0;
+let qualityHoldUntil=0, lowStreak=0, highStreak=0, wentUp=false, stayDown=false; // stayDown: full resolution was tried again and was too slow
 const baseRatio=()=>Math.min(devicePixelRatio,LEVELS[graphics.level].scale*Math.min(devicePixelRatio,1.25,1440/innerWidth,900/innerHeight));
 renderer.setPixelRatio(baseRatio());
 renderer.shadowMap.enabled = true;
@@ -777,8 +777,8 @@ function frame() {
         // every change of size makes the card set up its buffers afresh, a freeze of its own: so one step down or two, and
         // back up only after a long good stretch
         const floor=LEVELS[graphics.level].floor;
-        if(lowStreak>=3)next=quality>floor+.16?quality-.15:floor;
-        else if(highStreak>=20)next=1;
+        if(lowStreak>=3){next=quality>floor+.16?quality-.15:floor;if(wentUp)stayDown=true;}
+        else if(highStreak>=20&&!stayDown&&quality<1){next=1;wentUp=true;}
         if(next!==quality){quality=next;resize();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
       }
     }
@@ -1299,7 +1299,7 @@ function showGraphics() {
 }
 document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
   settings.gfx = graphics.level = b.dataset.gfx; saveSettings(); applyLevel();
-  quality = 1; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); // start again from this level's full resolution
+  quality = 1; wentUp = stayDown = false; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); // start again from this level's full resolution
   showGraphics(); A.initAudio(); A.playUi();
 }; });
 showGraphics();

@@ -539,7 +539,10 @@ smoothing, which belongs to the canvas and needs one page refresh (the menu says
 | contact shading, glow, lens (`post.js`) | no | no | no | yes |
 
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
-In a bot match at 1440x810 on the Intel UHD 620: Low 47, Medium 38, High 31, Ultra 25 fps (one run, rough).
+In a bot match at 1440x810 on the Intel UHD 620, level set before the page loads, `PARTS=play`, three parts of one run:
+Low 59/42/62, Medium 49/43/50, High 42/29/49, Ultra 22/34/31 fps. An earlier, hotter run gave High 24/31/29, Ultra 14/33/25.
+High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
+visible contact shadows and crisper surfaces.
 Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
 
 Resolution alone (High as it was then), fps from `TESTS='^low|^high' node tools/mapv2/bench.mjs` (map only, 1440x900, each against medium in turn):
@@ -572,8 +575,11 @@ fine; what one felt were freezes. Causes found and removed:
 - A new material and mesh per puff, spark and bullet hole: now one pooled draw (`particles.js`) and one per kind of hole.
 - The adaptive resolution stepping up and down (0.3 s each time): fewer, larger steps.
 
-Left: a stall of 0.2 to 0.7 s now and then in the bench, in the old and the new version alike, with nothing new sent to the
-card; its cause is not found. Average fps old and new are the same within the noise.
+Left: a stall of 0.2 to 0.7 s now and then, in the old and the new version alike. `PARTS=events` narrowed it down: none in
+32 s with the map hidden (`STILL=2`); still there without bots (`BOTS=0`), with every picture shrunk to a quarter
+(`STILL=3`), and with nothing new sent to the card or compiled; fewer when standing still (`STILL=1`) and on Low (one in 24 s).
+So it is the card drawing the map; which part of it is not found. Next: hide the map piece by piece in the same test, and
+fewer draw calls. Average fps old and new are the same within the noise.
 
 | What | Where |
 |---|---|
