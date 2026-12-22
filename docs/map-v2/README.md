@@ -540,8 +540,8 @@ smoothing, which belongs to the canvas and needs one page refresh (the menu says
 
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
 In a bot match at 1440x810 on the Intel UHD 620 (`PARTS=play`, three parts of a run, browser's normal limit of 60):
-Low 56/55/55, Medium 47/46/44, High 33/37/35, Ultra 25/32/35 fps. High and Ultra sink to their lowest resolution there
-(1007 pixels wide, less than Medium's 1209 to 1440), so on such a card Medium is the better picture as well.
+Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down, for
+Medium, High and Ultra alike to 0.84 at the least: with a lower floor High ended up blurrier than Medium on this laptop.
 High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
 visible contact shadows and crisper surfaces.
 Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
@@ -585,7 +585,7 @@ The bench now keeps the limit (`UNCAP=1` lifts it, for comparing the cost of dra
 | before this work (9fe54d4) | 7, worst 1048 ms | 7, worst 172 ms | |
 | now | 0, worst 91 ms | 3, worst 124 ms | 0 and 0, worst 68 and 80 ms |
 
-High had 5 (worst 168 ms), Ultra 7 (worst 218 ms), Low none. One real cause was found on the way: changing the canvas size
+High had 3 (worst 146 ms), Ultra 5 (worst 164 ms), Low none. One real cause was found on the way: changing the canvas size
 makes the browser wait for the card (about 0.1 s). The size a computer settles on is now kept (`fl_quality` in its storage)
 and used from the start next time; choosing a level again starts afresh. What limits the frame rate now is the driver's work
 per draw call (the graphics process is about 88% busy), so fewer draw calls is the way to more.

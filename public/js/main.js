@@ -1298,11 +1298,11 @@ function showGraphics() {
   document.querySelectorAll('.gfx-note').forEach((n) => { n.textContent = gfxNote(); });
 }
 // The resolution this computer settled on is kept, and the next visit starts with it: changing the canvas in the middle of
-// a match makes the browser wait for the card (about 0.1 s). Choosing a level again starts afresh.
-function keepQuality() { try { localStorage.setItem('fl_quality', JSON.stringify({ level: graphics.level, quality, stayDown })); } catch { /* storage off: it is found again each time */ } }
+// a match makes the browser wait for the card (about 0.1 s). Choosing a level again starts afresh; each visit may try full resolution once more (the laptop was perhaps only hot).
+function keepQuality() { try { localStorage.setItem('fl_quality', JSON.stringify({ level: graphics.level, quality })); } catch { /* storage off: it is found again each time */ } }
 try {
   const kept = JSON.parse(localStorage.getItem('fl_quality'));
-  if (kept?.level === graphics.level && kept.quality >= LEVELS[graphics.level].floor && kept.quality < 1) { quality = kept.quality; stayDown = !!kept.stayDown; resize(); }
+  if (kept?.level === graphics.level && kept.quality >= LEVELS[graphics.level].floor && kept.quality < 1) { quality = kept.quality; resize(); }
 } catch { /* nothing kept, or not readable */ }
 document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
   settings.gfx = graphics.level = b.dataset.gfx; saveSettings(); applyLevel();

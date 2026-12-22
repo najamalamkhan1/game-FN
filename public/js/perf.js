@@ -89,8 +89,8 @@ export function nearestFirst(renderer) {
 export const LEVELS = {
   low: { scale: 0.7, floor: 0.8, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
   medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
-  high: { scale: 1.34, floor: 0.7, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
-  ultra: { scale: 1.34, floor: 0.7, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
+  high: { scale: 1.34, floor: 0.84, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
+  ultra: { scale: 1.34, floor: 0.84, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
 };
 export const graphics = { level: 'medium' };
 
