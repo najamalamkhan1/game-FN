@@ -593,11 +593,13 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
   leaves crash dumps (`chrome.dll+0x6444ce0`, Chrome 159). The dumps lie at the time limit; the old, healthy code stopped at
   15 s gives the same. New code hit the limit because its shaders were not in Chrome's cache yet. **Give a first run after a
   shader change more than 90 s.**
-- One dump was real: Intel's driver (`igd10um64gen11.DLL`) fell over once while building shaders. It did not come back.
+- One dump was real: Intel's driver (`igd10um64gen11.DLL`) fell over once, on the first build of the new shaders.
+  About nine later first builds were clean, too few to say whether these shaders had a part in it.
 - After such a restart the game went on, but without sunlight and with black crates and metro walls. Now
   `LiveShadows.lost()` draws the sun's shadow again, and canvases that become textures are made with `willReadFrequently`, so
-  they stay in ordinary memory. **Do the same for a new canvas texture.** The picture stands still for about 25 s while the
-  shaders are built again. Not covered: the wound marks at the screen's edge (`hurt.js`).
+  they stay in ordinary memory. **Do the same for a new canvas texture.** The picture stands still while the shaders
+  are built again: about 25 s alone, about 45 s with 9 bots. Seen to come back: map, metro, gun and hands, fighters, armbands.
+  Not checked: smoke and sparks. Not covered: the wound marks at the screen's edge (`hurt.js`).
 - To test it: `(await context.newCDPSession(page)).send('Browser.crashGpuProcess')` in Playwright.
 
 ### A match with bots (2026-12-22)
