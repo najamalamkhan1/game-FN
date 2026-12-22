@@ -76,7 +76,7 @@ export function loadFpsArms() {
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
-        const fix = (m) => { m.side = THREE.FrontSide; if (m.map) m.map.anisotropy = 4; return m; };
+        const fix = (m) => { m.side = THREE.FrontSide; if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0.4; /* the file says pure metal all over (SMG, pistol): nearly black */ if (m.map) m.map.anisotropy = 4; return m; };
         o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       });
       packs.set(id, { scene: g.scene, clips });
@@ -138,8 +138,11 @@ export function makeFpsViewmodel(id) {
   // measure the gun in its idle pose (holder at the origin), then start the looping base pose
   actions.idle.play(); actions.idle.setEffectiveWeight(1); mixer.update(0);
   holder.updateMatrixWorld(true);
-  const m = measureGun(findGun(model, cfg.gun), holder, cfg.align);
+  const gunMesh = findGun(model, cfg.gun), m = measureGun(gunMesh, holder, cfg.align);
   align.quaternion.copy(m.q);
+  // the muzzle, and a point behind it, held by whatever moves the barrel: the flash stays on it when the gun jumps
+  holder.updateMatrixWorld(true);
+  const barrel = barrelOf(gunMesh), tip = barrel.worldToLocal(holder.localToWorld(m.muzzle.clone())), back = barrel.worldToLocal(holder.localToWorld(m.muzzle.clone().add(new THREE.Vector3(0, 0, 0.2))));
   const base = actions.ambient || actions.idle;
   if (base !== actions.idle) actions.idle.stop();
   base.play(); base.setEffectiveWeight(1);
@@ -148,11 +151,24 @@ export function makeFpsViewmodel(id) {
   const hip = new THREE.Vector3(...cfg.hip);
   const ads = new THREE.Vector3(...cfg.ads);
   return {
-    fps: true, id, holder, model, mixer, actions, base,
+    fps: true, id, barrel, tip, back, holder, model, mixer, actions, base,
     hip, ads, adsRot: new THREE.Euler(cfg.adsPitch || 0, cfg.adsYaw || 0, 0), hipRot: new THREE.Euler(...(cfg.hipRot || [0, 0, 0])),
     muzzle: m.muzzle.clone().sub(m.sight), // muzzle in holder space
     oneShot: null, oneShotT: 0, oneShotDur: 0,
   };
+}
+
+// the bone that carries the front of the gun (or the mesh itself when it has none)
+function barrelOf(mesh) {
+  if (!mesh.isSkinnedMesh) return mesh;
+  const { skinIndex: si, skinWeight: sw } = mesh.geometry.attributes, v = new THREE.Vector3();
+  let front = Infinity, best = 0;
+  for (let i = 0; i < si.count; i += 7) {
+    mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+    if (v.z >= front) continue;
+    front = v.z; let w = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > w) { w = sw.getComponent(i, k); best = si.getComponent(i, k); }
+  }
+  return mesh.skeleton.bones[best];
 }
 
 function findGun(root, re) {
@@ -222,7 +238,7 @@ function measureGun(mesh, holder, doAlign) {
 export function playFps(vm, name, duration) {
   const a = vm.actions[name];
   if (!a) return;
-  if (vm.oneShot && vm.oneShot !== a) vm.oneShot.stop();
+  if (vm.oneShot && vm.oneShot !== a) { vm.oneShot.stop(); vm.shotW = 0; }
   const len = a.getClip().duration;
   a.reset();
   a.timeScale = duration ? len / duration : 1;
@@ -241,10 +257,16 @@ export function stopFps(vm, name) {
 export function updateFps(vm, dt, adsT) {
   if (vm.oneShot) {
     vm.oneShotT += dt;
-    if (vm.oneShotT >= vm.oneShotDur) { vm.oneShot.stop(); vm.oneShot = null; }
+    if (vm.oneShotT >= vm.oneShotDur) { vm.oneShot.stop(); vm.oneShot = null; vm.shotW = 0; }
   }
-  const fade = vm.oneShot ? Math.min(1, vm.oneShotT / 0.05) : 0;
-  const shotW = vm.oneShot ? fade * (vm.oneShotName === 'fire' ? 1 - adsT * 0.7 : 1) : 0;
+  // the weight carries over from one shot to the next: in a burst the hands stay in the firing pose instead of
+  // dropping back to rest ten times a second, and at the end they ease out of it
+  let shotW = 0;
+  if (vm.oneShot) {
+    const fire = vm.oneShotName === 'fire', want = (fire ? 1 - adsT * 0.55 : 1) * Math.min(1, (vm.oneShotDur - vm.oneShotT) / 0.12);
+    const w = vm.shotW || 0;
+    shotW = vm.shotW = want < w ? want : Math.min(want, w + dt / (fire ? 0.02 : 0.05));
+  }
   if (vm.oneShot) vm.oneShot.setEffectiveWeight(shotW);
   vm.base.setEffectiveWeight(1 - shotW);
   vm.mixer.update(dt);

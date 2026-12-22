@@ -523,13 +523,26 @@ Tried and dropped: a depth pre-pass (5-10 ms slower). Compare looks with `OLD=<c
 tools/mapv2/bench.mjs`, times without `SHOTS`. Close other tabs with the game first: they share the card, and Chrome
 can crash. Mean brightness of the eight views is within about 2.5 of 255 of the old look.
 
-### Graphics levels: Low, Medium, High (2026-12-22)
+### Graphics levels: Low, Medium, High, Ultra (2026-12-22)
 
-In Settings and in the pause menu; saved with the other settings (`fl_settings.gfx`), takes effect at once.
-`LEVELS` in `public/js/perf.js`: share of the resolution, how far the adaptive resolution may drop, and how far away
-crumbs of rubble are drawn. Nothing that can hide a player differs between levels. Medium is the default.
+In Settings and in the pause menu; saved with the other settings (`fl_settings.gfx`), takes effect at once, except edge
+smoothing, which belongs to the canvas and needs one page refresh (the menu says so). `LEVELS` in `public/js/perf.js`:
 
-fps from `TESTS='^low|^high' node tools/mapv2/bench.mjs` (map only, 1440x900, each against medium in turn):
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| share of the usual resolution | 0.7 | 1 | up to the screen's own | same |
+| edge smoothing (MSAA) | no | no | yes | yes |
+| textures sharp at an angle | 2x | 2x | 8x | 16x |
+| sun's shadow map | 2048 | 2048 | 4096 | 4096 |
+| shots and explosions light up the map | no | no | yes | yes |
+| real reflections (PBR) | gun in hand | gun in hand | and fighters | and the map |
+| contact shading, glow, lens (`post.js`) | no | no | no | yes |
+
+Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
+In a bot match at 1440x810 on the Intel UHD 620: Low 47, Medium 38, High 31, Ultra 25 fps (one run, rough).
+Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
+
+Resolution alone (High as it was then), fps from `TESTS='^low|^high' node tools/mapv2/bench.mjs` (map only, 1440x900, each against medium in turn):
 
 | View | Medium -> Low | Medium -> High |
 |---|---|---|
@@ -546,6 +559,30 @@ All levels also gained from `smallPieces()`: the 3600 crumbs of rubble and dirt 
 one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the shadow map still gets them all.
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
+
+### A match with bots (2026-12-22)
+
+`node tools/mapv2/bench_match.mjs` plays a real room with 9 bots; `OLD=<commit>` measures that commit. The average was
+fine; what one felt were freezes. Causes found and removed:
+- Shaders built during the match: each camo skin had its own, and a grenade's light made every material pick another.
+  15 or so per match, up to 3.2 s of standstill. Now skins of one pattern share a shader, the light is always there or
+  never (`LEVELS.light`), and `warmShaders()` draws every fighter, gun, effect and the whole map (metro too) once behind the
+  menu. New in-match shaders: 0. A new effect or skin pattern must be added there; the bench prints any it missed.
+- Reading a texture back for the camo's brightness (0.45 s): once per picture, in the menu.
+- A new material and mesh per puff, spark and bullet hole: now one pooled draw (`particles.js`) and one per kind of hole.
+- The adaptive resolution stepping up and down (0.3 s each time): fewer, larger steps.
+
+Left: a stall of 0.2 to 0.7 s now and then in the bench, in the old and the new version alike, with nothing new sent to the
+card; its cause is not found. Average fps old and new are the same within the noise.
+
+| What | Where |
+|---|---|
+| Pooled puffs, sparks, flashes, bullets | `public/js/particles.js` |
+| Impacts by surface, holes, explosions; the gun's flash, light and brass | `public/js/effects.js` |
+| Gun kick (springs, `KICK`), camera tilt | `public/js/main.js` |
+| Wound effect | `public/js/hurt.js` |
+| Fighters' shadows, drawn into the kept shadow map | `public/js/live_shadows.js` |
+| Ultra's finishing pass | `public/js/post.js` |
 
 ## Phases
 

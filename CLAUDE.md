@@ -29,7 +29,8 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
-| Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High) | `public/js/perf.js`, `public/js/noise_tex.js` |
+| Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
+| Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |
 | Build pipeline, validator, decal generator, headless screenshots | `tools/mapv2/` |
 
@@ -41,6 +42,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 
 - Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/`.
 - Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
+- Match with bots, freezes, shaders built too late: `node tools/mapv2/bench_match.mjs` (README, "A match with bots").
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

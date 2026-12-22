@@ -133,9 +133,9 @@ input, select { height: 36px; background: var(--bg-deep); border: 1px solid var(
 input:focus { border-color: var(--accent); }
 #codeInput { width: 112px; text-transform: uppercase; font-family: var(--mono); letter-spacing: 0.12em; }
 .setting { display: grid; grid-template-columns: 1fr 128px 48px; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); height: 36px; }
-.setting.gfx-row { grid-template-columns: 1fr 232px; height: 44px; }
+.setting.gfx-row { grid-template-columns: 1fr 288px; height: 44px; }
 .modal-box .check input { width: auto; }
-.gfx-note { font-size: 12px; color: var(--text-3); margin-top: -6px; }
+.gfx-note { font-size: 12px; line-height: 1.4; min-height: 34px; color: var(--text-3); margin-top: -4px; }
 .setting span { font-family: var(--mono); font-size: 12px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 input[type=range] { height: auto; padding: 0; accent-color: var(--accent); border: 0; background: none; }
 .setting.check, label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); height: 36px; }
@@ -168,10 +168,10 @@ kbd { display: inline-block; min-width: 20px; text-align: center; background: va
 #hitmarker i:nth-child(2) { transform: translate(8px,-12px) rotate(45deg); }
 #hitmarker i:nth-child(3) { transform: translate(-8px,4px) rotate(45deg); }
 #hitmarker i:nth-child(4) { transform: translate(8px,4px) rotate(-45deg); }
-#vignette { position: absolute; inset: 0; box-shadow: inset 0 0 160px 40px rgba(200,0,0,0); }
 #smokeVeil { position: absolute; inset: 0; background: rgb(205,205,205); opacity: 0; }
-#dmgDirs { position: absolute; left: 50%; top: 50%; }
-.dmg-dir { position: absolute; width: 120px; height: 120px; left: -60px; top: -60px; border-radius: 50%; border-top: 4px solid rgba(229,72,77,.85); transition: opacity 800ms var(--ease); }
+#hurt { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hurt-full { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hurt-dir { position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; }
 /* sniper scope: black surround, lens shading, thick posts that thin to a fine cross, mil dots, red centre */
 #scope { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0, transparent 33.6vh, rgba(0,0,0,.55) 34vh, #000 34.4vh); }
 #scope::before, #scope::after { content: ''; position: absolute; background: #050505; }

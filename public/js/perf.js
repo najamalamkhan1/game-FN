@@ -24,34 +24,38 @@ const SKY = `#include <lights_fragment_end>
 
 // Every PBR material of the map becomes Lambert: same colour, normal, AO and light maps, same shader patches (dirt,
 // photos, rust, the ground's layers), no environment, roughness or metalness reads. See-through parts (windows, puddles) stay.
-export function lightMaterials(root) {
-  const done = new Map();
-  const swap = (m) => {
+const plainOf = new Map(), pbrOf = new Map(); // a PBR material -> its cheap one, and back (Ultra shows the PBR ones)
+const cheap = (m) => {
     if (!m?.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent) return m;
-    if (!done.has(m)) {
+    if (!plainOf.has(m)) {
       const l = new THREE.MeshLambertMaterial();
       THREE.Material.prototype.copy.call(l, m);
       for (const k of ['color', 'map', 'normalMap', 'normalMapType', 'normalScale', 'aoMap', 'aoMapIntensity', 'lightMap', 'lightMapIntensity',
         'emissive', 'emissiveMap', 'emissiveIntensity', 'alphaMap', 'flatShading', 'fog']) l[k] = m[k];
       if (!m.metalnessMap) l.color = m.color.clone().multiplyScalar(1 - 0.15 * m.metalness); // bare metal reads a little darker without its reflections
+      if (m.defines) { l.defines = { ...m.defines }; delete l.defines.STANDARD; }
       const patch = m.onBeforeCompile, key = m.customProgramCacheKey();
       l.onBeforeCompile = (sh, r) => {
         patch.call(m, sh, r);
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', SKY);
       };
       l.customProgramCacheKey = () => `light_${key}`;
-      done.set(m, l);
+      plainOf.set(m, l); pbrOf.set(l, m);
     }
-    return done.get(m);
-  };
-  root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material); });
+    return plainOf.get(m);
+};
+const each = (root, f) => root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); });
+// put on the materials of a level: the map's, or a fighter's (High already gives those the PBR ones)
+export function dressFor(root, pbr) { each(root, pbr ? (m) => pbrOf.get(m) || m : cheap); }
+export function lightMaterials(root) {
+  each(root, cheap);
   // sharp-at-an-angle filtering is dear on laptop graphics: the ground keeps 4, the rest 2
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'aoMap', 'emissiveMap'])
     if (m[k]) { const n = /^v2_(asphalt|slabs)$/.test(m.name) && k === 'map' ? 4 : 2; if (m[k].anisotropy > n) { m[k].anisotropy = n; if (m[k].image) m[k].needsUpdate = true; } } });
   // and every dirt, rust and crack shader reads its noise from a texture (noise_tex.js)
   const plain = THREE.Material.prototype.onBeforeCompile;
   root.traverse((o) => {
-    if (o.isMesh) for (const m of [].concat(o.material)) {
+    if (o.isMesh) for (const m of [].concat(o.material).flatMap((q) => (pbrOf.has(q) ? [q, pbrOf.get(q)] : [q]))) {
       if (m.onBeforeCompile === plain || m.userData.noiseTex) continue;
       m.userData.noiseTex = true;
       const patch = m.onBeforeCompile, key = m.customProgramCacheKey();
@@ -78,12 +82,27 @@ export function nearestFirst(renderer) {
 
 // The graphics levels of the Settings screen. scale: share of the usual resolution; floor: how far the adaptive
 // resolution may go down; pieces: a crumb of rubble is drawn up to this many times its own radius away.
+// sharp: anisotropy of the map's textures; shadow: size of the sun's shadow map; light: explosions and muzzle flashes
+// light up the map; pbr: real reflections on 1 = fighters, 2 = the map too; smooth: edge smoothing (needs a page
+// reload, it belongs to the canvas); post: contact shading, glow, lens (post.js). No level hides anything one could
+// be shot from, or shows a fighter another level does not.
 export const LEVELS = {
-  low: { scale: 0.7, floor: 0.8, pieces: 110 },
-  medium: { scale: 1, floor: 0.84, pieces: 200 },
-  high: { scale: 1.34, floor: 0.84, pieces: 350 },
+  low: { scale: 0.7, floor: 0.8, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
+  medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
+  high: { scale: 1.34, floor: 0.7, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
+  ultra: { scale: 1.34, floor: 0.7, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
 };
 export const graphics = { level: 'medium' };
+
+// textures sharper at an angle (each once; changing it means sending the texture to the card again)
+export function sharpen(root, n) {
+  const seen = new Set();
+  root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'aoMap', 'roughnessMap']) {
+    const t = m[k]; if (!t || seen.has(t) || !t.image) continue;
+    seen.add(t); t.userData.low ??= t.anisotropy; const want = n > 2 ? n : t.userData.low;
+    if (t.anisotropy !== want) { t.anisotropy = want; t.needsUpdate = true; }
+  } });
+}
 
 // The yard's crumbs of rubble and dirt (3600 pieces, 250 000 triangles, most of them 2 to 20 cm) cost 11 ms a frame
 // wherever one stood. Only those big enough to see from here are drawn; the shadow map still gets all of them.

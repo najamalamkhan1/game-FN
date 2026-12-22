@@ -43,10 +43,15 @@ vec3 camo(vec3 p) {
 }
 `;
 
-function clothLum(tex) { // mean light of the outfit's cloth (not skin), so the camo keeps the same brightness
-  const img = tex && tex.image; if (!img) return 0.2;
+const lums = new WeakMap(); // reading a picture back takes long, so once per picture (and in the menu: warmShaders)
+function clothLum(tex) {
+  const img = tex?.image; if (!img) return 0.2;
+  if (!lums.has(img)) lums.set(img, readLum(img));
+  return lums.get(img);
+}
+function readLum(img) { // mean light of the outfit's cloth (not skin), so the camo keeps the same brightness
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); g.drawImage(img, 0, 0, 64, 64);
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 64, 64);
   const d = g.getImageData(0, 0, 64, 64).data; let sum = 0, n = 0;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
@@ -96,7 +101,7 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
     cam = mix(cam, base, worn);
     diffuseColor.rgb = mix(base, cam, cloth * 0.94); }`);
   };
-  mat.customProgramCacheKey = () => `camo_${skin}_${kind}`;
+  mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}`; // the colours are uniforms: skins of one pattern share a shader
   mat.needsUpdate = true;
   cache.set(key, mat);
   return mat;

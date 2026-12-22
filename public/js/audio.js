@@ -132,6 +132,30 @@ export function playShot(weapon, dist = 0, pan = 0) {
     noise(o, { dur: 0.05, freq: 2100, type: 'bandpass', q: 3, vol: 0.55, delay: 0.8 });
   }
 }
+// a bullet striking near the player: a dull knock on concrete and earth, a ping on metal
+let lastKnock = 0;
+export function playImpact(surface, dist, pan) {
+  if (!ctx || dist > 25 || ctx.currentTime - lastKnock < 0.035) return;
+  lastKnock = ctx.currentTime;
+  const o = out(0.3 / (1 + dist * 0.22), pan);
+  if (surface === 'metal') { const f = 1900 + Math.random() * 1700; tone(o, { f0: f, f1: f * 0.86, dur: 0.16, type: 'triangle', vol: 0.3 }); noise(o, { dur: 0.03, freq: 4200, type: 'highpass', vol: 0.7 }); }
+  else { noise(o, { dur: 0.05, freq: surface === 'wood' ? 900 : 1500, type: 'bandpass', q: 1.1, vol: 1 }); noise(o, { dur: 0.16, freq: 3200, type: 'highpass', attack: 0.01, vol: 0.13 }); }
+}
+// a bullet passing close by the head: a sharp crack and its hiss
+let lastWhiz = 0;
+export function playWhiz(near, pan) {
+  if (!ctx || ctx.currentTime - lastWhiz < 0.05) return;
+  lastWhiz = ctx.currentTime;
+  const o = out(0.42 * near, pan);
+  noise(o, { dur: 0.025, freq: 3800, type: 'highpass', attack: 0.0006, vol: 0.9 });
+  noise(o, { dur: 0.14, freq: 2300 + Math.random() * 900, type: 'bandpass', q: 3, attack: 0.012, vol: 0.7 });
+}
+// empty cases landing beside the player
+export function playCase(delay) {
+  if (!ctx) return;
+  const o = out(0.05, 0.35), f = 3600 + Math.random() * 1500;
+  for (const [d, v] of [[0, 1], [0.07, 0.5], [0.11, 0.3]]) tone(o, { f0: f, f1: f * 0.97, dur: 0.05, type: 'triangle', vol: v, delay: delay + d });
+}
 export function playHit(head) {
   if (!ctx) return;
   const o = out(0.5);
@@ -146,9 +170,10 @@ export function playKill() {
 }
 export function playHurt() {
   if (!ctx) return;
-  const o = out(0.5);
-  noise(o, { dur: 0.15, freq: 500, vol: 0.8 });
-  tone(o, { f0: 220, f1: 120, dur: 0.15, type: 'sawtooth', vol: 0.15 });
+  const o = out(0.55); // a heavy, dull thud of the body
+  noise(o, { dur: 0.09, freq: 700, vol: 0.9, attack: 0.001 });
+  noise(o, { dur: 0.2, freq: 220, vol: 0.9, attack: 0.004 });
+  tone(o, { f0: 130, f1: 48, dur: 0.16, vol: 0.7 });
 }
 export function playExplosion(dist, pan) {
   if (!ctx) return;

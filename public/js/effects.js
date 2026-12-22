@@ -1,103 +1,139 @@
-// Visual effects: tracers, impacts, blood, explosions, smoke clouds, grenades in flight.
+// Visual effects: bullets, impacts, bullet holes, blood, explosions, smoke clouds, grenades in flight, and what the
+// player's own gun throws out (flash, light, smoke, brass). Everything short-lived is one pooled draw (particles.js).
 import * as THREE from 'three';
-import { softDot, smokePuff } from './textures.js';
+import { MAP_BOXES } from '/shared/map.js';
+import { smokePuff } from './textures.js';
 import { weaponModel } from './weaponModels.js';
+import { Particles, CELL, fbm } from './particles.js';
+
+const R = Math.random, rr = (a, b) => a + (b - a) * R();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+
+// what a bullet hit: the box of the map the point lies on tells the material
+const METAL = /^(cont_|drum|pole|rail|bin|truck|wreck|roof|catwalk)/;
+export function surfaceAt(x, y, z) {
+  for (const b of MAP_BOXES) if (x > b[0] - .03 && x < b[3] + .03 && y > b[1] - .03 && y < b[4] + .03 && z > b[2] - .03 && z < b[5] + .03)
+    return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : b[6] === 'crate' ? 'wood' : b[6] === 'paving' ? 'ground' : 'concrete';
+  return 'ground';
+}
+
+// bullet holes, painted once: [size in metres, picture(x, y) -> [r, g, b, alpha]]
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const HOLES = {
+  concrete: [.17, (x, y) => { // a small dark hole in a pale, broken crater with fine cracks and dust round it
+    const r = Math.hypot(x, y), t = Math.atan2(y, x), c = Math.cos(t), s = Math.sin(t);
+    const crater = .3 + .3 * fbm(c * 1.6 + 5, s * 1.6 + 5) + .12 * fbm(c * 6, s * 6), hole = .1 + .05 * fbm(c * 3, s * 3 + 9);
+    const inHole = sm(hole + .05, hole - .02, r), inCrater = sm(crater, crater - .06, r), crack = sm(.09, .02, Math.abs(((t * 1.27 + fbm(r * 4, 3) * 1.2 + 9) % 1.3) - .5) * r) * sm(.9, .3, r) * .55;
+    const light = 112 + 70 * fbm(x * 9 + 3, y * 9) + 34 * (y / Math.max(r, .1)) * -1 * sm(hole, crater, r);
+    const l = light * (1 - inHole) + 12 * inHole, a = Math.max(inHole, inCrater * .78, crack, sm(1, .2, r) * .16);
+    const d = inCrater > .02 || inHole > .02 ? l : 40; return [d, d * .97, d * .92, a]; }],
+  metal: [.085, (x, y) => { // punched through: black hole, bright torn rim, scorched paint
+    const r = Math.hypot(x, y), t = Math.atan2(y, x), e = .3 + .07 * fbm(Math.cos(t) * 3 + 4, Math.sin(t) * 3);
+    const inHole = sm(e, e - .05, r), rim = sm(e - .04, e + .02, r) * sm(e + .22, e + .1, r), l = 120 + 110 * fbm(x * 7, y * 7) - 60 * y;
+    const v = inHole > .5 ? 6 : rim > .15 ? l : 24; return [v, v, v * 1.02, Math.max(inHole, rim * .95, sm(1, .4, r) * .5)]; }],
+  wood: [.1, (x, y) => { // torn along the grain
+    const n = fbm(x * 9, y * 1.4), r = Math.hypot(x, y * .8), split = sm(.16, .04, Math.abs(x + (n - .5) * .3)) * sm(.95, .3, Math.abs(y)) * n * 1.5, inHole = sm(.24, .16, r);
+    const pale = sm(.45, .25, r + n * .15); const v = inHole > .4 ? 14 : 60 + 130 * pale; return [v, v * .78, v * .52, Math.max(inHole, split * .8, pale * .75)]; }],
+  ground: [.16, (x, y) => { const r = Math.hypot(x, y) + (fbm(x * 4 + 2, y * 4) - .5) * .5; const v = 26 + 40 * sm(.2, .6, r); return [v, v * .92, v * .8, sm(.85, .15, r) * .75]; }],
+};
+const BRICK = new THREE.Color(.62, .33, .23), WHITE = new THREE.Color(1, 1, 1);
+const MAX_HOLES = 70; // of each kind, the oldest goes first
 
 export class Effects {
   constructor(scene) {
     this.scene = scene;
-    this.items = [];
-    this.decals = [];
+    this.fx = new Particles(scene, 800);
     this.smokes = new Map();
     this.nades = new Map();
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
-    const ctx=canvas.getContext('2d');
-    ctx.translate(64,64);
-    const flame=ctx.createRadialGradient(0,0,1,0,0,62);
-    flame.addColorStop(0,'#fffde7');flame.addColorStop(.22,'#ffdf8b');flame.addColorStop(.63,'#ec812646');flame.addColorStop(1,'#b3520000');
-    ctx.fillStyle=flame;
-    for(let i=0;i<32;i++){
-      const angle=i*Math.PI/16,r=i%2?11:27+Math.random()*36;
-      ctx.lineTo(Math.cos(angle)*r,Math.sin(angle)*r);
-    }
-    ctx.fill();this.flashTex=new THREE.CanvasTexture(canvas);
-    this.dotTex = softDot('255,220,150');
-    this.bloodTex = softDot('170,20,20');
-    this.dustTex = softDot('190,180,160');
     this.smokeTex = smokePuff();
-    this.tracerMat = new THREE.LineBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.9 });
-    this.decalGeo = new THREE.CircleGeometry(.039,9);
-    this.decalMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    this.holes = {};
+    for (const [k, [size, f]] of Object.entries(HOLES)) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'), im = g.createImageData(64, 64);
+      for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const p = f((i + .5) / 32 - 1, 1 - (j + .5) / 32), o = (j * 64 + i) * 4; im.data[o] = p[0]; im.data[o + 1] = p[1]; im.data[o + 2] = p[2]; im.data[o + 3] = 255 * Math.min(1, p[3]) * sm(1, .9, Math.max(Math.abs(i / 32 - 1), Math.abs(j / 32 - 1))); }
+      g.putImageData(im, 0, 0);
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MAX_HOLES);
+      m.count = 0; m.frustumCulled = false; m.renderOrder = 1; m.name = 'holes_' + k; m.userData.next = 0; if (k === 'concrete') m.setColorAt(0, WHITE); scene.add(m); this.holes[k] = m;
+    }
     this.nadeGeo = new THREE.SphereGeometry(0.09, 10, 8);
     this.nadeMats = { frag: new THREE.MeshStandardMaterial({ color: 0x3d4a2a }), smoke: new THREE.MeshStandardMaterial({ color: 0x8a8f96 }) };
-    // One shared explosion light, shown and hidden as needed. A new light per explosion changes the light count,
-    // which makes every lit material in the scene compile a new shader (a multi-second freeze on weak GPUs).
-    this.boomLight = new THREE.PointLight(0xffa040, 0, 20, 2);
-    this.boomLight.visible = false;
-    this.boomLeft = 0;
-    scene.add(this.boomLight);
+    // One light for explosions and other fighters' muzzle flashes. It is either always there (High, Ultra; dark
+    // most of the time) or never: showing and hiding a light makes every lit material pick a new shader, a freeze.
+    this.light = new THREE.PointLight(0xffa040, 0, 18, 2);
+    this.light.visible = false; this.lightT = 0; this.lightMax = 1; this.lightI = 0;
+    scene.add(this.light);
   }
 
-  sprite(tex, pos, size, life, opts = {}) {
-    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: opts.opacity ?? 1 });
-    const s = new THREE.Sprite(m);
-    s.position.copy(pos); s.scale.setScalar(size);
-    this.scene.add(s);
-    this.items.push({ obj: s, life, max: life, grow: opts.grow || 0, vel: opts.vel || null, fade: true, baseOpacity: opts.opacity ?? 1 });
-    return s;
+  useLight(on) { this.light.visible = on; }
+  flashLight(p, intensity, time) {
+    if (!this.light.visible || (this.lightT > 0 && this.light.intensity > intensity)) return;
+    this.light.position.copy(p); this.lightI = this.light.intensity = intensity; this.lightT = this.lightMax = time;
   }
 
-  smokeShot(point){
-    this.sprite(this.smokeTex,point,.09,.32,{grow:.47,opacity:.16,vel:new THREE.Vector3(.03,.33,-.1)});
-  }
-  tracer(from, to) {
-    if(Math.random()>.32)return;
-    const dir = to.clone().sub(from);
-    const len = dir.length();
-    if (len < 0.5) return;
-    // draw a short streak that travels along the path
-    const g = new THREE.BufferGeometry().setFromPoints([from.clone(), from.clone()]);
-    const line = new THREE.Line(g, this.tracerMat.clone());
-    this.scene.add(line);
-    this.items.push({ obj: line, life: Math.min(0.25, len / 300 + 0.05), max: Math.min(0.25, len / 300 + 0.05), tracer: { from: from.clone(), to: to.clone(), len }, fade: true, baseOpacity: 0.9 });
+  // a bullet in flight: a thin glowing streak that covers the way in the time a bullet would, every third one a tracer
+  bullet(from, to, tracer = true) {
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz);
+    if (len < 2) return;
+    const v = 340 / len;
+    this.fx.add(from.x, from.y, from.z, { cell: CELL.streak, size: tracer ? .034 : .016, len: tracer ? 7 : 3.5, vel: [dx * v, dy * v, dz * v], life: len / 340, bullet: true, add: true, color: tracer ? [3.2, 1.7, .62] : [1.5, 1.2, .85], alpha: tracer ? .95 : .4 });
   }
 
   impact(point, normal, kind) {
-    const p = new THREE.Vector3(point[0], point[1], point[2]);
-    if (kind === 1) { // player hit
-      for (let i = 0; i < 3; i++) this.sprite(this.bloodTex, p, 0.35 + Math.random() * 0.2, 0.35, { grow: 1.2, opacity: 0.9, vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, Math.random() * 1.2, (Math.random() - 0.5) * 1.5) });
+    const [x, y, z] = point, f = this.fx, dim = y < -.8 ? .4 : 1; // the metro is dark
+    if (kind === 1) { // a fighter: a fine dark mist and a few drops, no paint balloons
+      for (let i = 0; i < 2; i++) f.add(x, y, z, { cell: CELL.mist, size: rr(.1, .16), grow: rr(.7, 1.1), life: rr(.22, .36), vel: [rr(-.5, .5), rr(-.1, .5), rr(-.5, .5)], drag: 3, color: [.16 * dim, .008, .006], alpha: .75, spin: rr(-1, 1) });
+      f.add(x, y, z, { cell: CELL.drops, size: .1, grow: 1.5, life: .28, vel: [rr(-.6, .6), .3, rr(-.6, .6)], grav: 3, color: [.13 * dim, .006, .005], alpha: .95 });
+      for (let i = 0; i < 4; i++) f.add(x, y, z, { cell: CELL.dot, size: .014, len: .05, life: rr(.25, .45), vel: [rr(-1.8, 1.8), rr(0, 2.2), rr(-1.8, 1.8)], grav: 9.8, color: [.14 * dim, .006, .005], alpha: 1 });
       return;
     }
-    this.sprite(this.smokeTex,p,.16,.38,{grow:.65,opacity:.38,vel:new THREE.Vector3(0,.4,0)});
-    for(let i=0;i<3;i++)this.sprite(this.dotTex,p,.036,.1+Math.random()*.11,{additive:true,vel:new THREE.Vector3(Math.random()*2-1,Math.random()*2,Math.random()*2-1)});
-    this.sprite(this.dotTex, p, 0.18, 0.06, { additive: true });
-    if (normal && normal !== 0) {
-      const d = new THREE.Mesh(this.decalGeo, this.decalMat);
-      const n = new THREE.Vector3(normal[0], normal[1], normal[2]);
-      d.position.copy(p).addScaledVector(n, 0.01);
-      d.lookAt(p.clone().add(n));
-      this.scene.add(d);
-      this.decals.push(d);
-      if (this.decals.length > 120) { const old = this.decals.shift(); this.scene.remove(old); }
+    const n = normal && normal !== 0 ? normal : [0, 1, 0], kindOf = surfaceAt(x, y, z);
+    const out = (s, sp) => [n[0] * s + rr(-sp, sp), n[1] * s + rr(-sp, sp), n[2] * s + rr(-sp, sp)];
+    const px = x + n[0] * .03, py = y + n[1] * .03, pz = z + n[2] * .03;
+    if (kindOf === 'metal') { // sparks that fly off, bounce light and die fast; hardly any smoke
+      f.add(px, py, pz, { cell: CELL.dot, size: .16, life: .05, add: true, color: [3, 1.9, .8], alpha: .9 });
+      for (let i = 0, k = 5 + R() * 6; i < k; i++) f.add(px, py, pz, { cell: CELL.streak, size: .008, len: rr(.05, .16), life: rr(.1, .34), vel: out(rr(2, 6), 3.2), grav: 9.8, drag: 1.5, add: true, color: [3.2, rr(1.3, 2.1), .6], alpha: 1 });
+      f.add(px, py, pz, { cell: CELL.smoke, size: .06, grow: .5, life: .4, vel: out(.4, .15), drag: 2, color: [.35 * dim, .35 * dim, .35 * dim], alpha: .3 });
+    } else {
+      const c = { concrete: [.42, .39, .34], brick: [.33, .2, .145], wood: [.3, .22, .14], ground: [.2, .165, .125] }[kindOf].map((v) => v * dim), up = kindOf === 'ground' ? 1.8 : 1;
+      f.add(px, py, pz, { cell: CELL.dust, size: .07, grow: 1.9 * up, life: rr(.22, .32), vel: out(2.2 * up, .3), drag: 6, color: c, alpha: .8 }); // the jet the bullet knocks out
+      for (let i = 0; i < 2; i++) f.add(px, py, pz, { cell: i ? CELL.smoke : CELL.smoke2, size: rr(.08, .14), grow: rr(.35, .6) * up, life: rr(.6, 1.15), vel: out(.7 * up, .25), drag: 2.6, grav: -.12, color: c, alpha: .42, spin: rr(-.8, .8) }); // what hangs in the air
+      for (let i = 0, k = 4 + R() * 4; i < k; i++) f.add(px, py, pz, { cell: kindOf === 'wood' ? CELL.chip2 : CELL.chip, size: rr(.012, .034), life: rr(.35, .7), vel: out(rr(1.5, 4), 1.6), grav: 9.8, drag: .6, spin: rr(-18, 18), color: c.map((v) => v * .75), alpha: 1 });
+      if (kindOf === 'concrete' && R() < .35) f.add(px, py, pz, { cell: CELL.dot, size: .07, life: .04, add: true, color: [2.4, 1.6, .8], alpha: .7 });
     }
+    if (normal && normal !== 0) {
+      const m = this.holes[kindOf === 'brick' ? 'concrete' : kindOf], i = m.userData.next++ % MAX_HOLES, s = rr(.75, 1.2);
+      _q.setFromUnitVectors(Z, _w.set(n[0], n[1], n[2]));
+      if (kindOf !== 'wood') _q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, R() * 6.28));
+      m.setMatrixAt(i, _m.compose(_v.set(x + n[0] * .008, y + n[1] * .008, z + n[2] * .008), _q, _s.set(s, s, s)));
+      if (m === this.holes.concrete) { m.setColorAt(i, kindOf === 'brick' ? BRICK : WHITE); m.instanceColor.needsUpdate = true; }
+      m.count = Math.min(MAX_HOLES, m.userData.next); m.instanceMatrix.needsUpdate = true;
+    }
+    return kindOf;
   }
 
-  muzzle(pos) {
-    this.sprite(this.flashTex,pos,.25,.045,{additive:true}).material.rotation=Math.random()*6.28;
-    this.smokeShot(pos);
+  // another fighter's shot: a burst at the muzzle, a tongue of flame along the barrel, a little smoke
+  muzzle(p, dir, big = 1) {
+    const f = this.fx, d = [dir.x, dir.y, dir.z];
+    f.add(p.x, p.y, p.z, { cell: CELL.flash + (R() * 3 | 0), size: rr(.26, .42) * big, life: .045, add: true, color: [2.6, 1.9, 1.2], alpha: 1.2 });
+    f.add(p.x + d[0] * .16 * big, p.y + d[1] * .16 * big, p.z + d[2] * .16 * big, { cell: CELL.flame, size: .15 * big, len: rr(.3, .5) * big, axis: d, fixed: true, life: .04, add: true, color: [2.6, 1.7, 1], alpha: 1.2 });
+    f.add(p.x, p.y, p.z, { cell: CELL.smoke, size: .08, grow: .7, life: .5, vel: [d[0] * 1.2, d[1] * 1.2 + .25, d[2] * 1.2], drag: 3, color: [.4, .39, .37], alpha: .22 });
+    this.flashLight(p, 9 * big, .06);
+  }
+  // powder smoke in front of the player's own muzzle, left behind as he moves
+  gunSmoke(p, dir, big = 1) {
+    this.fx.add(p.x, p.y, p.z, { cell: R() < .5 ? CELL.smoke : CELL.smoke2, size: .05 * big, grow: .34 * big, life: rr(.45, .8), vel: [dir.x * 1.6 + rr(-.1, .1), dir.y * 1.6 + .22, dir.z * 1.6 + rr(-.1, .1)], drag: 3.2, color: [.42, .41, .39], alpha: .13, in: .04, spin: rr(-1, 1) });
   }
 
   explosion(x, y, z) {
-    const p = new THREE.Vector3(x, y + 0.3, z);
-    this.sprite(this.dotTex, p, 3, 0.25, { additive: true, grow: 12 });
-    for (let i = 0; i < 14; i++) {
-      this.sprite(this.dustTex, p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2)), 1.5 + Math.random(), 1.2 + Math.random() * 0.6,
-        { grow: 3, opacity: 0.75, vel: new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6) });
-    }
-    this.boomLight.position.copy(p);
-    this.boomLight.intensity = 80;
-    this.boomLight.visible = true;
-    this.boomLeft = 0.3;
+    const f = this.fx, g = y < -.8 ? .45 : 1; y += .25;
+    f.add(x, y, z, { cell: CELL.dot, size: 5, grow: 14, life: .11, add: true, color: [3, 2.2, 1.3], alpha: 1 });
+    for (let i = 0; i < 9; i++) f.add(x + rr(-.4, .4), y + rr(0, .6), z + rr(-.4, .4), { cell: CELL.fire, size: rr(1, 1.7), grow: rr(3, 6), life: rr(.26, .52), vel: [rr(-5, 5), rr(1, 5), rr(-5, 5)], drag: 5, add: true, color: [2.6, 1.3, .55], alpha: 1, spin: rr(-3, 3) });
+    for (let i = 0; i < 10; i++) f.add(x + rr(-.6, .6), y + rr(0, .8), z + rr(-.6, .6), { cell: R() < .5 ? CELL.smoke : CELL.smoke2, size: rr(.7, 1.2), grow: rr(.9, 1.7), life: rr(1.2, 2.4), vel: [rr(-3, 3), rr(.8, 3.4), rr(-3, 3)], drag: 2.4, grav: -.35, color: [.085 * g, .078 * g, .07 * g], alpha: .75, in: .1, spin: rr(-.6, .6) });
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28 + R(), s = rr(5, 9); f.add(x, y - .15, z, { cell: CELL.dust, size: .5, grow: 2.6, life: rr(.5, .9), vel: [Math.cos(a) * s, rr(.2, .9), Math.sin(a) * s], drag: 4.5, color: [.25 * g, .21 * g, .165 * g], alpha: .6 }); }
+    for (let i = 0; i < 26; i++) f.add(x, y, z, { cell: CELL.chip, size: rr(.02, .07), life: rr(.6, 1.3), vel: [rr(-9, 9), rr(3, 11), rr(-9, 9)], grav: 14, drag: .5, spin: rr(-14, 14), color: [.12 * g, .11 * g, .1 * g], alpha: 1 });
+    for (let i = 0; i < 20; i++) f.add(x, y, z, { cell: CELL.streak, size: .02, len: rr(.2, .6), life: rr(.2, .55), vel: [rr(-14, 14), rr(1, 13), rr(-14, 14)], grav: 9.8, drag: 1.4, add: true, color: [3, 1.5, .5], alpha: 1 });
+    this.flashLight(_v.set(x, y + .4, z), 110, .32);
   }
 
   // Smoke clouds from snapshots: [id, x, y, z, r, left]
@@ -144,37 +180,8 @@ export class Effects {
 
   update(dt) {
     const t = performance.now() / 1000;
-    if (this.boomLeft > 0) {
-      this.boomLeft -= dt;
-      this.boomLight.intensity = 80 * Math.max(0, this.boomLeft / 0.3);
-      if (this.boomLeft <= 0) this.boomLight.visible = false;
-    }
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const it = this.items[i];
-      it.life -= dt;
-      const k = Math.max(0, it.life / it.max);
-      if (it.tracer) {
-        const tr = it.tracer;
-        const prog = 1 - k;
-        const head = tr.from.clone().lerp(tr.to, Math.min(1, prog * 1.15));
-        const tail = tr.from.clone().lerp(tr.to, Math.max(0, prog * 1.15 - Math.min(0.5, 6 / tr.len)));
-        const pos = it.obj.geometry.attributes.position;
-        pos.setXYZ(0, tail.x, tail.y, tail.z); pos.setXYZ(1, head.x, head.y, head.z); pos.needsUpdate = true;
-        it.obj.material.opacity = 0.9 * Math.min(1, k * 2);
-      } else if (it.light) {
-        it.obj.intensity = 80 * k;
-      } else {
-        if (it.grow) it.obj.scale.multiplyScalar(1 + it.grow * dt);
-        if (it.vel) { it.obj.position.addScaledVector(it.vel, dt); it.vel.multiplyScalar(1 - 2 * dt); }
-        it.obj.material.opacity = it.baseOpacity * k;
-      }
-      if (it.life <= 0) {
-        this.scene.remove(it.obj);
-        if (it.obj.geometry && it.tracer) it.obj.geometry.dispose();
-        if (it.obj.material && !it.light) it.obj.material.dispose();
-        this.items.splice(i, 1);
-      }
-    }
+    if (this.lightT > 0) { this.lightT -= dt; this.light.intensity = this.lightT > 0 ? this.lightI * (this.lightT / this.lightMax) : 0; }
+    this.fx.update(dt);
     for (const s of this.smokes.values()) {
       const age = t - s.born;
       const fadeIn = Math.min(1, age / 1.5), fadeOut = Math.min(1, (s.left ?? 10) / 2.5);
@@ -204,5 +211,50 @@ export class Effects {
       if (d < r) v = Math.max(v, (1 - d / r) * Math.min(1, (s.left ?? 10) / 2.5));
     }
     return v;
+  }
+}
+
+// What the player's own gun throws out, in the space of the first-person camera: flash, its light on gun and hands,
+// and the empty cases.
+const BIG = { smg: .72, ar: 1, lmg: 1.1, shotgun: 1.6, sniper: 1.75, pistol: .62 };
+export const blastSize = (w) => BIG[w] || 1;
+const CASES = 14;
+export class GunFx {
+  constructor(scene) {
+    this.fx = new Particles(scene, 60);
+    this.light = new THREE.PointLight(0xffb060, 0, 2.2, 1.6); scene.add(this.light); // always there: a light that comes and goes means new shaders
+    const g = new THREE.CylinderGeometry(.0052, .0058, .036, 8); g.rotateX(Math.PI / 2);
+    this.brass = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x6e5630, metalness: .55, roughness: .45 }), CASES);
+    this.brass.frustumCulled = false; this.brass.count = CASES; this.cases = []; this.next = 0; scene.add(this.brass);
+    for (let i = 0; i < CASES; i++) { this.cases.push({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 1, wait: 0 }); this.brass.setMatrixAt(i, _m.makeScale(0, 0, 0)); }
+  }
+  // at: the muzzle, dir: where the barrel points, port: the ejection port (all in camera space)
+  shot(weapon, at, dir, port, ads) {
+    const k = BIG[weapon] || 1, f = this.fx, d = [dir.x, dir.y, dir.z], a = 1 - ads * .45; // aimed, a full blast would hide the target
+    const s = .17 * k * rr(.8, 1.25) * a;
+    f.add(at.x, at.y, at.z, { cell: CELL.flash + (R() * 3 | 0), size: s, grow: s * 5, life: .042, add: true, color: [2.6, 2, 1.35], alpha: 1.25 });
+    if (R() < .7 || k > 1.3) f.add(at.x + d[0] * .1 * k, at.y + d[1] * .1 * k, at.z + d[2] * .1 * k, { cell: CELL.flame, size: .085 * k * a, len: .24 * k * rr(.7, 1.2), axis: d, fixed: true, life: .036, add: true, color: [2.6, 1.7, 1], alpha: 1.1 });
+    for (let i = 0; i < 3 * k; i++) f.add(at.x, at.y, at.z, { cell: CELL.streak, size: .0022, len: rr(.02, .06), life: rr(.05, .13), vel: [d[0] * 5 + rr(-1.6, 1.6), d[1] * 5 + rr(-1.2, 1.6), d[2] * 5 + rr(-1, 1)], add: true, color: [3, 1.7, .7], alpha: 1 });
+    this.light.position.copy(at).addScaledVector(dir, -.06); this.light.position.y += .05; this.light.intensity = 1.5 * k;
+    if (weapon !== 'shotgun') this.eject(port, weapon === 'sniper' ? .62 : .012, weapon, 1 - ads * .45); // the double barrel keeps its shells until it is opened
+  }
+  eject(p, wait, weapon, k = 1) {
+    const c = this.cases[this.next++ % CASES];
+    c.wait = wait; c.life = .75; c.p.copy(p); c.v.set(rr(1.1, 1.6), rr(.7, 1.15), rr(-.9, -.4)); // aside, up and a little ahead, not into the eye c.r.set(R() * 6, 1.4, R() * 6); c.w.set(rr(-26, 26), rr(-14, 14), rr(-26, 26));
+    c.s = { pistol: .55, smg: .55, sniper: 1.35, lmg: 1.05 }[weapon] || .8; c.s *= k;
+  }
+  update(dt) {
+    this.light.intensity *= Math.exp(-dt * 38); if (this.light.intensity < .01) this.light.intensity = 0;
+    this.fx.update(dt);
+    let any = false;
+    this.cases.forEach((c, i) => {
+      if (c.life <= 0) return;
+      any = true;
+      if (c.wait > 0) { c.wait -= dt; return; }
+      c.life -= dt; c.v.y -= 9.8 * dt * .7; c.p.addScaledVector(c.v, dt); c.r.x += c.w.x * dt; c.r.y += c.w.y * dt; c.r.z += c.w.z * dt;
+      const s = c.life > 0 ? c.s : 0; this.brass.setMatrixAt(i, _m.compose(c.p, _q.setFromEuler(c.r), _s.set(s, s, s)));
+    });
+    if (any) this.brass.instanceMatrix.needsUpdate = true;
+    this.brass.visible = any;
   }
 }

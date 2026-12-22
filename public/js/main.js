@@ -4,12 +4,15 @@ import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
-import { LEVELS, graphics } from './perf.js';
+import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
+import { Post } from './post.js';
+import { LiveShadows } from './live_shadows.js';
+import { createHurt } from './hurt.js';
 import { buildWorld } from './world.js';
 import { MAP_NAME } from './district.js';
 document.getElementById('mapName')?.replaceChildren('Map: ', Object.assign(document.createElement('b'), { textContent: MAP_NAME }));
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
-import { Effects } from './effects.js';
+import { Effects, GunFx, blastSize } from './effects.js';
 import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
 import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
@@ -26,11 +29,12 @@ function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } 
 function saveSettings() { localStorage.setItem('fl_settings', JSON.stringify(settings)); }
 A.setVolume(settings.vol);
 if (!Object.hasOwn(LEVELS, settings.gfx)) settings.gfx = 'medium';
-graphics.level = settings.gfx; // Low, Medium or High (perf.js)
+graphics.level = settings.gfx; // Low, Medium, High or Ultra (perf.js)
 
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: LEVELS[graphics.level].smooth, powerPreference: 'high-performance' });
+const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the canvas is made
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
 // so the canvas is not rebuilt (flicker) every second
@@ -66,9 +70,23 @@ vmScene.add(new THREE.HemisphereLight(0xdfe9f5, 0x9a907d, 2.3));
 const vmSun = new THREE.DirectionalLight(0xfff1dc, 1.6); vmSun.position.set(1, 2, 1); vmScene.add(vmSun);
 const vmRoot = new THREE.Group(); vmScene.add(vmRoot);
 let vm = null; // { group, muzzle, id }
-const flashTex = effects.flashTex;
-const vmFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
-vmFlash.scale.setScalar(.16);
+const vmMuzzle = new THREE.Object3D(); // sits at the muzzle of the gun in hand
+const gunFx = new GunFx(vmScene);
+const hurt = createHurt($('hurt'));
+
+// ---------------- graphics level ----------------
+const shadows = new LiveShadows(renderer, scene);
+let post = null;
+const fitFighter = (m) => { dressFor(m, LEVELS[graphics.level].pbr > 0); shadows.adopt(m); };
+function applyLevel() { // everything a level changes besides the resolution; before the map is in there is little to change
+  const L = LEVELS[graphics.level];
+  dressFor(scene, L.pbr === 2);
+  for (const r of G.remotes.values()) fitFighter(r.model);
+  sharpen(scene, L.sharp);
+  effects.useLight(L.light);
+  shadows.redraw(L.shadow);
+  if (L.post && !post) post = new Post(); else if (!L.post && post) { post.dispose(); post = null; }
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -178,7 +196,7 @@ function exitGame() {
   G.inGame = false; G.alive = false;
   for (const r of G.remotes.values()) scene.remove(r.model);
   G.remotes.clear();
-  effects.syncSmokes([]); effects.syncNades([]);
+  effects.syncSmokes([]); effects.syncNades([]); hurt.clear();
   $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
   showcase.setActive(true); renderFighterList(); renderParty(); document.body.classList.add('in-menu');
   ['pause', 'loadout', 'death', 'board', 'matchEnd', 'scope'].forEach((id) => $(id).classList.add('hidden'));
@@ -220,7 +238,7 @@ function createRemote(id) {
   const team = info ? info.team : 'F';
   const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
   const model = makePlayer(playerColor(team, id), fighter, skin);
-  scene.add(model);
+  fitFighter(model); scene.add(model);
   const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, lastPos: new THREE.Vector3(), speed: 0 };
   G.remotes.set(id, r);
   refreshRemoteTag(r);
@@ -234,7 +252,7 @@ function refreshRemoteTag(r) {
   const skin = info.sk || 'default';
   if (info.team !== r.team || fighter !== r.fighter || skin !== r.skin) { // team, fighter or skin changed: rebuild the model
     scene.remove(r.model);
-    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); scene.add(r.model);
+    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); fitFighter(r.model); scene.add(r.model);
     r.team = info.team; r.fighter = fighter; r.skin = skin; r.name = null; r.tag = null;
   }
   if (r.name === info.name && r.tag) return;
@@ -299,7 +317,7 @@ function updateRemotes(dt) {
       else r.deadAt ||= nowS();
       continue;
     }
-    setPlayerGun(m, c.weapon);
+    if (m.userData.gunId !== c.weapon) { setPlayerGun(m, c.weapon); fitFighter(m); }
     // velocity in the player's own frame: forward is -Z rotated by yaw
     const vf = -(r.vx * Math.sin(yaw) + r.vz * Math.cos(yaw));
     const vr = r.vx * Math.cos(yaw) - r.vz * Math.sin(yaw);
@@ -344,7 +362,7 @@ function onSpawn(m) {
   G.primary = m.primary; G.weapon = m.primary;
   G.mags = { ...m.mags }; G.reloadEnd = 0; G.switchUntil = nowS() + 0.3;
   G.frags = m.frags; G.smokes = m.smokes;
-  G.deadAt=null;G.camEye=PLAYER.eye;G.kick=0;G.adsToggled = false; G.recoil = 0; G.recoilYaw = 0;
+  G.deadAt=null;G.camEye=PLAYER.eye;G.kick=0;hurt.clear();for(const k in K)if(k!=='w')K[k]=0;G.adsToggled = false; G.recoil = 0; G.recoilYaw = 0;
   $('death').classList.add('hidden');
   buildViewmodel();
 }
@@ -362,7 +380,7 @@ function onDied(m) {
 }
 
 // ---------------- shots / hits ----------------
-const tmpV = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), shotDir = new THREE.Vector3();
 function onShot(m) {
   const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]);
   const mine = m.id === myId;
@@ -373,12 +391,23 @@ function onShot(m) {
     const from = gun && gun.userData.muzzle
       ? gun.localToWorld(gun.userData.muzzle.clone())
       : r ? r.model.position.clone().add(new THREE.Vector3(0, 1.45, 0)).addScaledVector(dirFromYaw(r.model.rotation.y), 0.7) : o;
-    for (const e of m.e) effects.tracer(from, tmpV.set(e[0], e[1], e[2]).clone());
-    effects.muzzle(from);
+    const first = m.e[0]; r && (r.shots = (r.shots | 0) + 1);
+    if (first) shotDir.set(first[0], first[1], first[2]).sub(from).normalize();
+    m.e.forEach((e, i) => effects.bullet(from, tmpV.set(e[0], e[1], e[2]), m.e.length > 1 ? i % 3 === 0 : !r || r.shots % 3 === 1 || m.w === 'sniper'));
+    if (!r || r.model.visible) effects.muzzle(from, shotDir, blastSize(m.w));
     const d = o.distanceTo(camera.position);
     A.playShot(m.w, Math.max(1, d), panFor(o));
+    if (G.alive && r && isEnemy(r.team)) for (const e of m.e) { // it went past the player's head
+      tmpV.set(e[0], e[1], e[2]).sub(o); const len = tmpV.length() || 1, t = tmpV2.copy(camera.position).sub(o).dot(tmpV) / len;
+      if (t < 4 || t > len) continue;
+      const near = tmpV2.addScaledVector(tmpV, -t / len).length();
+      if (near < 2.6) { A.playWhiz(1 - near / 3.2, panFor(tmpV2.copy(o).addScaledVector(tmpV, t / len))); break; }
+    }
   }
-  for (const e of m.e) if (e[3] !== 2) effects.impact(e, e[4], e[3]);
+  for (const e of m.e) if (e[3] !== 2) {
+    const on = effects.impact(e, e[4], e[3]);
+    if (on) { tmpV.set(e[0], e[1], e[2]); A.playImpact(on, tmpV.distanceTo(camera.position), panFor(tmpV)); }
+  }
 }
 function onHit(m) {
   const hm = $('hitmarker');
@@ -392,21 +421,13 @@ function onHit(m) {
   }
 }
 function onDamaged(m) {
+  const lost = Math.max(4, G.hp - m.hp);
   G.hp = m.hp;
   A.playHurt();
-  const v = $('vignette');
-  v.style.transition = 'none'; v.style.boxShadow = 'inset 0 0 160px 50px rgba(200,0,0,.55)';
-  requestAnimationFrame(() => { v.style.transition = 'box-shadow .8s'; v.style.boxShadow = ''; });
-  if (m.from) {
-    const ang = Math.atan2(m.from[0] - G.body.x, m.from[1] - G.body.z);
-    const rel = -(ang - (G.yaw + Math.PI));
-    const el = document.createElement('div');
-    el.className = 'dmg-dir';
-    el.style.transform = `rotate(${rel}rad)`;
-    $('dmgDirs').appendChild(el);
-    setTimeout(() => { el.style.opacity = 0; }, 400);
-    setTimeout(() => el.remove(), 1400);
-  }
+  hurt.hit(lost, m.from);
+  // the head is knocked away from the shot: only a tilt and a shove of the gun, the aim stays where it is
+  const side = m.from ? Math.sign(Math.sin(G.yaw + Math.PI - Math.atan2(m.from[0] - G.body.x, m.from[1] - G.body.z))) || 1 : 1;
+  const k = Math.min(1, lost / 45); K.vtilt += side * (.35 + k * .75); K.vp += .5 * k; K.vz += .25 * k;
 }
 function onBoom(m) {
   const p = new THREE.Vector3(m.x, m.y, m.z);
@@ -447,6 +468,22 @@ function currentSpread(w) {
   if (w.scope && G.adsT < 0.95) return w.spreadHip;
   return s + (G.bloom || 0) * (1 - 0.6 * G.adsT);
 }
+// The gun on its springs: a shot shoves it back into the shoulder and throws the muzzle up and a little aside; it
+// swings back, overshoots a touch and settles. Only the look: where bullets go is G.recoil alone.
+// back (m), up (rad), aside (rad), stiffness (rad/s: a light gun is quicker)
+const KICK = { smg: [.013, .014, .01, 30], ar: [.02, .021, .012, 26], lmg: [.024, .019, .016, 23], shotgun: [.075, .17, .04, 13], sniper: [.085, .12, .03, 12], pistol: [.028, .1, .022, 22] };
+const K = { z: 0, vz: 0, p: 0, vp: 0, y: 0, vy: 0, r: 0, vr: 0, tilt: 0, vtilt: 0, w: 24 };
+const gunAt = new THREE.Vector3(), gunDir = new THREE.Vector3(), gunPort = new THREE.Vector3();
+function kickGun(id) {
+  const [z, p, a, w] = KICK[id] || KICK.ar, hit = 2.2 * w * (.85 + Math.random() * .3), side = Math.random() * 2 - 1; // 2.2: an impulse of v reaches v / (2.2 w)
+  K.w = w; K.vz += z * hit; K.vp += p * hit; K.vy += a * side * hit; K.vr += a * 1.6 * (Math.random() - .35) * hit; K.vtilt += (Math.random() - .5) * p * 2.4;
+}
+function settleGun(dt) {
+  for (let left = Math.min(dt, .1); left > 0; left -= .006) {
+    const h = Math.min(left, .006), w = K.w, d = 2 * .62 * w;
+    for (const [x, v, k, c] of [['z', 'vz', w * w, d], ['p', 'vp', w * w, d], ['y', 'vy', w * w, d], ['r', 'vr', w * w, d], ['tilt', 'vtilt', 196, 14]]) { K[v] += (-k * K[x] - c * K[v]) * h; K[x] += K[v] * h; }
+  }
+}
 function tryFire() {
   const t = nowS();
   const w = weaponNow();
@@ -468,21 +505,31 @@ function tryFire() {
   }
   const o = camera.position;
   send({ t: 'shoot', weapon: G.weapon, o: [o.x, o.y, o.z], d: dirs });
-  // local feedback
-  const muzzleWorld = camera.localToWorld(new THREE.Vector3(0.18 * (1 - G.adsT), -0.15 * (1 - G.adsT) - 0.05, -0.8));
-  for (const d of dirs) {
+  // local feedback: bullets leave from where the muzzle is seen on the screen (the gun is drawn by a camera of its own)
+  const scoped = w.scope && G.adsT > 0.9, big = blastSize(w.id);
+  if (vm && vm.barrel) { vm.holder.updateMatrixWorld(true); vm.barrel.localToWorld(gunAt.copy(vm.tip)); gunDir.copy(gunAt).sub(vm.barrel.localToWorld(gunPort.copy(vm.back))).normalize(); }
+  else { vmMuzzle.getWorldPosition(gunAt); gunDir.set(0, 0, -1); }
+  shotDir.set(gunAt.x, gunAt.y, gunAt.z).project(vmCamera); shotDir.z = .5;
+  const muzzleWorld = shotDir.unproject(camera).sub(o).normalize().multiplyScalar(1.1).add(o).clone();
+  if (scoped || !vm) muzzleWorld.copy(o).addScaledVector(tmpV.set(...dirs[0]), 1.2).y -= .06;
+  G.shotN = (G.shotN | 0) + 1;
+  dirs.forEach((d, i) => {
     const hit = raycastMap(MAP_BOXES, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
     const dist = hit ? hit.t : w.range;
-    effects.tracer(muzzleWorld, new THREE.Vector3(o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist));
-  }
+    effects.bullet(muzzleWorld, tmpV.set(o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist), w.pellets > 1 ? i % 3 === 0 : G.shotN % 3 === 0 || w.scope);
+  });
   A.playShot(G.weapon, 0);
   const rec = w.recoil * (G.adsT > 0.5 ? 0.65 : 1);
   G.recoil += rec;
   G.recoilYaw += (Math.random() - 0.5) * rec * 0.6;
-  G.kick += w.id === 'sniper' || w.id === 'shotgun' ? 0.09 : 0.03;
-  vmFlash.scale.setScalar((.13+Math.random()*.105)*(G.weapon==='pistol'?.65:1));
-  vmFlash.material.opacity=.86;
-  effects.smokeShot(muzzleWorld);
+  if (vm && !scoped) {
+    gunPort.set(.022, -.035, .01); if (vm.fps) vm.holder.localToWorld(gunPort); else gunPort.copy(gunAt).addScaledVector(gunDir, -.35);
+    gunFx.shot(w.id, gunAt, gunDir, gunPort, G.adsT);
+    if (w.id !== 'shotgun') A.playCase((w.id === 'sniper' ? 1.1 : .5) + Math.random() * .15);
+    tmpV.set(...dirs[0]); effects.gunSmoke(muzzleWorld, tmpV, big); if (big > 1.3) effects.gunSmoke(muzzleWorld, tmpV, big * 1.4);
+  }
+  kickGun(w.id);
+  if (!(vm && vm.fps)) G.kick += w.id === 'sniper' || w.id === 'shotgun' ? 0.09 : 0.03;
   if (vm && vm.fps) playFps(vm, 'fire', w.id === 'sniper' ? w.fireDelay : 0);
   if (G.mags[G.weapon] <= 0) setTimeout(() => { if (G.alive && G.mags[G.weapon] <= 0) startReload(); }, 250);
 }
@@ -534,8 +581,8 @@ function buildViewmodel() {
     if (!fv) { fv = makeFpsViewmodel(G.weapon); if (fv) { if (vmSkin !== 'default') applyGunSkin(fv.model, vmSkin); fpsCache.set(vmKey, fv); } }
     if (fv) {
       vmRoot.add(fv.holder);
-      fv.holder.add(vmFlash);
-      vmFlash.position.copy(fv.muzzle);
+      fv.holder.add(vmMuzzle);
+      vmMuzzle.position.copy(fv.muzzle);
       vm = fv; vm.real = true;
       playFps(vm, 'draw', Math.max(0.3, G.switchUntil - nowS()));
       return;
@@ -556,8 +603,8 @@ function buildViewmodel() {
     setPlayerGun(rig, G.weapon);
     const gun = rig.userData.gun;
     clipMats(gun, false); // the gun: whole model, cut only where it passes the camera
-    gun.add(vmFlash);
-    vmFlash.position.copy(gun.userData.muzzle);
+    gun.add(vmMuzzle);
+    vmMuzzle.position.copy(gun.userData.muzzle);
     vmRoot.add(rig);
     vm = { char: true, rig, gun, group: rig, real: true, id: G.weapon, align: 1, sightY: gun.userData.sightY || 0.05, sightX: gun.userData.sightX || 0 };
     return;
@@ -567,8 +614,8 @@ function buildViewmodel() {
     // real model: no block arms (they clash with it); hands come with the real character models
     group.scale.setScalar(0.62);
     group.rotation.order = 'YXZ';
-    group.add(vmFlash);
-    vmFlash.position.copy(muzzle);
+    group.add(vmMuzzle);
+    vmMuzzle.position.copy(muzzle);
     vmRoot.add(group);
     vm = { group, muzzle, id: G.weapon, real: true, sightY: group.userData.sightY || 0.05, sightX: group.userData.sightX || 0 };
     return;
@@ -586,8 +633,8 @@ function buildViewmodel() {
   arms.add(r, rh, l, lh, rb);
   group.add(arms);
   group.scale.setScalar(0.55);
-  group.add(vmFlash);
-  vmFlash.position.copy(muzzle);
+  group.add(vmMuzzle);
+  vmMuzzle.position.copy(muzzle);
   vmRoot.add(group);
   vm = { group, muzzle, id: G.weapon };
 }
@@ -727,8 +774,11 @@ function frame() {
         lowStreak=fps<34?lowStreak+1:0;
         highStreak=fps>54?highStreak+1:0;
         let next=quality;
-        if(lowStreak>=3)next=Math.max(LEVELS[graphics.level].floor,quality-.095);
-        else if(highStreak>=6)next=Math.min(1,quality+.035);
+        // every change of size makes the card set up its buffers afresh, a freeze of its own: so one step down or two, and
+        // back up only after a long good stretch
+        const floor=LEVELS[graphics.level].floor;
+        if(lowStreak>=3)next=quality>floor+.16?quality-.15:floor;
+        else if(highStreak>=20)next=1;
         if(next!==quality){quality=next;resize();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
       }
     }
@@ -739,8 +789,10 @@ function frame() {
   if (G.inGame) updateGame(dt); else menuCamera(tNow / 1000);
   effects.update(dt);
   world.update(camera.position);
-  renderer.clear();
-  renderer.render(scene, camera);
+  gunFx.update(dt);
+  shadows.frame(G.inGame ? [...G.remotes.values()].map((r) => r.model) : []);
+  if (post) post.render(renderer, scene, camera);
+  else { renderer.clear(); renderer.render(scene, camera); }
   if (G.inGame && G.alive && vm && !window.__fly && !(weaponNow().scope && G.adsT > 0.9)) {
     renderer.clearDepth();
     vmScene.environment=scene.environment;renderer.render(vmScene, vmCamera);
@@ -798,9 +850,7 @@ function updateGame(dt) {
     const goalY=G.body.y+G.camEye;
     const blendY=G.body.onGround&&Math.abs(goalY-camera.position.y)<.65 ? 1-Math.exp(-dt*20):1;
     camera.position.set(G.body.x,THREE.MathUtils.lerp(camera.position.y,goalY,blendY),G.body.z);
-    camera.rotation.set(G.pitch + G.recoil, G.yaw + G.recoilYaw, G.body.slideT > 0 ? 0.04 : 0);
-    // debug only: window.__fly = {x,y,z,yaw,pitch} parks the camera for level checks
-    if (window.__fly) { const f = window.__fly; camera.position.set(f.x, f.y, f.z); camera.rotation.set(f.pitch || 0, f.yaw || 0, 0); }
+    camera.rotation.set(G.pitch + G.recoil, G.yaw + G.recoilYaw, (G.body.slideT > 0 ? 0.04 : 0) + K.tilt * .5);
     const fovTarget = settings.fov + (w.adsFov * (settings.fov / 85) - settings.fov) * G.adsT + (G.body.slideT > 0 ? 6 : 0);
     camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 16);
     camera.updateProjectionMatrix();
@@ -832,7 +882,10 @@ function updateGame(dt) {
     $('deathTimer').textContent = left > 0 ? `Respawning in ${left.toFixed(1)}s` : 'Respawning';
     $('deathBar').style.width = (100 * (1 - left / (G.respawnTotal || 1))).toFixed(1) + '%';
   }
+  // debug only: window.__fly = {x,y,z,yaw,pitch} parks the camera for level checks
+  if (window.__fly) { const f = window.__fly; camera.position.set(f.x, f.y, f.z); camera.rotation.set(f.pitch || 0, f.yaw || 0, 0); }
   updateRemotes(dt);
+  hurt.update(dt, G.alive ? G.hp : 100, camera.position.x, camera.position.z, G.yaw);
   // smoke veil if camera inside smoke
   $('smokeVeil').style.opacity = (effects.smokeAt(camera.position) * 0.85).toFixed(2);
   updateHud();
@@ -895,8 +948,6 @@ function updateCharViewmodel(dt, speed) {
   if (t < G.switchUntil) target.y -= ((G.switchUntil - t) / 0.35) * 0.25;
   if (G.throwAnim > 0) { G.throwAnim = Math.max(0, G.throwAnim - dt * 3); target.y -= Math.sin(G.throwAnim * Math.PI) * 0.18; }
   rig.position.add(target.sub(sight));
-  if(nowS()-G.lastShotT>.025)vmFlash.material.opacity *= Math.exp(-dt * 52);
-  vmFlash.material.rotation = Math.random() * 6;
 }
 
 // first-person arms pack: animations from the pack, plus hip/aim position, bob, kick and sway
@@ -912,15 +963,16 @@ function updateFpsViewmodel(dt, speed) {
   p.y += Math.sin(t * 1.6) * 0.0015 * (1 - ads); // breathing
   G.kick *= Math.exp(-dt * 14);
   p.z += G.kick * (0.35 - ads * 0.2);
+  settleGun(dt);
+  const soft = 1 - ads * .72; // aimed, the stock is in the shoulder and the sight stays on the target
+  p.z += K.z * (1 - ads * .35); p.y += K.p * .11 * soft; p.x += K.y * .1 * soft; // it turns about the shoulder, not about the sight
   if (G.body.crouch && ads < 0.5) { p.x -= 0.01; p.y += 0.006; }
   if (G.throwAnim > 0) { G.throwAnim = Math.max(0, G.throwAnim - dt * 3); p.y -= Math.sin(G.throwAnim * Math.PI) * 0.18; }
   // sway: the gun trails the mouse and settles back (smaller while aiming)
   G.swayX = (G.swayX || 0) * Math.exp(-dt * 9); G.swayY = (G.swayY || 0) * Math.exp(-dt * 9);
   p.x += G.swayX * 0.6 * (1 - ads * 0.85); p.y += G.swayY * 0.6 * (1 - ads * 0.85);
   vm.holder.position.copy(p);
-  vm.holder.rotation.set(vm.hipRot.x + (vm.adsRot.x - vm.hipRot.x) * ads, vm.hipRot.y + (vm.adsRot.y - vm.hipRot.y) * ads, vm.hipRot.z * (1 - ads));
-  if(nowS()-G.lastShotT>.025)vmFlash.material.opacity *= Math.exp(-dt * 52);
-  vmFlash.material.rotation = Math.random() * 6;
+  vm.holder.rotation.set(vm.hipRot.x + (vm.adsRot.x - vm.hipRot.x) * ads + K.p * soft, vm.hipRot.y + (vm.adsRot.y - vm.hipRot.y) * ads + K.y * soft, vm.hipRot.z * (1 - ads) + K.r * soft);
 }
 
 function updateViewmodel(dt, speed) {
@@ -958,8 +1010,6 @@ function updateViewmodel(dt, speed) {
   if (G.body.slideT > 0) { rotZ += 0.2; }
   vm.group.position.copy(pos);
   vm.group.rotation.set(rotX, 0, rotZ);
-  if(nowS()-G.lastShotT>.025)vmFlash.material.opacity *= Math.exp(-dt * 52);
-  vmFlash.material.rotation = Math.random() * 6;
 }
 
 // ---------------- HUD ----------------
@@ -1241,13 +1291,14 @@ bindRange('adsSens', 'adsSens', (v) => v.toFixed(2));
 bindRange('fov', 'fov', (v) => v + '°');
 bindRange('vol', 'vol', (v) => Math.round(v * 100) + '%', (v) => A.setVolume(v));
 // graphics level: in Settings and in the pause menu; takes effect at once, nothing to reload
-const GFX_NOTE = { low: 'Softer picture, best frame rate. For laptops.', medium: 'Balanced.', high: 'Sharpest picture. For a gaming graphics card.' };
+const GFX_NOTE = { low: 'Softer picture, best frame rate. For laptops.', medium: 'Balanced.', high: 'Full resolution, smooth edges, sharper ground, finer shadows. For a good graphics card.', ultra: 'High plus reflections, contact shadows and glow. For a strong gaming card.' };
+const gfxNote = () => GFX_NOTE[settings.gfx] + (LEVELS[settings.gfx].smooth !== SMOOTH ? ' Refresh the page once for ' + (SMOOTH ? 'the full frame rate.' : 'the smooth edges.') : '');
 function showGraphics() {
   document.querySelectorAll('[data-gfx]').forEach((b) => { const on = b.dataset.gfx === settings.gfx; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  document.querySelector('.gfx-note').textContent = GFX_NOTE[settings.gfx];
+  document.querySelectorAll('.gfx-note').forEach((n) => { n.textContent = gfxNote(); });
 }
 document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
-  settings.gfx = graphics.level = b.dataset.gfx; saveSettings();
+  settings.gfx = graphics.level = b.dataset.gfx; saveSettings(); applyLevel();
   quality = 1; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); // start again from this level's full resolution
   showGraphics(); A.initAudio(); A.playUi();
 }; });
@@ -1316,38 +1367,37 @@ let warmPending = 2;
 async function warmShaders() {
   const temp = [];
   try {
-    await world.ready;
+    await world.ready; applyLevel();
     if (G.inGame) return; // a match already started: nothing to gain
     // every fighter with every gun a bot can carry, as seen in third person
     const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
+    // in every kind of camo (bots wear them; skins of one pattern share a shader)
+    const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); }, fighters = [];
     for (const w of PRIMARIES) {
-      const m = makePlayer(playerColor('A', 'warm'), fighterOf(w));
-      m.position.copy(ahead);
-      scene.add(m); temp.push(m);
+      const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
+      for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); fitFighter(m); at(m); fighters.push(m); }
     }
     // each third-person gun on its own (a character only holds one gun at a time)
-    for (const g of Object.keys(WEAPONS)) {
-      const gun = makeTpGun(g) || makeGun(g).group;
-      gun.position.copy(ahead);
-      scene.add(gun); temp.push(gun);
+    for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
+      const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);
+      fitFighter(gun); at(gun); fighters.push(gun);
     }
     const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
-    // effects: tracer line, bullet-hole decal, grenades in flight (their sprites are the same shader as the name tag)
-    const fxObjs = [
-      new THREE.Line(new THREE.BufferGeometry().setFromPoints([ahead.clone(), ahead.clone().add(new THREE.Vector3(0, 0, 1))]), effects.tracerMat.clone()),
-      new THREE.Mesh(effects.decalGeo, effects.decalMat),
-      ...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)),
-      weaponModel('grenade'),
-    ].filter(Boolean);
-    for (const o of fxObjs) { o.position.add(ahead); scene.add(o); temp.push(o); }
-    await renderer.compileAsync(scene, camera);
-    drawProbe(scene, camera);
-    // an explosion adds a point light, which makes every lit material in the scene compile a new variant:
-    // do that now (without drawing) so the first grenade does not freeze the game
-    if (!G.inGame) {
-      const boom = new THREE.PointLight(0xffa040, 0, 20, 2); scene.add(boom); temp.push(boom);
-      await renderer.compileAsync(scene, camera);
+    // grenades in flight, and one bullet, hole and burst of everything, so their pictures are on the card too
+    for (const o of [...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)), weaponModel('grenade')]) if (o) at(o);
+    for (const h of Object.values(effects.holes)) { h.setMatrixAt(0, new THREE.Matrix4().makeTranslation(ahead)); h.count = 1; h.instanceMatrix.needsUpdate = true; }
+    effects.muzzle(ahead, new THREE.Vector3(0, 0, -1)); effects.fx.update(.001);
+    if (post) renderer.setRenderTarget(post.main); // the shaders of a picture that is finished later differ from those for the screen
+    const compiling = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
+    await compiling;
+    if (!G.inGame) { // all of the map at once, also what is behind the camera or down in the metro: the card gets every
+      // picture and finishes every shader now, not at the moment the player first turns towards it
+      const back = [];
+      for (const top of scene.children) if (!top.isLight && !temp.includes(top)) top.traverse((o) => { if (o.isLight) return; back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+      drawOnce(scene, camera, post?.main || null); shadows.frame(fighters);
+      for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
     }
+    for (const h of Object.values(effects.holes)) h.count = Math.min(h.count, h.userData.next);
     // first-person arms and gun for every weapon (kept in the cache, so Play does not have to build them either)
     if (fpsArmsReady() && !G.inGame) { // (never touch the viewmodel of a match that is already running)
       vmScene.environment = scene.environment;
@@ -1357,18 +1407,19 @@ async function warmShaders() {
         if (!fv) { fv = makeFpsViewmodel(g); if (fv) fpsCache.set(g, fv); }
         if (fv) { vmScene.add(fv.holder); holders.push(fv.holder); }
       }
-      vmScene.add(vmFlash); holders.push(vmFlash);
       await renderer.compileAsync(vmScene, vmCamera);
-      if (!G.inGame) drawProbe(vmScene, vmCamera);
+      gunFx.brass.visible = true; gunFx.fx.add(0, 0, -1, { cell: 0, size: .01, life: .01 }); gunFx.fx.update(0);
+      if (!G.inGame) drawOnce(vmScene, vmCamera, null);
       for (const h of holders) vmScene.remove(h);
     }
   } catch (e) { console.warn('shader warm-up skipped', e); }
-  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; probe.dispose(); window.__warmed = Math.round(performance.now()); }
+  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; window.__warmed = Math.round(performance.now()); }
 }
-// draws into a 1x1 target: puts textures and geometry on the GPU without showing anything on screen
-const probe = new THREE.WebGLRenderTarget(1, 1);
-function drawProbe(sc, cam) {
-  renderer.setRenderTarget(probe); renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(null);
+// draws one pixel of the screen (the next frame paints over it): puts textures and geometry on the card
+function drawOnce(sc, cam, target) {
+  renderer.setRenderTarget(target); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+  renderer.render(sc, cam);
+  renderer.setScissorTest(false); renderer.setRenderTarget(null);
 }
 const warmDone = () => { if (--warmPending === 0) warmShaders(); };
 
@@ -1390,6 +1441,8 @@ document.title = GAME_NAME;
 window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
 window.__scene = scene; // debugging aid (level checks)
+window.__hurt = hurt; // debugging aids (tools/mapv2/bench_match.mjs)
+window.__gun = chooseLoadout; window.__shoot = tryFire;
 window.__effects = effects; // debugging aid (effects checks)
 connect();
 frame();
