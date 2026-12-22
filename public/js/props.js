@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
 import { containerPaint } from './daylight.js';
+import { trailerFrame, vehiclePaint, wreckedCab, wreckedTanker } from './vehicles_v2.js';
 
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
@@ -88,7 +89,7 @@ export async function addRealProps(scene) {
     }
   };
 
-  let k = 0;
+  let k = 0, tanks = 0;
   for (const b of MAP_BOXES) {
     const [x0, y0, z0, x1, y1, z1, type] = b;
     const L = Math.max(x1 - x0, z1 - z0);
@@ -101,7 +102,9 @@ export async function addRealProps(scene) {
       along(b, Math.max(1, Math.round(L / 1.55)), (a, by, c, d, ey, f) => fit('concrete_road_barrier', a, by, c, d, ey, f, { turn: (k++ % 2) * Math.PI }));
     } else if (type === 'bin') {
       fit('dumpster', x0, y0, z0, x1, y1, z1);
-    } else if (type === 'truck_trailer' && z0 >= 0) {
+    } else if (type === 'truck_trailer') {
+      trailerFrame(T, root, (x0 + x1) / 2, z0, z1, z0 < 0);
+      if (z0 < 0) { wreckedTanker(root, (x0 + x1) / 2, z0, z1, tanks++); continue; }
       along([x0, 1.1, z0, x1, y1, z1], L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.04, by, c + 0.02, d - 0.04, ey, f - 0.02, { tint: 0xe0a46a }));
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
@@ -113,8 +116,8 @@ export async function addRealProps(scene) {
       o.position.set(-c.x, -t.box.min.y, -t.box.max.z); // origin at the front bumper
       holder.add(o); holder.scale.setScalar(s);
       holder.rotation.y = front > 0 ? 0 : Math.PI;
-      holder.position.set((x0 + x1) / 2, 0, front > 0 ? z1 : z0);
-      if (z0 >= 0) { holder.rotation.z = 0.065; holder.position.y = 0.02; } // flat tyres on one side: leaning over
+      holder.position.set((x0 + x1) / 2, -t.drop, front > 0 ? z1 : z0);
+      if (z0 >= 0) { holder.rotation.z = 0.03; holder.position.y += 0.03; } // flat tyres on one side: leaning over
       root.add(holder);
     }
   }
@@ -171,7 +174,7 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  { addDecay(scene, T, root); lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
+  { addDecay(scene, T, root); lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root); } // v2: oil, cracks, broken concrete, fallen drums
   return root;
 }
 
@@ -362,58 +365,6 @@ function instanceAll(root) {
   }
   root.clear();
   for (const im of out) root.add(im);
-}
-
-let rustTex;
-const rustMap = () => {
-  if (!rustTex) {
-    rustTex = new THREE.TextureLoader().load('/models/props/tanker_burnt.jpg');
-    rustTex.wrapS = rustTex.wrapT = THREE.RepeatWrapping; rustTex.colorSpace = THREE.SRGBColorSpace; rustTex.anisotropy = 4;
-  }
-  return rustTex;
-};
-// v2: the truck cab as a battlefield wreck — paint burnt to rust, lights dead, the front pushed in
-function wreckedCab(T, crushed = true) {
-  const key = crushed ? 'truck_wreck' : 'truck_rusty';
-  if (T[key] !== undefined || !T.truck) return T[key];
-  const src = T.truck, scene = src.scene.clone(true), box = src.box;
-  scene.updateMatrixWorld(true);
-  const size = box.getSize(new THREE.Vector3()), unit = size.x / 2.5; // template units per metre
-  const crush = 1.0 * unit, push = crushed ? 0.55 * unit : 0.06 * unit; // rusty: only a dent in the front
-  const nz = (a, b, c) => Math.sin(a * 2.7 + b * 1.3) * Math.sin(b * 2.1 - c * 3.3) + 0.5 * Math.sin(a * 6.1 - c * 4.7);
-  const mats = new Map(), v = new THREE.Vector3(), inv = new THREE.Matrix4();
-  scene.traverse((o) => {
-    if (!o.isMesh) return;
-    o.geometry = o.geometry.clone();
-    const p = o.geometry.attributes.position;
-    inv.copy(o.matrixWorld).invert();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-      const dz = box.max.z - v.z;
-      if (dz < crush) {
-        const k = (1 - dz / crush) ** 1.4, n = 0.65 + 0.35 * nz(v.x / unit, v.y / unit, 0);
-        v.z -= push * k * n;
-        v.y -= 0.12 * unit * k * Math.max(0, (v.y - box.min.y) / size.y); // hood sags
-        v.x += (v.x - (box.min.x + box.max.x) / 2) * 0.06 * k * nz(0, v.y / unit, v.x / unit);
-        v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
-      }
-    }
-    o.geometry.computeVertexNormals();
-    { const n = o.geometry.attributes.normal; for (let i = 0; i < n.count; i++) if (!(n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > 0.01)) n.setXYZ(i, 0, 1, 0); } // a flattened triangle has no normal: it glowed white on Ultra
-    o.material = [].concat(o.material).map((m) => {
-      if (!mats.has(m)) {
-        const c = m.clone(), light = /light|loght/i.test(m.name), darkPart = /dark/i.test(m.name);
-        if (light || darkPart) { c.map = null; c.color.set(light ? 0x1a1814 : 0x1c1a18); }
-        else { c.map = rustMap(); c.color.set(/grey|metalic/i.test(m.name) ? 0x8d847c : 0xb59c88); } // the blue paint lived in the map
-        c.roughness = 0.88; c.metalness = 0.22; if (light) { c.emissive?.set(0); c.emissiveIntensity = 0; }
-        mats.set(m, c);
-      }
-      return mats.get(m);
-    });
-    if (o.material.length === 1) o.material = o.material[0];
-  });
-  T[key] = { scene, box };
-  return T[key];
 }
 
 // drop large triangles lying in an end plane of the mesh's long axis (an end wall panel); the

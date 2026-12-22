@@ -624,6 +624,27 @@ User request: make the road realistic. The asphalt photo itself was fine; what l
 - Flicker of the ground, turning and walking slowly: as before (open 0.13 to 0.14 % of pixels jump, lane 0.27 to 0.28, yard 0.19).
 - One test run ended in "Target crashed" under an 80 s limit; its dumps (20:19) are the ones a killed Chrome leaves, not the driver's. Such a run takes 40 s; why this one took twice as long is not known. Four runs without a limit were clean.
 
+### The cars and trucks (2026-12-22)
+
+User request: make the vehicles realistic. All of it is in `public/js/vehicles_v2.js`; the car covers are `coverWear()` in `district.js`.
+
+- The truck model's own look was never seen: its paint, windows, tyres and rims all wore one rust picture. Now each part has its own
+  surface (`LOOK`), and every vertex knows where it sits on its vehicle in metres (`aP`), so rust starts at sills and wheel arches.
+- Box truck: left standing. Chalky pale paint, rust in patches with chipped edges, rust water run down, windows blind with dust, a
+  cracked screen, flat tyres.
+- The two tankers: burned out. Rust from dark brown to orange, grey scale, soot, no glass; the cab's tyres are gone and it stands on
+  its rims, the trailer's are flat. The tank is wrapped in the same rust. Two wrecks from one model: the pattern starts from the position.
+- Trailers: a real frame (rails, cross members, landing legs, side guards, mudguards, flaps) on two axles with the truck model's
+  wheels, instead of a plain box and black cylinders.
+- Car covers: four colours of cloth with a weave, dust, rotted leaves, algae and mud. The hard white squares (meant as bird mess) are gone.
+- Old bug fixed: the model file stores points as small whole numbers. Pushing the front in moved some past their range, and they came
+  out on the other side: spikes in front of the cab and a loose plate over it. `floats()` turns them into ordinary numbers first.
+- Removed: `addProps()` in `world.js` (drew only the old frames and the tank) and `tanker_rust.jpg`. Collision unchanged.
+- Cost on Medium without bots, seven views, two runs each in turn: 29.2 to 28.1 ms on average, so none; beside a burnt cab 2 ms more.
+  With 9 bots: 29.9 to 30.9 ms, and 39.9 to 40.6 in a second pair taken while other programs were using the laptop: too few to tell a
+  difference. New shaders during a match 0. (The laptop went to sleep during the first series; the runs it broke were left out.)
+- Flicker while turning slowly: as before within 0.1 % of pixels. Low, Medium, High and Ultra looked at, no console errors.
+
 ### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
 
 - "Target crashed" came from the tests, not the game. Git Bash's `timeout 60 node ...` also ends Chrome's processes, which
@@ -723,9 +744,11 @@ palm is from its grip, where the barrel points, and where head and gun are. Look
 
 The two fuel tankers and their cabs (`?map=v2` only) now look burnt out instead of new:
 
+(The look was redone later: "The cars and trucks" above. What follows is the shape, which is unchanged except for the wheels.)
+
 - Barrel: rust texture (`public/models/props/tanker_rust.jpg` and `tanker_burnt.jpg`, crops of Poly Haven's Metal Trash Can rust map, CC0), random dents, the front quarter crushed, a jagged hole blown open on the upper side with the metal peeled outward and a charred inside, burn darkening by vertex colour. Front end cap caved in.
 - Walkway half gone (the front piece hangs off the side), rails bent, a manhole lid blown off, the red stripe faded and only on the rear half, a locker door torn open, lower ladder rungs missing, rear bumper bent.
 - Wheels: tyres flat, or gone with the rim on the ground and rubber scraps beside it. Torn plates on the ground under the nose.
-- Cabs (`wreckedCab` in `props.js`): paint replaced by rust, lights dead, the front pushed in by up to 0.55 m with the hood sagging.
+- Cabs (`wreckedCab`, now in `vehicles_v2.js`): paint replaced by rust, lights dead, the front pushed in by up to 0.55 m with the hood sagging.
 
 Everything stays inside the trailer and cab collision boxes. Shots: `16-tanker`, `17-tanker-front`, `18-tanker-top`.

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MAP_BOXES} from '/shared/map.js';
-import {photoSurfaces,BUILDING_PHOTOS,groundLayers} from './photo_tex.js';
+import {photo,photoSurfaces,BUILDING_PHOTOS,groundLayers} from './photo_tex.js';
 import {lightMaterials,nearestFirst,streetLid,smallPieces} from './perf.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
@@ -213,22 +213,32 @@ function coverWear(m){
   if(m.userData.coverWear)return; m.userData.coverWear=true;
   m.roughness=1;m.metalness=0;
   m.onBeforeCompile=(sh)=>{
-    sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vCW;\nvarying vec3 vCN;\nvoid main() {')
-      .replace('#include <project_vertex>','#include <project_vertex>\n  vCW=(modelMatrix*vec4(transformed,1.0)).xyz;\n  vCN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.uniforms.clothMap={value:photo('cotton_jersey').map};
+    sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vCW;\nvarying vec3 vCN;\nvarying vec2 vCS;\nvoid main() {')
+      .replace('#include <project_vertex>','#include <project_vertex>\n  vCW=(modelMatrix*vec4(transformed,1.0)).xyz;\n  vCN=normalize(mat3(modelMatrix)*objectNormal);vCS=modelMatrix[3].xz;');
     sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vCW;
 varying vec3 vCN;
 float ch2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float cn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ch2(i),ch2(i+vec2(1,0)),f.x),mix(ch2(i+vec2(0,1)),ch2(i+vec2(1,1)),f.x),f.y);}
 float cf2(vec2 p){return .55*cn2(p)+.3*cn2(p*2.3+5.)+.15*cn2(p*5.1+1.);}
-void main() {`).replace('#include <map_fragment>',`#include <map_fragment>
-  { vec3 n=normalize(vCN); float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));
-    diffuseColor.rgb=mix(vec3(l),diffuseColor.rgb,.45)*.95+.03;                          // faded towards grey
-    float up=smoothstep(.15,.85,n.y);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.28,.24)*(.75+.4*cf2(vCW.xz*3.)),up*(.3+.35*cf2(vCW.xz*.9)));    // dust
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.17,.1),up*smoothstep(.62,.8,cf2(vCW.xz*2.2+4.))*.8);           // dead leaves
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.68,.62),up*step(.985,ch2(floor(vCW.xz*14.)))*.7);               // bird mess
-    diffuseColor.rgb*=1.-.4*(1.-smoothstep(.0,.55,vCW.y))*(.6+.4*cf2(vCW.xz*6.+vCW.y*3.));                         // mud splashed up
-    diffuseColor.rgb*=1.-.3*smoothstep(.55,.85,cf2(vec2(vCW.x+vCW.z,vCW.y*2.)*1.7))*(1.-up);                     // rain streaks
+void main() {`).replace('varying vec3 vCN;','varying vec3 vCN;\nvarying vec2 vCS;\nuniform sampler2D clothMap;').replace('#include <map_fragment>',`#include <map_fragment>
+  { vec3 n=normalize(vCN),an=abs(n); float l=dot(diffuseColor.rgb,vec3(.3,.59,.11)),up=smoothstep(.15,.85,n.y),low=1.-smoothstep(.0,.6,vCW.y);
+    float id=fract(dot(floor(vCS+.5),vec2(.07,.12))); // every car its own cloth: olive, sand, grey-blue, grey
+    vec3 dye=id<.25?vec3(.92,1.02,.62):id<.5?vec3(1.3,1.1,.8):id<.75?vec3(.86,.98,1.1):vec3(1.05,1.,.94);
+    vec2 q=an.y>max(an.x,an.z)?vCW.xz:an.x>an.z?vCW.zy:vCW.xy; float big=cf2(q*1.1),mid=cf2(q*4.3+2.);
+    vec3 cloth=texture2D(clothMap,q*2.6).rgb;
+    vec3 c=mix(vec3(l),diffuseColor.rgb,.3)*dye*(1.6+.9*up)+.02;                                       // bleached, most where the sun stands on it
+    c*=mix(1.,dot(cloth,vec3(.333))/.43,.8);                                                             // the weave
+    c*=.78+.44*big;
+    c=mix(c,vec3(.17,.14,.1)*(.7+.6*mid),up*smoothstep(.3,.65,big)*.7);                                  // dust
+    c=mix(c,vec3(.075,.05,.028)*(.6+.9*cn2(q*31.)),up*smoothstep(.56,.68,.7*cf2(q*2.2+4.)+.3*cn2(q*19.))*.9); // rotted leaves
+    float rim=abs(cf2(q*1.6+9.)-.5); c*=1.-.13*(1.-smoothstep(.0,.05,rim))*up;                            // tide lines of dried puddles
+    vec2 g=floor(q*4.),o=vec2(ch2(g),ch2(g+7.3))*.5+.25; float r=length(fract(q*4.)-o)+.12*cn2(q*30.);
+    c=mix(c,vec3(.5,.49,.44),up*step(.9,ch2(g+3.1))*(1.-smoothstep(.1,.15,r))*.75);                        // bird mess
+    c=mix(c,vec3(.05,.065,.028),(1.-up)*smoothstep(.55,.75,mid)*smoothstep(.1,.7,low)*.6);              // algae in the damp folds
+    c=mix(c,vec3(.1,.08,.057),low*(.55+.6*mid));                                                          // mud splashed up
+    c*=1.-.45*smoothstep(.5,.85,cn2(vec2((an.x>an.z?vCW.z:vCW.x)*9.,vCW.y*.8)))*(1.-up);                 // rain streaks
+    diffuseColor.rgb=c;
   }`);
   };
   m.customProgramCacheKey=()=>'covered_car_wear';
