@@ -95,7 +95,7 @@ export function buildWorld(scene, renderer) {
   CUSTOM.add('boundary'); CUSTOM.add('warehouse'); // drawn by mapv2/ground.glb and mapv2/hall.glb
   const modelled = new Set(hollowContainers().flatMap((s) => s.boxes)); // v2: container model (props.js)
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
-  addRealProps(scene).then(() => { renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
+  addRealProps(scene).then((root) => { lightMaterials(root); renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   const batches=new Map();
   addProps(scene,m=>{
     m.updateMatrix();
@@ -333,4 +333,5 @@ function addProps(scene, keep) {
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
 import {district} from './district.js';
 import { entranceWear } from './metro_decay.js';
+import {lightMaterials} from './perf.js';
 import {addRealProps, isSolidContainer, hollowContainers} from './props.js';

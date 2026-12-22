@@ -486,9 +486,42 @@ patches of loose gravel (`gravel_concrete`), broken-up concrete (`concrete_debri
 spots (`brown_mud_rocks_01`) on the asphalt, and a drift of damp mud and rotted leaves (`dry_decay_leaves`)
 along the foot of the yard wall. Height blend: a layer fills the dark, low parts first and its own texture
 breaks the border, so there are no faint half-layers. Runs after the pavement's own grime (`color_fragment`).
-FPS cost not yet measured: the only runs (12-14 FPS, with and without) were in a hidden browser pane, which
-throttles frames. It adds five texture reads and some noise per ground pixel; if it costs, drop the `lo` read
-and use two noise octaves for the masks. Shots: `docs/map-v2/shots/ground1/`.
+FPS: see the next section. Shots: `docs/map-v2/shots/ground1/`.
+
+## Frame rate (2026-12-22)
+
+Measured with `tools/mapv2/bench.mjs` (headless Chrome on the real card, Intel UHD 620, 1440x900, map only: no
+players, guns or HUD). Unlike the browser pane it is not throttled when hidden. A frame is nearly all pixel shading:
+everything flat black takes 11-20 ms, and the noise in the dirt and crack shaders was the largest part.
+
+| View | before -> after, card cool | same, card warm |
+|---|---|---|
+| south spawn | 20 -> 35 fps | 16 -> 29 |
+| yard east | 26 -> 45 | 19 -> 32 |
+| yard west | 18 -> 36 | 13 -> 28 |
+| factory front | 25 -> 37 | 17 -> 29 |
+| wall walk | 30 -> 44 | 22 -> 33 |
+| hall | 24 -> 52 | 19 -> 38 |
+| metro platform | 13 -> 31 | 8 -> 21 |
+| metro stairs, looking up | 20 -> 49 | 12 -> 31 |
+
+The laptop slows down as it heats, so only the two numbers of one pair compare (the versions run in turn). The cool
+run was before the last colour fixes, which add no work.
+
+What changed (`public/js/perf.js`, `public/js/noise_tex.js`):
+- Noise is read from a small texture made once at load, not worked out per pixel. `noiseLookup()` swaps every noise
+  function written in the usual form (`float xx(vec2 p) { vec2 i = floor(p), f = fract(p); ...`); keep that form in new
+  shaders and they get it for free.
+- PBR materials become Lambert (`lightMaterials`), plus the environment's light from six directions and a sheen fitted
+  to pictures of the old look. If `yard.hdr` or `environmentIntensity` changes, those numbers must be redone.
+- Photos are laid from one side instead of blended from three; the ground's layers read a photo only where it shows.
+- Texture anisotropy 8 -> 2 (ground 4); no shadow lookup on faces turned from the sun; nearest things drawn first.
+- Underground, an unseen lid at street level (`streetLid`) hides the yard. It is open over the two stairwells: a new
+  opening down to the metro needs a hole in it too.
+
+Tried and dropped: a depth pre-pass (5-10 ms slower). Compare looks with `OLD=<commit> SHOTS=<folder> node
+tools/mapv2/bench.mjs`, times without `SHOTS`. Close other tabs with the game first: they share the card, and Chrome
+can crash. Mean brightness of the eight views is within about 2.5 of 255 of the old look.
 
 ## Phases
 

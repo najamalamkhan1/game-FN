@@ -29,6 +29,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
+| Frame rate: cheap materials, noise from a texture, draw order, metro lid | `public/js/perf.js`, `public/js/noise_tex.js` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |
 | Build pipeline, validator, decal generator, headless screenshots | `tools/mapv2/` |
 
@@ -39,6 +40,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 ## Checking a change
 
 - Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/`.
+- Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

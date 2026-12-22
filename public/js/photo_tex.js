@@ -27,7 +27,7 @@ export function photo(name) {
   if (cache.has(name)) return cache.get(name);
   const mean = { value: new THREE.Vector3(0.5, 0.5, 0.5) };
   const map = loader.load(`/models/mapv2/tex/${name}_diff.jpg`, (t) => meanOf(t, mean));
-  map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 2; // 8 cost a tenth of a frame on laptop graphics
   const p = { map, mean };
   cache.set(name, p);
   return p;
@@ -49,9 +49,9 @@ export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25,
     }
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D ${T};\nuniform vec3 ${M};\nvoid main() {`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-  { vec3 n = normalize(vPhN), w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
+  { vec3 n = normalize(vPhN), w = abs(n);                                    // laid from the side the face looks to most: one read, not three
     vec3 P = vPhW * ${scale.toFixed(3)};
-    vec3 ph = texture2D(${T}, P.zy).rgb * w.x + texture2D(${T}, P.xz).rgb * w.y + texture2D(${T}, P.xy).rgb * w.z;
+    vec3 ph = texture2D(${T}, w.y >= max(w.x, w.z) ? P.xz : w.x > w.z ? P.zy : P.xy).rgb;
     vec3 rel = ph / max(${M}, vec3(0.02));                                   // the photo's light and dark around 1
     float l = dot(rel, vec3(0.3, 0.59, 0.11));
     vec3 det = mix(vec3(l), rel, ${tint.toFixed(3)});
@@ -120,24 +120,33 @@ float glf(vec2 p){return .5*gln(p)+.27*gln(p*2.1+3.)+.15*gln(p*4.3+7.)+.08*gln(p
 vec3 glPh(sampler2D t, vec3 m, vec2 uv, float k){ return texture2D(t, uv).rgb / max(dot(m, vec3(.3,.59,.11)), .02) * k; }
 // height blend weight of a layer: its mask, plus its own light and dark, plus how low the asphalt is there
 float glB(float m, vec3 t, float k, float lo, float lift){ return smoothstep(.48, .56, m + clamp(dot(t, vec3(.3,.59,.11)) / max(k, .02) - 1., -.6, .6) * .12 + (lo - .5) * .3 + lift); }
+vec3 glMud(vec2 p, float k){ vec3 t = glPh(gLmu, gLmuM, p * .4 + .7, k * .6); return mix(vec3(dot(t, vec3(.3,.59,.11))), t, .32) * vec3(.95, .94, .84); } // damp mud: dark, earthy, not orange
 void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
   { vec2 p = vGlW.xz; vec3 c = diffuseColor.rgb; float k = dot(c, vec3(.3,.59,.11));
     float d = ${edge.toFixed(2)} - max(abs(p.x), abs(p.y));                             // metres from the yard wall
-    float wall = 1. - smoothstep(.5, 3.2 + 3. * glf(p * .21 + 11.), d);               // a drift along the foot of the wall
-    vec3 gr = glPh(gLgr, gLgrM, p * .55, k * 1.05), de = glPh(gLde, gLdeM, p * .5 + .3, k),
-         mu = glPh(gLmu, gLmuM, p * .4 + .7, k * .6), le = glPh(gLle, gLleM, p * .6 + .1, k * .8);
-    mu = mix(vec3(dot(mu, vec3(.3,.59,.11))), mu, .32) * vec3(.95, .94, .84);           // damp mud: dark, earthy, not orange
-    le = mix(vec3(dot(le, vec3(.3,.59,.11))), le, .5) * vec3(1., .93, .8);             // leaves rotted brown, not autumn orange
     // height blend: a layer fills the low parts first (where the asphalt is dark: cracks, dips), its own
     // texture breaks the border, and no faint half-layer is left anywhere
     float lo = 1. - clamp(k / max(dot(texture2D(map, vMapUv * .5).rgb, vec3(.3,.59,.11)), .05), 0., 2.) * .5;
+    float m, can = .408 - (lo - .5) * .3;                                              // below this a layer cannot show here: its photo is not read
 #if GLAYER_PATCHES
-    c = mix(c, gr, glB(glf(p * .11) - .16, gr, k, lo, 0.));
-    c = mix(c, de, glB(glf(p * .16 + 23.) - .2, de, k, lo, 0.));
-    c = mix(c, mu, glB(glf(p * .07 + 41.) - .17, mu, k, lo, 0.));
+    m = glf(p * .11) - .16;
+    if (m > can) { vec3 t = glPh(gLgr, gLgrM, p * .55, k * 1.05); c = mix(c, t, glB(m, t, k, lo, 0.)); }
+    m = glf(p * .16 + 23.) - .2;
+    if (m > can) { vec3 t = glPh(gLde, gLdeM, p * .5 + .3, k); c = mix(c, t, glB(m, t, k, lo, 0.)); }
+    m = glf(p * .07 + 41.) - .17;
+    if (m > can) { vec3 t = glMud(p, k); c = mix(c, t, glB(m, t, k, lo, 0.)); }
 #endif
-    c = mix(c, mu, glB(wall * .95 - .12 * gln(p * 1.7), mu, k, lo, 0.) * .9);
-    c = mix(c, le, glB(wall * smoothstep(.45, .7, glf(p * .45 + 5.)) * .9 + .2 * smoothstep(.66, .74, glf(p * .09 + 61.)) * smoothstep(.5, .7, glf(p * .5 + 3.)), le, k, lo, -.05));
+    if (d < 6.2) {                                                                      // the drift of mud and rotted leaves along the foot of the wall
+      float wall = 1. - smoothstep(.5, 3.2 + 3. * glf(p * .21 + 11.), d);
+      m = wall * .95 - .12 * gln(p * 1.7);
+      if (m > can) { vec3 t = glMud(p, k); c = mix(c, t, glB(m, t, k, lo, 0.) * .9); }
+      m = wall * smoothstep(.45, .7, glf(p * .45 + 5.)) * .9 + .2 * smoothstep(.66, .74, glf(p * .09 + 61.)) * smoothstep(.5, .7, glf(p * .5 + 3.));
+      if (m - .05 > can) {
+        vec3 t = glPh(gLle, gLleM, p * .6 + .1, k * .8);
+        t = mix(vec3(dot(t, vec3(.3,.59,.11))), t, .5) * vec3(1., .93, .8);             // leaves rotted brown, not autumn orange
+        c = mix(c, t, glB(m, t, k, lo, -.05));
+      }
+    }
     diffuseColor.rgb = c; }`);
   };
   mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}`;

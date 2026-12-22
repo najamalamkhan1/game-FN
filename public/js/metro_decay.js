@@ -7,6 +7,7 @@
 //    the platform wall tagged and cracked, the floor cracked and stained, weeds along the wall and the edge,
 //    creepers hanging off the train and the wall
 // Graffiti, plants and creepers are drawn on canvases here: random words, colours and styles every time.
+import { noiseLookup } from './noise_tex.js';
 import * as THREE from 'three';
 import { photoDetail } from './photo_tex.js';
 
@@ -406,6 +407,7 @@ function brokenFloor(mat) {
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${WEAR_GLSL}\nvoid main() {`)
       .replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb = floorCracks(diffuseColor.rgb, vEW.zx + vec2(3.1, 0.0));`);
+    noiseLookup(sh);
   };
   mat.customProgramCacheKey = () => 'station_floor_broken';
 }
@@ -499,22 +501,24 @@ vec2 eh2(vec2 p) { return vec2(eh(p), eh(p + 17.31)); }
 float vor(vec2 p) { // distance to the nearest cell border: a crack network like real concrete
   vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 g = vec2(x, y), o = 0.15 + 0.7 * eh2(i + g); float d = length(g + o - f);
+    vec2 g = vec2(x, y), o = 0.15 + 0.7 * texelFetch(nzMap, ivec2(i + g) & 255, 0).gb; // eh2(i + g)
+    float d = length(g + o - f);
     if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
   return d2 - d1; }
 // a broken-off patch of the face: field > 0 inside, ragged edge
 float spallF(vec2 p) {
   vec2 c = floor(p / 1.4), f = p - c * 1.4; float best = -1.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 cc = c + vec2(x, y); if (eh(cc + 3.7) > 0.6) continue;
-    vec2 ctr = (vec2(x, y) + 0.2 + 0.6 * eh2(cc + 9.1)) * 1.4; float r = 0.2 + 0.38 * eh(cc + 1.3);
-    vec2 q = f - ctr; float a = atan(q.y, q.x);
-    best = max(best, r * (0.75 + 0.35 * en(vec2(a * 2.0, eh(cc) * 9.0)) + 0.15 * en(p * 9.0)) - length(q * vec2(1.0, 1.25)));
+    vec4 k = texelFetch(nzCell, ivec2(c + vec2(x, y)) & 255, 0); if (k.r == 0.0) continue; // no patch in this cell (noise_tex.js)
+    vec2 q = f - (vec2(x, y) + 0.2 + 0.6 * k.gb) * 1.4; float len = length(q * vec2(1.0, 1.25));
+    if (k.r * 1.25 - len <= best) continue;                     // too far to matter, whatever its ragged edge does
+    best = max(best, k.r * (0.75 + 0.35 * en(vec2(atan(q.y, q.x) * 2.0, k.a * 9.0)) + 0.15 * en(p * 9.0)) - len);
   }
   return best; }
 // cracks only (the platform floor): broken runs across the tiles, dark core, chipped lit edge
 vec3 floorCracks(vec3 c, vec2 p) {
   float vis = smoothstep(0.5, 0.62, ef(p * 0.33 + 3.0)) * smoothstep(0.35, 0.55, en(p * 1.9 + 5.0));
+  if (vis <= 0.0) return c * (0.85 + 0.25 * en(p * 0.8));
   float w = 0.006 + 0.01 * en(p * 6.0), v0 = vor(p * 1.3), v1 = vor((p + vec2(0.0, 0.02)) * 1.3);
   float core = (1.0 - smoothstep(w * 0.5, w, v0)) * vis, lip = (1.0 - smoothstep(w * 0.6, w * 1.4, v1)) * (1.0 - core) * vis;
   c = mix(c, c * 0.15, core); c *= 1.0 + 0.2 * lip; c *= 1.0 - 0.3 * (1.0 - smoothstep(w, w * 5.0, v0)) * vis;
@@ -523,15 +527,16 @@ vec3 floorCracks(vec3 c, vec2 p) {
 // cracked and broken blocks on a wall (u: along the wall, y: height); depth faked with a shadow under the top
 // edge of each broken patch and a lit lip below it, and a dark core with a pale chipped edge along each crack
 vec3 brokenWall(vec3 c, vec2 p) {
-  float f = spallF(p), fu = spallF(p + vec2(0.0, 0.045)), fd = spallF(p - vec2(0.0, 0.03));
+  float f = spallF(p);
   if (f > 0.0) {
     float l = dot(c, vec3(0.3, 0.59, 0.11));
     c = mix(vec3(l), c, 0.6) * 0.52 * (0.55 + 0.7 * en(p * 38.0)) * (0.75 + 0.4 * en(p * 9.0)); // the rough aggregate behind, darker
-    if (fu <= 0.0) c *= 0.45;                                   // in the shadow of the broken top edge
-  } else if (fd > 0.0) c *= 1.18;                               // the lit lip under it
+    if (spallF(p + vec2(0.0, 0.045)) <= 0.0) c *= 0.45;         // in the shadow of the broken top edge
+  } else if (f > -0.12 && spallF(p - vec2(0.0, 0.03)) > 0.0) c *= 1.18; // the lit lip under it (only near an edge)
   else c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.08, -f));     // dust and chips round it
   float vis = smoothstep(0.52, 0.64, ef(p * 0.33 + 3.0)) + (1.0 - smoothstep(0.0, 0.5, -f)) * 0.9; // a few cracked areas, and out of every break
   vis *= smoothstep(0.5, 0.62, en(p * 1.3 + 5.0)) * smoothstep(0.38, 0.58, en(p * 3.7 + 1.0)); // broken runs, never a closed net
+  if (vis <= 0.0) return c;                                     // no cracks here
   float w = 0.008 + 0.016 * en(p * 6.0);
   float v0 = vor(p * 1.6), v1 = vor((p + vec2(0.0, 0.025)) * 1.6);
   float core = (1.0 - smoothstep(w * 0.5, w, v0)) * clamp(vis, 0.0, 1.0);
@@ -594,6 +599,7 @@ export function entranceWear(mat, type) {
   float up = max(nW.y, 0.0), side = 1.0 - abs(nW.y), u = abs(nW.x) > abs(nW.z) ? vEW.z : vEW.x;
   ${body}
   }`);
+    noiseLookup(sh);
   };
   mat.customProgramCacheKey = () => 'entrance_wear_' + type;
   if (type === 'cont_red' || type === 'rail' || type === 'pole') { mat.metalness = 0.05; mat.roughness = 0.95; }
