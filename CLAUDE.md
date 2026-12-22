@@ -29,7 +29,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
-| Frame rate: cheap materials, noise from a texture, draw order, metro lid | `public/js/perf.js`, `public/js/noise_tex.js` |
+| Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High) | `public/js/perf.js`, `public/js/noise_tex.js` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |
 | Build pipeline, validator, decal generator, headless screenshots | `tools/mapv2/` |
 

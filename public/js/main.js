@@ -4,6 +4,7 @@ import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
+import { LEVELS, graphics } from './perf.js';
 import { buildWorld } from './world.js';
 import { MAP_NAME } from './district.js';
 document.getElementById('mapName')?.replaceChildren('Map: ', Object.assign(document.createElement('b'), { textContent: MAP_NAME }));
@@ -20,10 +21,12 @@ const nowS = () => performance.now() / 1000;
 const GAME_NAME = 'FIRELINE';
 
 // ---------------- settings ----------------
-const settings = Object.assign({ sens: 1, adsSens: 0.8, fov: 85, vol: 0.6, toggleAds: false, mode: 'tdm' }, safeJSON(localStorage.getItem('fl_settings')));
+const settings = Object.assign({ sens: 1, adsSens: 0.8, fov: 85, vol: 0.6, toggleAds: false, mode: 'tdm', gfx: 'medium' }, safeJSON(localStorage.getItem('fl_settings')));
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function saveSettings() { localStorage.setItem('fl_settings', JSON.stringify(settings)); }
 A.setVolume(settings.vol);
+if (!Object.hasOwn(LEVELS, settings.gfx)) settings.gfx = 'medium';
+graphics.level = settings.gfx; // Low, Medium or High (perf.js)
 
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
@@ -32,7 +35,7 @@ let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
 // so the canvas is not rebuilt (flicker) every second
 let qualityHoldUntil=0, lowStreak=0, highStreak=0;
-const baseRatio=()=>Math.min(devicePixelRatio,1.25,1440/innerWidth,900/innerHeight);
+const baseRatio=()=>Math.min(devicePixelRatio,LEVELS[graphics.level].scale*Math.min(devicePixelRatio,1.25,1440/innerWidth,900/innerHeight));
 renderer.setPixelRatio(baseRatio());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -724,7 +727,7 @@ function frame() {
         lowStreak=fps<34?lowStreak+1:0;
         highStreak=fps>54?highStreak+1:0;
         let next=quality;
-        if(lowStreak>=3)next=Math.max(.84,quality-.095);
+        if(lowStreak>=3)next=Math.max(LEVELS[graphics.level].floor,quality-.095);
         else if(highStreak>=6)next=Math.min(1,quality+.035);
         if(next!==quality){quality=next;resize();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
       }
@@ -1237,6 +1240,18 @@ bindRange('sens', 'sens', (v) => v.toFixed(2));
 bindRange('adsSens', 'adsSens', (v) => v.toFixed(2));
 bindRange('fov', 'fov', (v) => v + '°');
 bindRange('vol', 'vol', (v) => Math.round(v * 100) + '%', (v) => A.setVolume(v));
+// graphics level: in Settings and in the pause menu; takes effect at once, nothing to reload
+const GFX_NOTE = { low: 'Softer picture, best frame rate. For laptops.', medium: 'Balanced.', high: 'Sharpest picture. For a gaming graphics card.' };
+function showGraphics() {
+  document.querySelectorAll('[data-gfx]').forEach((b) => { const on = b.dataset.gfx === settings.gfx; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelector('.gfx-note').textContent = GFX_NOTE[settings.gfx];
+}
+document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
+  settings.gfx = graphics.level = b.dataset.gfx; saveSettings();
+  quality = 1; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); // start again from this level's full resolution
+  showGraphics(); A.initAudio(); A.playUi();
+}; });
+showGraphics();
 $('toggleAds').checked = settings.toggleAds;
 $('toggleAds').onchange = (e) => { settings.toggleAds = e.target.checked; saveSettings(); };
 

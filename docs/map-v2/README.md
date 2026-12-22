@@ -523,6 +523,30 @@ Tried and dropped: a depth pre-pass (5-10 ms slower). Compare looks with `OLD=<c
 tools/mapv2/bench.mjs`, times without `SHOTS`. Close other tabs with the game first: they share the card, and Chrome
 can crash. Mean brightness of the eight views is within about 2.5 of 255 of the old look.
 
+### Graphics levels: Low, Medium, High (2026-12-22)
+
+In Settings and in the pause menu; saved with the other settings (`fl_settings.gfx`), takes effect at once.
+`LEVELS` in `public/js/perf.js`: share of the resolution, how far the adaptive resolution may drop, and how far away
+crumbs of rubble are drawn. Nothing that can hide a player differs between levels. Medium is the default.
+
+fps from `TESTS='^low|^high' node tools/mapv2/bench.mjs` (map only, 1440x900, each against medium in turn):
+
+| View | Medium -> Low | Medium -> High |
+|---|---|---|
+| south spawn | 32 -> 43 | 28 -> 20 |
+| yard east | 38 -> 51 | 41 -> 29 |
+| yard west | 29 -> 41 | 30 -> 20 |
+| factory front | 30 -> 45 | 32 -> 20 |
+| wall walk | 37 -> 49 | 37 -> 27 |
+| hall | 40 -> 52 | 43 -> 32 |
+| metro platform | 29 -> 39 | 27 -> 20 |
+| metro stairs, looking up | 41 -> 58 | 39 -> 27 |
+
+All levels also gained from `smallPieces()`: the 3600 crumbs of rubble and dirt (250 000 triangles) were drawn wherever
+one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the shadow map still gets them all.
+Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
+in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
+
 ## Phases
 
 0. Baseline ✔

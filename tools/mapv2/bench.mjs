@@ -4,6 +4,7 @@
 //   TESTS=. node tools/mapv2/bench.mjs    -> also what-if tests per view (TESTS=regex picks some), each paired with the untouched map
 //   OLD=<commit> node tools/mapv2/bench.mjs -> that commit's code against the working copy, frame about
 //   OLD=<commit> SHOTS=<folder> ... -> pictures of both, to compare the look
+//   HEAVY=1 lists the meshes with the most triangles in each view
 //   ONLY=regex limits the views
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -42,6 +43,7 @@ const scene=new THREE.Scene(),renderer=new THREE.WebGLRenderer({antialias:false,
 renderer.setPixelRatio(1);renderer.setSize(1440,900);renderer.toneMapping=THREE.NeutralToneMapping;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;
 renderer.localClippingEnabled=true;
 document.body.replaceChildren(renderer.domElement);
+const so=renderer.setOpaqueSort.bind(renderer);renderer.setOpaqueSort=f=>{if(f&&!renderer.__near)renderer.__near=f;so(f);};
 const world=buildWorld(scene,renderer),gl=renderer.getContext(),px=new Uint8Array(4);
 const wait=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
 let pre=null;const draw=()=>{if(pre)pre();renderer.render(scene,camera);if(pre)renderer.autoClear=true;wait();};
@@ -59,6 +61,8 @@ const lambert=m=>{if(!m.isMeshStandardMaterial)return m;if(!lam.has(m)){const l=
 const opaque=o=>mats(o).every(m=>!m.transparent);
 const box=o=>{o.geometry.boundingBox||o.geometry.computeBoundingBox();return new THREE.Box3().copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);};
 const nearSort=(a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id;
+let P=null;import('./perf.js').then(m=>{P=m;}).catch(()=>{});
+const level=(l,r)=>{const set=(l,r)=>{P.graphics.level=l;renderer.setPixelRatio(r);world.update(camera.position);};return {on(){set(l,r);},off(){set('medium',1);}};};
 const TESTS={
  flatBlack:()=>swap(meshes(opaque),()=>black),
  nearFirst:()=>({on(){renderer.setOpaqueSort(nearSort);},off(){renderer.setOpaqueSort(null);}}),
@@ -78,8 +82,20 @@ const TESTS={
   for(const o of meshes(()=>true))for(const m of mats(o)){Object.values(m).forEach(add);const u=renderer.properties.get(m).uniforms;if(u)Object.values(u).forEach(x=>add(x?.value));}
   const set=(f)=>{for(const t of ts){gl.activeTexture(gl.TEXTURE0+15);gl.bindTexture(gl.TEXTURE_2D,renderer.properties.get(t).__webglTexture);gl.texParameterf(gl.TEXTURE_2D,e.TEXTURE_MAX_ANISOTROPY_EXT,f(t));}renderer.resetState();};
   return {on(){set(()=>n);},off(){set(t=>t.anisotropy);}};}])),
+ low:()=>level('low',.7),lowest:()=>level('low',.56),high:()=>level('high',1.34), // the Settings screen's graphics levels, against medium (lowest: adaptive resolution at its floor)
  res84:()=>({on(){renderer.setPixelRatio(.84);},off(){renderer.setPixelRatio(1);}}),
  res70:()=>({on(){renderer.setPixelRatio(.7);},off(){renderer.setPixelRatio(1);}}),
+ res60:()=>({on(){renderer.setPixelRatio(.6);},off(){renderer.setPixelRatio(1);}}),
+ res05:()=>({on(){renderer.setPixelRatio(.05);},off(){renderer.setPixelRatio(1);}}), // what is left without pixels: triangles and draw calls
+ sortDefault:()=>({on(){renderer.setOpaqueSort(null);},off(){renderer.setOpaqueSort(renderer.__near);}}),
+ sortNear:()=>({on(){renderer.setOpaqueSort(nearSort);},off(){renderer.setOpaqueSort(renderer.__near);}}),
+ black05:()=>{renderer.setPixelRatio(.05);return swap(meshes(opaque),()=>black);},
+ noInst05:()=>{renderer.setPixelRatio(.05);return hide(meshes(o=>o.isInstancedMesh));},
+ noCity05:()=>{renderer.setPixelRatio(.05);const c=[];scene.traverse(o=>{if(/^city/.test(o.name))c.push(o);});return hide(c);},
+ noTransp05:()=>{renderer.setPixelRatio(.05);return hide(meshes(o=>mats(o).every(m=>m.transparent)));},
+ res133:()=>({on(){renderer.setPixelRatio(1.33);},off(){renderer.setPixelRatio(1);}}),
+ cheapShadow:()=>{const c=new Map(),t=renderer.shadowMap.type,r=swap(meshes(o=>o.receiveShadow&&opaque(o)),m=>{if(!c.has(m)){const l=m.clone();l.onBeforeCompile=m.onBeforeCompile;l.customProgramCacheKey=m.customProgramCacheKey;c.set(m,l);}return c.get(m);});
+  const set=(k)=>{renderer.shadowMap.type=k;renderer.shadowMap.needsUpdate=true;};return {on(){set(THREE.BasicShadowMap);r.on();},off(){set(t);r.off();}};},
 };
 // each test against the untouched map in turn (A B A B ...): the card's clock drifts as it warms up, so only pairs compare
 window.testNames=Object.keys(TESTS);
@@ -92,6 +108,11 @@ window.families=()=>{const f=new Map(),fr=new THREE.Frustum().setFromProjectionM
   for(const m of mats(o)){const k=m.type.replace('Mesh','').replace('Material','')+' '+(m.onBeforeCompile===plain?'plain':m.customProgramCacheKey().slice(0,90));(f.get(k)||f.set(k,new Set()).get(k)).add(m);}}
  window.fam=[...f];return window.fam.map(([k])=>k);};
 window.family=(i)=>{const ms=window.fam[i][1],os=meshes(o=>mats(o).some(m=>ms.has(m)));TESTS.tmp=()=>swap(os,m=>ms.has(m)?black:m);const r=window.test('tmp',2);return +(r.base-r.with).toFixed(1);};
+window.inst=()=>meshes(o=>o.isInstancedMesh).map(o=>{const g=o.geometry;g.boundingSphere||g.computeBoundingSphere();const m=new THREE.Matrix4();let lo=1e9,hi=0;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);const r=g.boundingSphere.radius*m.getMaxScaleOnAxis();lo=Math.min(lo,r);hi=Math.max(hi,r);}return [o.count*(g.index?g.index.count:g.attributes.position.count)/3|0,o.count,o.name||mats(o)[0].name,lo.toFixed(2),hi.toFixed(2),o.castShadow?'shadow':'',mats(o)[0].transparent?'transparent':''].join(' ');}).sort((a,b)=>parseInt(b)-parseInt(a)).slice(0,45);
+window.cpu=()=>{const t=[];renderer.setPixelRatio(.05);for(let i=0;i<8;i++){wait();const a=performance.now();renderer.render(scene,camera);const b=performance.now();wait();t.push([b-a,performance.now()-b]);}renderer.setPixelRatio(1);return t.slice(3).map(x=>x.map(v=>+v.toFixed(1)));};
+window.heavy=()=>{const fr=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)),r=[];
+ for(const o of meshes(()=>true)){let v=o,ok=true;while(v){ok&&=v.visible;v=v.parent;}if(!ok||o.frustumCulled&&!fr.intersectsObject(o))continue;const g=o.geometry,n=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);let q=o.parent;while(q&&!q.name&&q.parent)q=q.parent;r.push([Math.round(n),(o.isInstancedMesh?'inst x'+o.count+' ':'')+(o.name||'-')+' / '+mats(o)[0].name+' / '+(q?.name||'-')]);}
+ return r.sort((a,b)=>b[0]-a[0]).slice(0,25);};
 window.scene=scene;window.THREE=THREE;window.booted=1;
 ` }));
   await p.goto('http://127.0.0.1:39177/');
@@ -118,6 +139,9 @@ window.scene=scene;window.THREE=THREE;window.booted=1;
     if (process.env.PBR) { console.log(await p.evaluate(() => { const r = {}; window.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial) { const k = [m.name, '#' + m.color.getHexString(), m.transparent ? 'see-through' : '', 'metal ' + m.metalness, m.map?.image?.src?.split('/').pop() || ''].join('|'); (r[k] ||= new Set()).add(o.name || o.parent?.name); } }); return Object.entries(r).map(([k, v]) => k + ' <- ' + [...v].slice(0, 3).join(',')).join('\n'); })); process.exit(0); } // PBR=1: which PBR materials are left
     const r = await p.evaluate(() => window.bench(9));
     console.log(name.padEnd(15), String(r.ms).padStart(6), 'ms', String(Math.round(1000 / r.ms)).padStart(4), 'fps', r.calls, 'calls', r.tris, 'tris');
+    if (process.env.INST) console.log((await p.evaluate(() => window.inst())).join('\n'));
+    if (process.env.CPU) console.log('    [sending, waiting for the card] ms, almost no pixels:', JSON.stringify(await p.evaluate(() => window.cpu())));
+    if (process.env.HEAVY) for (const [n, k] of await p.evaluate(() => window.heavy())) console.log('   ', String(n).padStart(8), 'tris', k);
     if (process.env.FAMILIES) { // which shaders cost: each family in view drawn flat black
       const names = await p.evaluate(() => window.families()), out = [];
       for (let i = 0; i < names.length && !late(); i++) out.push([await p.evaluate((i) => window.family(i), i), names[i]]);

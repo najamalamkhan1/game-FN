@@ -133,6 +133,9 @@ input, select { height: 36px; background: var(--bg-deep); border: 1px solid var(
 input:focus { border-color: var(--accent); }
 #codeInput { width: 112px; text-transform: uppercase; font-family: var(--mono); letter-spacing: 0.12em; }
 .setting { display: grid; grid-template-columns: 1fr 128px 48px; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); height: 36px; }
+.setting.gfx-row { grid-template-columns: 1fr 232px; height: 44px; }
+.modal-box .check input { width: auto; }
+.gfx-note { font-size: 12px; color: var(--text-3); margin-top: -6px; }
 .setting span { font-family: var(--mono); font-size: 12px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 input[type=range] { height: auto; padding: 0; accent-color: var(--accent); border: 0; background: none; }
 .setting.check, label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-2); height: 36px; }

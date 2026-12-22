@@ -518,10 +518,11 @@ float spallF(vec2 p) {
 // cracks only (the platform floor): broken runs across the tiles, dark core, chipped lit edge
 vec3 floorCracks(vec3 c, vec2 p) {
   float vis = smoothstep(0.5, 0.62, ef(p * 0.33 + 3.0)) * smoothstep(0.35, 0.55, en(p * 1.9 + 5.0));
-  if (vis <= 0.0) return c * (0.85 + 0.25 * en(p * 0.8));
+  if (vis > 0.0) {                                                 // (no cracks elsewhere: skip the work)
   float w = 0.006 + 0.01 * en(p * 6.0), v0 = vor(p * 1.3), v1 = vor((p + vec2(0.0, 0.02)) * 1.3);
   float core = (1.0 - smoothstep(w * 0.5, w, v0)) * vis, lip = (1.0 - smoothstep(w * 0.6, w * 1.4, v1)) * (1.0 - core) * vis;
   c = mix(c, c * 0.15, core); c *= 1.0 + 0.2 * lip; c *= 1.0 - 0.3 * (1.0 - smoothstep(w, w * 5.0, v0)) * vis;
+  }
   c *= 0.85 + 0.25 * en(p * 0.8);                                  // grime worked into the tiles unevenly
   return c; }
 // cracked and broken blocks on a wall (u: along the wall, y: height); depth faked with a shadow under the top
@@ -536,7 +537,7 @@ vec3 brokenWall(vec3 c, vec2 p) {
   else c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.08, -f));     // dust and chips round it
   float vis = smoothstep(0.52, 0.64, ef(p * 0.33 + 3.0)) + (1.0 - smoothstep(0.0, 0.5, -f)) * 0.9; // a few cracked areas, and out of every break
   vis *= smoothstep(0.5, 0.62, en(p * 1.3 + 5.0)) * smoothstep(0.38, 0.58, en(p * 3.7 + 1.0)); // broken runs, never a closed net
-  if (vis <= 0.0) return c;                                     // no cracks here
+  if (vis > 0.0) {                                              // (no cracks elsewhere: skip the work)
   float w = 0.008 + 0.016 * en(p * 6.0);
   float v0 = vor(p * 1.6), v1 = vor((p + vec2(0.0, 0.025)) * 1.6);
   float core = (1.0 - smoothstep(w * 0.5, w, v0)) * clamp(vis, 0.0, 1.0);
@@ -544,6 +545,7 @@ vec3 brokenWall(vec3 c, vec2 p) {
   c = mix(c, c * 0.18, core);                                   // the open crack
   c *= 1.0 + 0.22 * lip;                                        // its chipped, lit edge
   c *= 1.0 - 0.25 * (1.0 - smoothstep(w, w * 4.0, v0)) * clamp(vis, 0.0, 1.0); // dirt washed into it
+  }
   return c; }`;
 const WEAR = {
   concrete: `

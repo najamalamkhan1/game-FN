@@ -73,6 +73,8 @@
     <label class="setting">Aim sensitivity <input id="adsSens" type="range" min="0.2" max="1.5" step="0.05"><span id="adsSensVal"></span></label>
     <label class="setting">Field of view <input id="fov" type="range" min="70" max="110" step="1"><span id="fovVal"></span></label>
     <label class="setting">Volume <input id="vol" type="range" min="0" max="1" step="0.05"><span id="volVal"></span></label>
+    <div class="setting gfx-row">Graphics <div class="seg gfx" role="group" aria-label="Graphics"><button data-gfx="low">Low</button><button data-gfx="medium">Medium</button><button data-gfx="high">High</button></div></div>
+    <div class="gfx-note"></div>
     <label class="setting check"><input id="toggleAds" type="checkbox"> Toggle aim instead of hold</label>
     <div class="label" style="margin-top:20px">Controls</div>
     <div class="controls">
@@ -172,6 +174,8 @@
       <button id="pResume" class="btn huge primary">Resume</button>
       <button id="pLoadout" class="btn">Change weapon</button>
       <button id="pTeam" class="btn">Switch team</button>
+      <div class="label">Graphics</div>
+      <div class="seg gfx" role="group" aria-label="Graphics"><button data-gfx="low">Low</button><button data-gfx="medium">Medium</button><button data-gfx="high">High</button></div>
       <div id="hostControls" class="hidden">
         <div class="label">Host controls</div>
         <div class="row tight">
