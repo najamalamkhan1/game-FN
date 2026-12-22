@@ -10,23 +10,23 @@ import { photo } from './photo_tex.js';
 // front, negative) and which way it faces there (aN), so that dirt and rust know the sills, the arches and the roof.
 
 const KINDS = { paint: 0, tyre: 1, glass: 2, plastic: 3 };
-const LOOK = { // [kind, colour, keep the model's own picture, rust, soot]
-  left: { body: ['paint', 0x858b84, 0, 0], frame: ['paint', 0x3a3835, 0, 0.12], bare: ['paint', 0x6e6a64, 0, 0.1], rim: ['paint', 0xb9b2a4, 1, 0.12],
+const LOOK = { // [kind, colour, keep the model's own picture, rust, soot]; no part may be called frame, tank, metal...: daylight.js gives such names a metal's shine
+  left: { body: ['paint', 0x858b84, 0, 0], beam: ['paint', 0x3a3835, 0, 0.12], bare: ['paint', 0x6e6a64, 0, 0.1], rim: ['paint', 0xb9b2a4, 1, 0.12],
     tyre: ['tyre', 0xa39c92, 1, 0], window: ['glass', 0x1b2022, 0, 0], plastic: ['plastic', 0x2c2b29, 0, 0], lamp: ['plastic', 0x55524a, 0, 0] },
-  burnt: { body: ['paint', 0x8a8076, 0, 1], frame: ['paint', 0x5a5048, 0, 1], bare: ['paint', 0x6a625a, 0, 1], rim: ['paint', 0x9a8f84, 1, 1],
+  burnt: { body: ['paint', 0x8a8076, 0, 1], beam: ['paint', 0x5a5048, 0, 1], bare: ['paint', 0x6a625a, 0, 1], rim: ['paint', 0x9a8f84, 1, 1],
     tyre: ['tyre', 0x7a746c, 1, 0], plastic: ['plastic', 0x1a1816, 0, 0.5], lamp: ['plastic', 0x1a1816, 0, 0.5],
-    tank: ['paint', 0x7d776e, 0, 1, 0.3], inside: ['plastic', 0x0c0a09, 0, 0], stripe: ['plastic', 0x48231b, 0, 0.5] },
+    shell: ['paint', 0x7d776e, 0, 1, 0.3], inside: ['plastic', 0x0c0a09, 0, 0], stripe: ['plastic', 0x48231b, 0, 0.5] },
 };
 const partOf = (o, m) => (/tyre/i.test(m) ? 'tyre' : /rims|hubs/i.test(m) ? 'rim' : /003_Material|005__0|007__0/.test(o) ? 'window'
   : /light|loght|glass/i.test(m) ? 'lamp' : /dark/i.test(m) ? 'plastic' : /metalic/i.test(m) ? 'bare'
-  : /grey/i.test(m) || /01[1234]_Material/.test(o) ? 'body' : /trailor/i.test(m) ? 'frame' : 'plastic');
+  : /grey/i.test(m) || /01[1234]_Material/.test(o) ? 'body' : /trailor/i.test(m) ? 'beam' : 'plastic');
 
 const made = new Map();
 function material(state, part, src) {
   const [, color, keep] = LOOK[state][part], key = `${state}_${part}_${keep && src ? src.uuid : ''}`;
   if (!made.has(key)) made.set(key, Object.assign(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0,
-    map: keep && src ? src.map : null, normalMap: keep && src ? src.normalMap : null, vertexColors: part === 'tank',
-    side: part === 'inside' ? THREE.BackSide : /body|tank/.test(part) ? THREE.DoubleSide : THREE.FrontSide }), { name: `veh_${state}_${part}` }));
+    map: keep && src ? src.map : null, normalMap: keep && src ? src.normalMap : null, vertexColors: part === 'shell',
+    side: part === 'inside' ? THREE.BackSide : /body|shell/.test(part) ? THREE.DoubleSide : THREE.FrontSide }), { name: `veh_${state}_${part}` }));
   return made.get(key);
 }
 const baked = (n) => new THREE.BufferAttribute(new Float32Array(n * 3), 3);
@@ -116,7 +116,7 @@ function frame(len, state) {
   }
   bar(steel, 2.3, 0.13, 0.09, 0, 0.5, -len + 0.07, 0, burnt ? 0.05 : 0.012);
   for (let z = -0.4; z > -len; z -= 0.75) bar(steel, 2.3, 0.07, 0.05, 0, 1.06, z);
-  return [[mergeGeometries(steel), material(state, 'frame')], [mergeGeometries(flaps), material(state, 'plastic')]];
+  return [[mergeGeometries(steel), material(state, 'beam')], [mergeGeometries(flaps), material(state, 'plastic')]];
 }
 
 const parts = new Map(); // one set of meshes per look and length, so the copies are drawn together
@@ -144,12 +144,12 @@ export function wreckedTanker(root, cx, z0, z1, seed) {
   const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const nz = (a, b, c) => Math.sin(a * 3.1 + b * 1.7 + seed) * Math.sin(b * 2.3 - c * 2.9 + 1.3 * seed) + 0.5 * Math.sin(a * 7.3 - c * 5.1 + b * 4.4);
   const len = z1 - z0, cz = (z0 + z1) / 2, R = 1.18, Y = 2.28, dome = 0.5, body = len - 2 * dome;
-  const rustV = material('burnt', 'tank'), rust = material('burnt', 'frame'), iron = material('burnt', 'body'), soot = material('burnt', 'inside'), paint = material('burnt', 'stripe');
-  const sets = new Map(), front = Math.abs(z1) > Math.abs(z0) ? 1 : -1, fz = front > 0 ? z1 : z0, M = new THREE.Matrix4(); // one mesh per material
+  const rustV = material('burnt', 'shell'), rust = material('burnt', 'beam'), iron = material('burnt', 'body'), soot = material('burnt', 'inside'), paint = material('burnt', 'stripe');
+  const sets = new Map(), front = Math.abs(z1) > Math.abs(z0) ? 1 : -1, fz = front > 0 ? z1 : z0, M = new THREE.Matrix4(); // one mesh per material; aP is shifted by the seed, so the two tanks do not rust alike
   const put = (g, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
     g = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(M.makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); fixNormals(g);
     const p = g.attributes.position, n = g.attributes.normal, aP = baked(p.count), aN = baked(p.count);
-    for (let i = 0; i < p.count; i++) { aP.setXYZ(i, (p.getX(i) - cx) * front, p.getY(i), (p.getZ(i) - fz) * front); aN.setXYZ(i, n.getX(i) * front, n.getY(i), n.getZ(i) * front); }
+    for (let i = 0; i < p.count; i++) { aP.setXYZ(i, (p.getX(i) - cx) * front, p.getY(i), (p.getZ(i) - fz) * front - seed * 7.3); aN.setXYZ(i, n.getX(i) * front, n.getY(i), n.getZ(i) * front); }
     g.setAttribute('aP', aP); g.setAttribute('aN', aN);
     if (m !== rustV) g.deleteAttribute('color');
     if (!sets.has(m)) sets.set(m, []); sets.get(m).push(g);
