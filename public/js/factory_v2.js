@@ -125,7 +125,7 @@ export function factoryV2(root, westFace) {
   if (vFW.x < -44.25 && vFW.z > -25.9 && vFW.z < -8.6) discard; // the closed gap by the west wall: the fill replaces it
   float inside = 0.0; // the footprint, grown 12 cm to hold the plinth under the walls
   { vec2 mu = (vFW.xz - vec2(${MASK0[0].toFixed(1)}, ${MASK0[1].toFixed(1)})) / vec2(${MASK_SIZE[0].toFixed(1)}, ${MASK_SIZE[1].toFixed(1)});
-    if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) inside = texture2D(factMask, mu).r; }${CUT}${kerb ? '\n  if (vFW.y > 0.035 && vFW.y < 0.6 && inside < 0.5) discard; // its raised kerbs along the roads (no collision); the plinth under the walls stays' : ''}`;
+    if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) inside = texture2D(factMask, mu).r; }${CUT}${kerb ? '\n  if (vFW.y < 0.6 && inside < 0.5) discard; // its raised kerbs along the roads (no collision); the plinth under the walls stays' : ''}`;
   const depthMats = {};
   const depthFor = (kerb) => depthMats[kerb] ||= (() => {
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

@@ -69,7 +69,11 @@ const GROUND = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
     vec3 d = texture2D(dayMap, (cameraPosition.xz - toEye.xz) * ${(1 / SPAN).toFixed(6)} + 0.5).rgb;
     if (d.r < 0.999 || d.b > 0.001) reflectedLight.indirectDiffuse *= mix(vec3(0.34), vec3(1.38, 1.54, 1.8), d.r); // the shade is lit by a blue sky
     float f = 1.0 - saturate(toEye.y * inversesqrt(dot(toEye, toEye))); f *= f * f;
-    reflectedLight.directDiffuse += vec3(0.5, 0.54, 0.58) * (f * 0.13 * d.r * min(1.0, diffuseColor.g * 6.0)); }`;
+    reflectedLight.directDiffuse += vec3(0.5, 0.54, 0.58) * (f * 0.13 * d.r * min(1.0, diffuseColor.g * 6.0));
+    reflectedLight.indirectDiffuse *= clamp(1.0 + 1.3 * dot(normal - nonPerturbedNormal, (viewMatrix * vec4(0.82, 0.0, 0.57, 0.0)).xyz), 0.4, 1.7); // stones and cracks show in the shade too
+    if (gWet > 0.0) { float ry = toEye.y * inversesqrt(dot(toEye, toEye)), g = 1.0 - ry; g *= g * g * g;                     // wet ground mirrors the sky; low over the horizon stand the walls
+      vec3 up = mix(vec3(0.1, 0.085, 0.075), vec3(0.4, 0.49, 0.6), smoothstep(0.08, 0.32, ry)) * (0.35 + 0.65 * d.r);
+      reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, up, gWet * (0.04 + 0.8 * g)); reflectedLight.indirectDiffuse *= 1.0 - gWet * 0.8 * g; } }`;
 const FAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz;
     const float see = 1.0, open = 1.0; reflectedLight.indirectDiffuse *= vec3(1.38, 1.54, 1.8);`;
 const NEAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz, wP = cameraPosition - toEye;

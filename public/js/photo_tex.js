@@ -125,10 +125,13 @@ export function groundLayers(mat, { edge = 45.7, patches = true } = {}) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vGlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `#define GLAYER_PATCHES ${patches ? 1 : 0}
 varying vec3 vGlW;
+float gWet = 0., gFlat = 0.; // damp ground and standing water (daylight.js puts the sky in it); how far a layer hides the asphalt's bumps
 uniform sampler2D gLgr, gLde, gLmu, gLle; uniform vec3 gLgrM, gLdeM, gLmuM, gLleM;
 float glh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float gln(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(glh(i),glh(i+vec2(1,0)),f.x),mix(glh(i+vec2(0,1)),glh(i+vec2(1,1)),f.x),f.y);}
 float glf(vec2 p){return .5*gln(p)+.27*gln(p*2.1+3.)+.15*gln(p*4.3+7.)+.08*gln(p*9.7+1.);}
+// the same, but its two fine parts (.23 at most) are read only where they can still matter: above least
+float glf(vec2 p, float least){float v=.5*gln(p)+.27*gln(p*2.1+3.);return v+.23>least?v+.15*gln(p*4.3+7.)+.08*gln(p*9.7+1.):v;}
 // a ground photo at the surface's own brightness (k), so patches sit in the same light as the asphalt
 vec3 glPh(sampler2D t, vec3 m, vec2 uv, float k){ return texture2D(t, uv).rgb / max(dot(m, vec3(.3,.59,.11)), .02) * k; }
 // height blend weight of a layer: its mask, plus its own light and dark, plus how low the asphalt is there
@@ -140,15 +143,31 @@ void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
     // height blend: a layer fills the low parts first (where the asphalt is dark: cracks, dips), its own
     // texture breaks the border, and no faint half-layer is left anywhere
     float lo = 1. - clamp(k / max(dot(texture2D(map, vMapUv * .5).rgb, vec3(.3,.59,.11)), .05), 0., 2.) * .5;
+#if GLAYER_PATCHES
+    { vec2 q = p / 13., i = floor(q); q = (q - i) * 13.; float h = glh(i + 7.);          // old repairs: a square of newer, darker asphalt or a filled trench in every other 13 m field
+      if (h < .55) {
+        float h2 = glh(i + 31.), h3 = glh(i + 57.); vec2 b = h < .22 ? (h2 < .5 ? vec2(.38, 6.) : vec2(6., .38)) : vec2(.8 + 1.7 * h3, .7 + 1.3 * h2);
+        vec2 e = abs(q - (h < .22 ? vec2(6.5) : 3.6 + 5.8 * vec2(h2, h3))) - b; float s = max(e.x, e.y);
+        if (s < .12) { s += (gln(p * 1.7) - .5) * .12 + (gln(p * 9.) - .5) * .05;
+        c = mix(c, mix(c, vec3(k) * vec3(.99, 1., .94), .6) * .6, 1. - smoothstep(-.02, .02, s));
+        c *= 1. - .6 * (1. - smoothstep(.02, .05, abs(s))) * smoothstep(.3, .5, gln(p * 1.1 + 5.)); } // the tar along its edge, gone in places
+      } }
+#endif
     float m, can = .408 - (lo - .5) * .3;                                              // below this a layer cannot show here: its photo is not read
 #if GLAYER_PATCHES
-    m = glf(p * .11) - .16;
-    if (m > can) { vec3 t = glPh(gLgr, gLgrM, p * .55, k * 1.05); c = mix(c, t, glB(m, t, k, lo, 0.)); }
-    m = glf(p * .16 + 23.) - .2;
+    m = glf(p * .11, can + .16) - .16;
+    if (m > can) { vec3 t = glPh(gLgr, gLgrM, p * .55, k * 1.05); t = mix(vec3(dot(t, vec3(.3,.59,.11))), t, .4); c = mix(c, t, glB(m, t, k, lo, 0.)); } // grey gravel, not tan
+    m = glf(p * .16 + 23., can + .2) - .2;
     if (m > can) { vec3 t = glPh(gLde, gLdeM, p * .5 + .3, k); c = mix(c, t, glB(m, t, k, lo, 0.)); }
-    m = glf(p * .07 + 41.) - .17;
-    if (m > can) { vec3 t = glMud(p, k); c = mix(c, t, glB(m, t, k, lo, 0.)); }
+    m = glf(p * .07 + 41., can + .17) - .17;
+    if (m > can) { vec3 t = glMud(p, k); float b = glB(m, t, k, lo, 0.); c = mix(c, t, b); gFlat = b * .8; }
 #endif
+    { float x = abs(p.x - 6.), z = abs(p.y), s = abs(min(min(43. - max(abs(p.x), z), x - 2.), min(max(x - 3., abs(z - 28.5) - 8.5), max(abs(p.x - 26.) - 7., z - 17.))));
+      if (s < .7) { m = .62 - s * (.5 + 1.1 * gln(p * .8 + 3.)) - .2 * gln(p * 3.1);      // where asphalt meets paving: crumbs and dirt over the joint
+        if (m > can) { vec3 t = glPh(gLde, gLdeM, p * .7 + .2, k * .62); t = mix(vec3(dot(t, vec3(.3,.59,.11))), t, .5); c = mix(c, t, glB(m, t, k, lo, 0.)); } } }
+    { float w = glf(p * .085 + 77., .38) + .1 * (1. - smoothstep(0., 9., d));                    // damp where the ground lies low and along the wall; the lowest spots hold water
+      float damp = smoothstep(.56, .66, w + (lo - .5) * .12);
+      if (damp > 0.) { float water = smoothstep(.655, .668, w + (lo - .5) * .16); c *= 1. - damp * .45 - water * .25; gWet = damp * .06 + water * .94; gFlat = max(gFlat, water); } }
     if (d < 6.2) {                                                                      // the drift of mud and rotted leaves along the foot of the wall
       float wall = 1. - smoothstep(.5, 3.2 + 3. * glf(p * .21 + 11.), d);
       m = wall * .95 - .12 * gln(p * 1.7);
@@ -160,7 +179,7 @@ void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
         c = mix(c, t, glB(m, t, k, lo, -.05));
       }
     }
-    diffuseColor.rgb = c; }`);
+    diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, gFlat));');
   };
   mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}`;
   mat.needsUpdate = true;

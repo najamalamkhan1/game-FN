@@ -606,6 +606,24 @@ User request: bricks and plaster looked flat from close up.
 - Flicker while turning slowly (three frames a third of a pixel apart): pixels that jump, 1.28 % before and after in the open view.
 - The bake tool uses `sharp`, `@gltf-transform/core` and `meshoptimizer`, which come with `@gltf-transform/cli`.
 
+### The road (2026-12-22)
+
+User request: make the road realistic. The asphalt photo itself was fine; what lay on it looked painted.
+
+- Holes (`potholes()` in `decay.js`): the picture gives only the outline. The shader follows the line of sight 5 cm deep per metre
+  of width, shows the broken edge, its shadow and a gravel bed. In about a third of the holes outside stands rain water.
+- Soot and oil (`intoTheGrain()`): broken up by the asphalt's own photo. Burn marks on the open road: 15 instead of 45.
+- `groundLayers()` in `photo_tex.js`: old repairs (dark squares and trenches with tar along the edge), damp spots, a few puddles,
+  dirt and crumbs where asphalt meets paving, gravel grey instead of tan. `gWet` tells `daylight.js` where to mirror the sky,
+  `gFlat` flattens the asphalt's bumps under mud and water. Puddles mirror a plain sky and a dark band for the walls, not the scene.
+- Stones and cracks show in the shade too (`daylight.js`, `GROUND`).
+- The factory model's own floor outside its walls, 1 to 2 cm above the road, is cut away (`factory_v2.js`): it lay there as a pale strip.
+- Collision unchanged; the draw order of decals and paint too.
+- Cost on Medium without bots: 25.7 to 26.6 ms (two runs each in turn). With 9 bots, two matches each: 27.0 to 28.3, freezes
+  1 and 2. So about 1 ms. High and Ultra: within the spread between runs. The first version cost 2 ms; `glf(p, least)` leaves out noise that cannot matter.
+- Flicker of the ground, turning and walking slowly: as before (open 0.13 to 0.14 % of pixels jump, lane 0.27 to 0.28, yard 0.19).
+- One test run ended in "Target crashed" under an 80 s limit; its dump is the one a killed Chrome leaves. Four runs without a limit were clean.
+
 ### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
 
 - "Target crashed" came from the tests, not the game. Git Bash's `timeout 60 node ...` also ends Chrome's processes, which
