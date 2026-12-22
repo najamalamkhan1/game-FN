@@ -622,7 +622,7 @@ User request: make the road realistic. The asphalt photo itself was fine; what l
 - Cost on Medium without bots: 25.7 to 26.6 ms (two runs each in turn). With 9 bots, two matches each: 27.0 to 28.3, freezes
   1 and 2. So about 1 ms. High and Ultra: within the spread between runs. The first version cost 2 ms; `glf(p, least)` leaves out noise that cannot matter.
 - Flicker of the ground, turning and walking slowly: as before (open 0.13 to 0.14 % of pixels jump, lane 0.27 to 0.28, yard 0.19).
-- One test run ended in "Target crashed" under an 80 s limit; its dump is the one a killed Chrome leaves. Four runs without a limit were clean.
+- One test run ended in "Target crashed" under an 80 s limit; its dumps (20:19) are the ones a killed Chrome leaves, not the driver's. Such a run takes 40 s; why this one took twice as long is not known. Four runs without a limit were clean.
 
 ### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
 
