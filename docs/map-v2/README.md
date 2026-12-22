@@ -578,15 +578,17 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
   along their edges are gone.
 - Sun 1.7 times its old strength (was .94), sky picture brighter, perimeter brick less orange.
 - The burnt truck glowed white on Ultra: flattened triangles without a normal (`wreckedCab`).
-- Cost and savings: the sun's shadow lookup stops after 5 of 17 reads where they agree (`perf.js`); container, road barrier,
-  barrel, covered car and street lamp have 30 to 45 % of their triangles (`gltf-transform simplify`, error .003 to .004).
-  What is left on Medium: 0.6 to 1.8 ms with the parts switched on and off in one page, but 2.8 ms between separate runs
-  of old and new code without bots (24.8 to 27.6 ms, four runs each). A match with 9 bots, two runs each: 22.4 to 23.6 ms.
-- Start until the match, two runs each: Medium 16.5 s, before 16.6 s; High 25.3 and 18.0 s, before 18.0 and 17.9 s. On High
-  a run of start plus two pictures took 35 s, before 25 s (six runs each); why is not known.
+- Brightness in the same Ultra pictures, before and after: the house's concrete wall 3.0 times, perimeter wall 2.4 to 2.9,
+  city buildings 2.5. The wall in shade is about a quarter of the sky's brightness, the concrete wall half.
+- Cost on Medium without bots: 24.8 to 27.6 ms (four runs each). With 9 bots: 24.0 to 24.6 ms, freezes 10 before and 7 after
+  (four matches each). Runs differ by more than that, so read the match figures as "about the same".
+- The sun's shadow lookup stops after 5 of 17 reads where they agree (`perf.js`): 0.9 ms less (26.3 to 25.5, three runs each).
+- Tried and taken back: container, barrier, barrel, car and lamp with 30 to 45 % of their triangles. No gain measured.
+- Start until the match, shaders already in Chrome's cache: Medium 16.5 s, before 16.6 s; High 25.3 and 18.0 s, before 18.0 and
+  17.9 s. The very first start on High: 72 and 88 s, before 61 and 65 s.
 - **Open: Chrome's page crashed in some test runs** ("Target crashed"). Dumps from the same day are older than this change,
-  but in the side-by-side runs only the new code crashed. Six more starts each, taken in turn, had no crash. Memory was
-  nearly full (3 to 5 GB left to give out); that it is the cause is a guess, not shown.
+  but in the side-by-side runs only the new code crashed. After that, taken in turn: six starts each on High and two each
+  with an empty cache, no crash. The cause is not known; memory was nearly full, but starts with even less left were fine.
 
 ### A match with bots (2026-12-22)
 
