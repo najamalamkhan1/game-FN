@@ -607,6 +607,16 @@ with its bone weights, so a new fighter needs nothing but the usual `LeftArm`/`L
 fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, changing sides and cost (`MODE=ffa` for no teams),
 `PARTS=people LOOK=<folder>` pictures the fighters (`WHO=dash` only one).
 
+### Gloves, and guns in the player's skin (2026-12-22)
+
+The pistol already wore the camo of the player's main gun. Gloves did too, and one patch of camo covers a whole hand: white,
+blue or bright green gloves. They now have one dark, dull colour for each skin (`GLOVES` in `public/js/skins.js`), Night's are
+black; bare fingers keep their skin colour. The arms and guns in the skins the player has chosen are built and drawn once in the
+menu (`readyArms()` in `main.js`; again when a skin is chosen), before that only the plain ones were. Longest frame on taking the
+pistol in hand: 106 to 142 ms before (3 runs), 39 to 79 ms after (3 runs), and 82 to 110 ms with a skin chosen just before (2 runs).
+`bench_match.mjs`: `PARTS=skins SKINS=night,tiger HOLDS=smg LOOK=<folder>` pictures them, `SKIN=night PARTS=switching` times
+taking each gun, `PICK=0 PARTS=hands` chooses a skin and presses Play that many ms later.
+
 ## Phases
 
 0. Baseline ✔

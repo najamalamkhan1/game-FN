@@ -43,11 +43,16 @@ try {
     window.__links = 0; const L = WebGL2RenderingContext.prototype.linkProgram; WebGL2RenderingContext.prototype.linkProgram = function (x) { window.__links++; return L.call(this, x); };
     window.__ev = []; for (const k of ['texImage2D', 'texStorage2D', 'texSubImage2D', 'compressedTexImage2D', 'bufferData', 'renderbufferStorage', 'generateMipmap']) { const f = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { window.__ev.push([performance.now(), k, a[k === 'bufferData' ? 1 : 3]?.byteLength || a[3] || 0]); return f.apply(this, a); }; }
     window.__first = []; const I = WebGL2RenderingContext.prototype.getProgramInfoLog; WebGL2RenderingContext.prototype.getProgramInfoLog = function (x) { const a = performance.now(), r = I.call(this, x); if (window.__game?.inGame) { const src = this.getShaderSource(this.getAttachedShaders(x)[1]) || this.getShaderSource(this.getAttachedShaders(x)[0]); window.__first.push(`${(performance.now() - a).toFixed(0)} ms ${(src.match(/#define SHADER_(TYPE|NAME) .*/g) || []).join(' ')} ${(src.match(/#define (USE|CAMO|NUM_POINT)\S* ?.*/g) || []).join(',').slice(0, 300)}`); } return r; };
-  }, process.env.GFX || process.env.MODE ? { gfx: process.env.GFX || 'medium', mode: process.env.MODE || 'tdm' } : null);
+    // SKIN=night: the player wears it wherever a fighter has it (freezes on taking a gun in hand)
+    for (const f of ['sarge', 'dash', 'atlas', 'breach', 'whisper']) if (g?.skin) localStorage.setItem('fl_skin_' + f, g.skin); else localStorage.removeItem('fl_skin_' + f);
+  }, process.env.GFX || process.env.MODE || process.env.SKIN ? { skin: process.env.SKIN, gfx: process.env.GFX || 'medium', mode: process.env.MODE || 'tdm' } : null);
   await p.goto('http://127.0.0.1:39178/?nolock=1');
   if (process.env.KEEP) { await p.evaluate((q) => localStorage.setItem('fl_quality', q), process.env.KEEP); await p.reload(); }
   await p.waitForFunction(() => !document.querySelector('#btnCreate').disabled && window.__warmed, null, { timeout: 120000 });
   console.log('menu ready after', at(), '·', await p.evaluate(() => window.__links), 'shaders');
+  if (process.env.PICK) { // PICK=0: a skin is chosen in the menu, and Play pressed that many ms later
+    await p.evaluate(() => [...document.querySelectorAll('#skinList .skin')].at(-1).click()); await p.waitForTimeout(+process.env.PICK);
+  }
   await p.evaluate((n) => { window.__uncap = 1; const b = document.querySelector('#botCount'); if (![...b.options || []].some((o) => o.value === n) && b.options) b.add(new Option(n, n)); b.value = n; document.querySelector('#btnCreate').click(); }, process.env.BOTS || '9');
   await p.waitForFunction(() => window.__game.inGame && window.__game.alive, null, { timeout: 20000 });
   await p.evaluate(() => { document.querySelector('#pause')?.classList.add('hidden'); window.__fire = false; window.__t = setInterval(() => { const g = window.__game; g.firing = g.alive && window.__fire; if (g.firing) g.mags[g.weapon] = 30; }, 30); });
@@ -149,6 +154,19 @@ console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} 
       if (!who) continue; seen.add(who[0] + who[1]); writeFileSync(join(process.env.LOOK, `people_${k}.jpg`), await p.screenshot({ type: 'jpeg', quality: 88 })); console.log(k, who.join(' '));
     }
     await p.evaluate(() => { window.__folk = -1; }); await p.waitForTimeout(100); await p.evaluate(() => { window.__fly = null; });
+  }
+  if (PARTS.includes('switching')) for (const g of ['smg', 'pistol', 'shotgun', 'ar']) { // taking each gun in hand for the first time
+    await p.evaluate((g) => { if (g === 'pistol') dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', bubbles: true })); else window.__gun(g); }, g); const held = await p.evaluate(() => window.__game.weapon); if (held !== g) console.log('  holds ' + held); say('takes ' + g, await run(900));
+  }
+  if (PARTS.includes('hands')) { // what the player holds: one gun, visible
+    const names = await p.evaluate(() => window.__hands()); console.log('hands', JSON.stringify(names));
+    if (process.env.LOOK) writeFileSync(join(process.env.LOOK, `hands_${process.env.PICK || 'none'}.jpg`), await p.screenshot({ type: 'jpeg', quality: 90 }));
+  }
+  if (PARTS.includes('skins')) { // every gun in the player's hands in the skins SKINS=night,digital (of the fighter HOLDS=smg), into LOOK=<folder>
+    for (const skin of (process.env.SKINS || 'night').split(',')) for (const g of (process.env.GUNS || 'smg,pistol').split(',')) {
+      await p.evaluate(([skin, prim, g]) => { const f = { ar: 'sarge', smg: 'dash', lmg: 'atlas', shotgun: 'breach', sniper: 'whisper' }[prim]; localStorage.setItem('fl_skin_' + f, skin); window.__gun(prim); if (g === 'pistol') setTimeout(() => window.__pistol(), 100); }, [skin, process.env.HOLDS || 'smg', g]);
+      await p.waitForTimeout(1300); writeFileSync(join(process.env.LOOK, `hold_${process.env.HOLDS || 'smg'}_${skin}_${g}.jpg`), await p.screenshot({ type: 'jpeg', quality: 90 }));
+    }
   }
   if (PARTS.includes('look')) { // pictures into the folder LOOK: hit, aiming and firing, each gun
     const pic = async (n) => writeFileSync(join(process.env.LOOK, n + '.jpg'), await p.screenshot({ type: 'jpeg', quality: 88 }));

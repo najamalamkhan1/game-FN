@@ -8,12 +8,16 @@ import { CAMOS } from '/shared/skins.js';
 import { photo } from './photo_tex.js';
 
 const PATTERN = { blots: 0, digital: 1, tiger: 2 };
+// Gloves are too small for a camo pattern (one patch covers a hand: white, blue or green hands), and real ones are plain:
+// one dark, dull colour that goes with the outfit.
+const GLOVES = { night: 0x161616, urban: 0x2f3030, digital: 0x2e302a, tiger: 0x2d2d22, woodland: 0x34301f, desert: 0x655541, arctic: 0x3f4142, rust: 0x2c221b, forest: 0x292a20, snow: 0x4c4e4e };
+const KIND = { cloth: 0, gun: 1, glove: 2 };
 const cache = new Map(); // `${material.uuid}:${skin}` -> material
 
 const GLSL = /* glsl */ `
 varying vec3 vCamo;
 varying vec3 vCamoN;
-uniform vec3 cC0, cC1, cC2, cC3;
+uniform vec3 cC0, cC1, cC2, cC3, cGlove;
 uniform float cLum;
 uniform sampler2D cFab;
 uniform vec3 cFabMean;
@@ -68,9 +72,9 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
   const col = (h) => new THREE.Color(h); // hex as sRGB -> linear working colour
   const uni = {
     cC0: { value: col(def.colors[0]) }, cC1: { value: col(def.colors[1]) }, cC2: { value: col(def.colors[2]) }, cC3: { value: col(def.colors[3]) },
-    cLum: { value: clothLum(src.map) }, cFab: { value: fab.map }, cFabMean: fab.mean, cK: { value: 1 / height },
+    cLum: { value: clothLum(src.map) }, cFab: { value: fab.map }, cFabMean: fab.mean, cGlove: { value: col(GLOVES[skin] ?? 0x2b2c2d) }, cK: { value: 1 / height },
   };
-  mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern], CAMO_GUN: kind === 'gun' ? 1 : 0 };
+  mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern], CAMO_GUN: KIND[kind] };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\nvoid main() {')
@@ -97,7 +101,13 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
 #if CAMO_GUN == 1
     cam = mix(vec3(dot(cam, vec3(0.3, 0.59, 0.11))), cam, 0.7) * 0.5;      // paint on a gun: flat, dull, darker than cloth
 #endif
+#if CAMO_GUN == 2
+    cam = cGlove * mix(1.0, det, 0.7) * mix(1.0, weave, 2.2);
+#endif
     float worn = smoothstep(0.55, 0.85, cf3(vCamo * 9.0 + 31.0)) * 0.25;   // faded, dirty in places
+#if CAMO_GUN == 2
+    worn = 0.0;
+#endif
     cam = mix(cam, base, worn);
     diffuseColor.rgb = mix(base, cam, cloth * 0.94); }`);
   };
@@ -121,8 +131,8 @@ export function applySkin(outfit, skin) {
 }
 
 // Guns (and the first-person arms that come with them): the same camo as the fighter wears, as a painted wrap.
-// Lenses, reticles and rounds keep their own look; hands and gloves keep theirs, sleeves get the cloth camo.
-const KEEP = /lens|reticle|bullet|slug/i, ARMS = /arm|hand|glove/i;
+// Lenses, reticles and rounds keep their own look; bare hands keep theirs, gloves get a plain colour (GLOVES).
+const KEEP = /lens|reticle|bullet|slug|^hand/i, ARMS = /arm|hand|glove/i;
 export function applyGunSkin(root, skin) {
   if (!root || !CAMOS[skin]) return;
   const size = new Map(); // material -> largest part using it, in its own geometry units
@@ -137,7 +147,7 @@ export function applyGunSkin(root, skin) {
     const swap = (m) => {
       const n = m.name || '';
       if (KEEP.test(n) || !size.get(m) || m.userData.camo) return m;
-      const c = camoMaterial(m, skin, ARMS.test(n) ? size.get(m) * 2.5 : size.get(m), ARMS.test(n) ? 'cloth' : 'gun');
+      const c = camoMaterial(m, skin, ARMS.test(n) ? size.get(m) * 2.5 : size.get(m), ARMS.test(n) ? 'glove' : 'gun');
       c.userData.camo = true;
       return c;
     };

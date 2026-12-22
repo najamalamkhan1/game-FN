@@ -572,17 +572,20 @@ function throwNade(kind) {
 }
 
 // ---------------- viewmodel ----------------
-const fpsCache = new Map(); // weapon id -> first-person arms + gun (kept between switches)
+const fpsCache = new Map(); // `${weapon}:${skin}` -> first-person arms + gun (kept between switches)
+function armsFor(weapon, skin) {
+  const key = weapon + ':' + skin;
+  if (!fpsCache.has(key)) { const fv = makeFpsViewmodel(weapon); if (!fv) return null; if (skin !== 'default') applyGunSkin(fv.model, skin); fpsCache.set(key, fv); }
+  return fpsCache.get(key);
+}
 function buildViewmodel() {
   vmRoot.clear();
   // first-person arms packs: hands animated around the real gun. Always preferred once
   // loaded: the hands are authored around each gun, so the grip and the sights line up.
   if (fpsArmsReady()) {
-    const vmSkin = skinFor(G.primary), vmKey = G.weapon + ':' + vmSkin; // the gun and sleeves in the fighter's camo
-    let fv = fpsCache.get(vmKey);
-    if (!fv) { fv = makeFpsViewmodel(G.weapon); if (fv) { if (vmSkin !== 'default') applyGunSkin(fv.model, vmSkin); fpsCache.set(vmKey, fv); } }
+    const fv = armsFor(G.weapon, skinFor(G.primary)); // the gun in the fighter's camo
     if (fv) {
-      vmRoot.add(fv.holder);
+      fv.holder.visible = true; vmRoot.add(fv.holder);
       fv.holder.add(vmMuzzle);
       vmMuzzle.position.copy(fv.muzzle);
       vm = fv; vm.real = true;
@@ -1219,7 +1222,7 @@ function renderSkinList(cur) {
   const f = fighterOf(cur), mine = skinFor(cur);
   $('skinList').innerHTML = SKINS[f].map((id) => `<div class="skin ${id === mine ? 'on' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" tabindex="0"><i style="${skinSwatch(id)}"></i>${id === 'default' ? 'Default' : CAMOS[id].name}</div>`).join('');
   $('skinList').querySelectorAll('.skin').forEach((el) => {
-    const pick = () => { localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); if (G.room) send({ t: 'skin', skin: el.dataset.skin }); };
+    const pick = () => { localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); if (G.room) send({ t: 'skin', skin: el.dataset.skin }); if (window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); };
     el.onclick = pick; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
   });
 }
@@ -1407,22 +1410,27 @@ async function warmShaders() {
       for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
     }
     for (const h of Object.values(effects.holes)) h.count = Math.min(h.count, h.userData.next);
-    // first-person arms and gun for every weapon (kept in the cache, so Play does not have to build them either)
-    if (fpsArmsReady() && !G.inGame) { // (never touch the viewmodel of a match that is already running)
-      vmScene.environment = scene.environment;
-      const holders = [];
-      for (const g of Object.keys(WEAPONS)) {
-        let fv = fpsCache.get(g);
-        if (!fv) { fv = makeFpsViewmodel(g); if (fv) fpsCache.set(g, fv); }
-        if (fv) { vmScene.add(fv.holder); holders.push(fv.holder); }
-      }
-      await renderer.compileAsync(vmScene, vmCamera);
-      gunFx.brass.visible = true; gunFx.fx.add(0, 0, -1, { cell: 0, size: .01, life: .01 }); gunFx.fx.update(0);
-      if (!G.inGame) drawOnce(vmScene, vmCamera, null);
-      for (const h of holders) vmScene.remove(h);
-    }
+    await readyArms();
   } catch (e) { console.warn('shader warm-up skipped', e); }
   finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; window.__warmed = Math.round(performance.now()); }
+}
+// first-person arms and gun for every weapon, so neither Play nor taking a gun in hand has to build them:
+// each in the skin the player has chosen for it; the pistol goes with every one of those
+async function readyArms() {
+  if (!fpsArmsReady() || G.inGame) return; // (never touch the viewmodel of a match that is already running)
+  vmScene.environment = scene.environment;
+  const wanted = new Map(PRIMARIES.flatMap((g) => [[g, skinFor(g)], ['pistol', skinFor(g)]]).map((w) => [w.join(':'), w]));
+  const holders = [];
+  for (const [g, skin] of wanted.values()) { const fv = armsFor(g, skin); if (fv && !fv.drawn) { fv.holder.visible = false; vmScene.add(fv.holder); holders.push(fv); } } // hidden: a match may begin while they compile
+  if (!holders.length) return;
+  try {
+    await renderer.compileAsync(vmScene, vmCamera);
+    if (!G.inGame) {
+      gunFx.brass.visible = true; gunFx.fx.add(0, 0, -1, { cell: 0, size: .01, life: .01 }); gunFx.fx.update(0);
+      for (const fv of holders) { fv.holder.visible = true; vmScene.add(fv.holder); }
+      drawOnce(vmScene, vmCamera, null); for (const fv of holders) fv.drawn = true;
+    }
+  } finally { for (const fv of holders) { fv.holder.visible = true; if (fv.holder.parent === vmScene) vmScene.remove(fv.holder); } } // (a match that began meanwhile may hold one)
 }
 // draws one pixel of the screen (the next frame paints over it): puts textures and geometry on the card
 function drawOnce(sc, cam, target) {
@@ -1451,7 +1459,7 @@ window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
 window.__scene = scene; // debugging aid (level checks)
 window.__hurt = hurt; // debugging aids (tools/mapv2/bench_match.mjs)
-window.__gun = chooseLoadout; window.__shoot = tryFire;
+window.__gun = chooseLoadout; window.__pistol = () => switchTo('pistol'); window.__hands = () => ({ weapon: G.weapon, skin: skinFor(G.primary), held: vmRoot.children.map((o) => o.visible), loose: vmScene.children.filter((o) => o !== vmRoot && [...fpsCache.values()].some((v) => v.holder === o)).length, ready: [...fpsCache].map(([k, v]) => k + (v.drawn ? '' : ' (not drawn)')) }); window.__shoot = tryFire;
 window.__effects = effects; // debugging aid (effects checks)
 connect();
 frame();
