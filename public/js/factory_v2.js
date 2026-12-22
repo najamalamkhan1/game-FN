@@ -115,6 +115,7 @@ function footprintMask() {
   return t;
 }
 
+const RELIEF = 0.6; // more and the bricks look like pillows
 export function factoryV2(root, westFace) {
   let gapTop = 0;
   const mask = footprintMask();
@@ -178,6 +179,11 @@ export function factoryV2(root, westFace) {
       : /^Props2_/.test(name) ? 'cones' : /^TrashBags_/.test(name) ? 'bags' : /^Drums_/.test(name) ? 'fdrum'
       : /^Cables_/.test(name) ? 'cables' : 'plain';
     const c = m.material.clone();
+    if (/^(Building\d(_[A-D])?_0_|Brickwork)/.test(name)) { // the model has colour pictures only: relief worked out from them (tools/mapv2/bake_relief.mjs)
+      const t = new THREE.TextureLoader().load(`/models/mapv2/relief/${name}.jpg`);
+      t.flipY = false; t.wrapS = c.map.wrapS; t.wrapT = c.map.wrapT; t.anisotropy = 2;
+      c.normalMap = t; c.normalScale.set(RELIEF, RELIEF);
+    }
     const kerb = name.startsWith('Concrete02');
     if (['concrete', 'wall', 'shutter', 'metal'].includes(kind)) c.side = THREE.DoubleSide; // where the top fell in, the inside shows
     c.onBeforeCompile = (sh) => {

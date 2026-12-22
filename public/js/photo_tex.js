@@ -8,6 +8,7 @@ import * as THREE from 'three';
 //   scale  - photo repeats per metre (1k photos cover about 1-2 m, so 0.5..1)
 //   amount - 0..1, how much of the photo's light and dark it adds
 //   tint   - 0..1, how much of the photo's own colour comes through (0 keeps the model's colour)
+//   relief - how far the photo's own bumps stand out (0: flat; needs one more texture read)
 //   only   - 'up' for floors and treads only, 'side' for walls only, '' for every face
 
 const loader = new THREE.TextureLoader();
@@ -33,9 +34,13 @@ export function photo(name) {
   return p;
 }
 
+const bumpsOf = (name) => {
+  const k = name + '_nor'; if (cache.has(k)) return cache.get(k);
+  const t = loader.load(`/models/mapv2/tex/${name}_nor_arm.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; cache.set(k, t); return t;
+};
 let serial = 0;
-export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25, only = '' } = {}) {
-  const p = photo(name), id = ++serial;
+export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25, only = '', relief = 0 } = {}) {
+  const p = photo(name), id = ++serial, bumps = relief ? bumpsOf(name) : null;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   const T = `phT${id}`, M = `phM${id}`;
   const face = only === 'up' ? 'smoothstep(0.6, 0.8, abs(n.y))' : only === 'side' ? '(1.0 - smoothstep(0.5, 0.7, abs(n.y)))' : '1.0';
@@ -56,8 +61,16 @@ export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25,
     float l = dot(rel, vec3(0.3, 0.59, 0.11));
     vec3 det = mix(vec3(l), rel, ${tint.toFixed(3)});
     diffuseColor.rgb *= mix(vec3(1.0), clamp(det, 0.0, 2.2), ${amount.toFixed(3)} * ${face}); }`);
+    if (bumps) {
+      sh.uniforms[`${T}n`] = { value: bumps };
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D ${T}n;\nvoid main() {`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec3 w = abs(vPhN), P = vPhW * ${scale.toFixed(3)}; bool top = w.y >= max(w.x, w.z), side = w.x > w.z; // as the photo is laid: along the world's axes
+    vec2 b = (texture2D(${T}n, top ? P.xz : side ? P.zy : P.xy).xy * 2.0 - 1.0) * (${relief.toFixed(2)} * mix(1.0, 0.2, saturate(vViewPosition.z * 0.07 - 0.3))); // softer from 4 m on, or far walls show the photo repeating
+    normal = normalize(normal + (viewMatrix * vec4(top ? vec3(b.x, 0.0, b.y) : side ? vec3(0.0, b.y, b.x) : vec3(b.x, b.y, 0.0), 0.0)).xyz); }`);
+    }
   };
-  mat.customProgramCacheKey = () => `${prevKey}_ph_${name}_${scale}_${amount}_${tint}_${only}`;
+  mat.customProgramCacheKey = () => `${prevKey}_ph_${name}_${scale}_${amount}_${tint}_${only}_${relief}`;
   mat.needsUpdate = true;
   return mat;
 }
@@ -90,7 +103,7 @@ export const BUILDING_PHOTOS = [
   [/^v2_coping$/, 'concrete_debris', { scale: 0.8, amount: 0.6, tint: 0.2 }],
   [/^v2_(gate|steel)$/, 'rust_coarse_01', { scale: 0.7, amount: 0.7, tint: 0.4 }],
   // the factory model
-  [/^Concrete(02)?_0_/, 'cracked_concrete_wall', { scale: 0.35, amount: 0.55, tint: 0.2 }],
+  [/^Concrete(02)?_0_/, 'cracked_concrete_wall', { scale: 0.35, amount: 0.55, tint: 0.2, relief: 1.3 }],
   [/^Building\d(_[A-D])?_0_/, 'broken_wall', { scale: 0.3, amount: 0.4, tint: 0.1, only: 'side' }],
   [/^(RustyMetal|RoofingIron|Pipes1)_0_/, 'rust_coarse_01', { scale: 0.6, amount: 0.55, tint: 0.35 }],
   [/^GarageDoor_0_/, 'rusted_shutter', { scale: 0.5, amount: 0.7, tint: 0.35 }],

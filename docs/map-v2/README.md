@@ -587,6 +587,22 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
 - Start until the match, shaders already in Chrome's cache: Medium 16.5 s, before 16.6 s; High 25.3 and 18.0 s, before 18.0 and
   17.9 s. The very first start on High: 72 and 88 s, before 61 and 65 s.
 
+### Relief on the walls (2026-12-22)
+
+User request: bricks and plaster looked flat from close up.
+
+- Factory brick (`Building*`, `Brickwork*`): the model has colour pictures only. `node tools/mapv2/bake_relief.mjs` works normal
+  maps out of them (bricks out, pale joints back) into `public/models/mapv2/relief/`, 8 files, 1.9 MB. Strength `RELIEF` in
+  `factory_v2.js`: at 1.3 the bricks looked like pillows, now 0.6.
+- Factory and house concrete: the bumps of the same Poly Haven photo that gives its cracks (`relief` in `photo_tex.js`), one more
+  texture read. From 4 m on they get softer, down to a fifth: at full strength far walls showed the photo repeating.
+- Perimeter brick: its own normal map, 1.7 times as strong.
+- `daylight.js`: bumps also show in the shade (what looks up sees more sky). This holds for every lit material with a normal map.
+- `broken_wall` is a photo of rough stone, so its bumps are not used on brick.
+- Not done: city buildings and the hall's cladding got no new relief. Black soot patches and dark shaded factory walls are as before.
+- Cost on Medium without bots, five close and far views, three runs each in turn: 25.5 to 25.7 ms. With 9 bots, two matches each:
+  24.6 before, 24.2 after, which is noise; freezes 1 before and 3 after, too few to tell apart. No late shaders.
+
 ### "Target crashed" in tests, and a restart of the graphics driver (2026-12-22)
 
 - "Target crashed" came from the tests, not the game. Git Bash's `timeout 60 node ...` also ends Chrome's processes, which
