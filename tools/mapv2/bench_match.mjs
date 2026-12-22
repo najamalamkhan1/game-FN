@@ -145,10 +145,11 @@ try {
 console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} ms`);
     console.log(await count()); await p.evaluate(() => document.querySelector('#pTeam').click()); await p.waitForTimeout(1500); console.log('changed sides', await count());
   }
-  if (PARTS.includes('people')) { // the fighters close by, 12 m and 30 m off, into LOOK=<folder> (WHO=dash: only that one)
+  if (PARTS.includes('people')) { // the fighters close by, 12 m and 30 m off, into LOOK=<folder> (WHO=dash or WHO=night: only that one; GUN=pistol: all hold it)
+    if (process.env.GUN) await p.evaluate((g) => { setInterval(() => { for (const r of window.__game.remotes.values()) for (const b of r.buf) b.weapon = g; }, 4); }, process.env.GUN);
     const seen = new Set();
     for (let k = 0; k < 12; k++) {
-      const who = await p.evaluate(async ([k, had, only]) => { const G = window.__game, r = [...G.remotes.values()].filter((r) => r.buf.at(-1)?.alive && r.model.position.y > -.5 && (!only || r.fighter === only)).sort((a, b) => had.includes(a.fighter + a.skin) - had.includes(b.fighter + b.skin))[0]; if (!r) return null;
+      const who = await p.evaluate(async ([k, had, only]) => { const G = window.__game, r = [...G.remotes.values()].filter((r) => r.buf.at(-1)?.alive && r.model.position.y > -.5 && (!only || r.fighter === only || r.skin === only)).sort((a, b) => had.includes(a.fighter + a.skin) - had.includes(b.fighter + b.skin))[0]; if (!r) return null;
         const d = [1.5, 1.5, 12, 1.5, 1.5, 25][k % 6], turn = [.9, 2.6, 0, -.9, 3.7, 0.4][k % 6]; const f = () => { const m = r.model.position, a = r.model.rotation.y + turn; window.__fly = { x: m.x - Math.sin(a) * d, y: m.y + 1.4 + d * .04, z: m.z - Math.cos(a) * d, yaw: a + Math.PI, pitch: -.04 }; if (window.__folk === k) requestAnimationFrame(f); }; window.__folk = k; f();
         await new Promise((ok) => setTimeout(ok, 500)); return [r.fighter, r.skin, r.team === G.team ? 'friend' : 'enemy']; }, [k, [...seen], process.env.WHO]);
       if (!who) continue; seen.add(who[0] + who[1]); writeFileSync(join(process.env.LOOK, `people_${k}.jpg`), await p.screenshot({ type: 'jpeg', quality: 88 })); console.log(k, who.join(' '));

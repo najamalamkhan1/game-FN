@@ -10,7 +10,7 @@ import { photo } from './photo_tex.js';
 const PATTERN = { blots: 0, digital: 1, tiger: 2 };
 // Gloves are too small for a camo pattern (one patch covers a hand: white, blue or green hands), and real ones are plain:
 // one dark, dull colour that goes with the outfit.
-const GLOVES = { night: 0x161616, urban: 0x2f3030, digital: 0x2e302a, tiger: 0x2d2d22, woodland: 0x34301f, desert: 0x655541, arctic: 0x3f4142, rust: 0x2c221b, forest: 0x292a20, snow: 0x4c4e4e };
+const GLOVES = { night: 0x161616, urban: 0x2f3030, digital: 0x2d2d2b, tiger: 0x2a2926, woodland: 0x322d25, desert: 0x655541, arctic: 0x3f4142, rust: 0x2c221b, forest: 0x272724, snow: 0x4c4e4e };
 const KIND = { cloth: 0, gun: 1, glove: 2 };
 const cache = new Map(); // `${material.uuid}:${skin}` -> material
 
@@ -109,7 +109,7 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
     worn = 0.0;
 #endif
     cam = mix(cam, base, worn);
-    diffuseColor.rgb = mix(base, cam, cloth * 0.94); }`);
+    diffuseColor.rgb = mix(base, cam, cloth * (CAMO_GUN == 2 ? 1.0 : 0.94)); }`); // (gloves: nothing of the green cloth they were)
   };
   mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}`; // the colours are uniforms: skins of one pattern share a shader
   mat.needsUpdate = true;

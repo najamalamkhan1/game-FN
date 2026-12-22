@@ -612,8 +612,11 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
 The pistol already wore the camo of the player's main gun. Gloves did too, and one patch of camo covers a whole hand: white,
 blue or bright green gloves. They now have one dark, dull colour for each skin (`GLOVES` in `public/js/skins.js`), Night's are
 black; bare fingers keep their skin colour. The arms and guns in the skins the player has chosen are built and drawn once in the
-menu (`readyArms()` in `main.js`; again when a skin is chosen), before that only the plain ones were. Longest frame on taking the
-pistol in hand: 106 to 142 ms before (3 runs), 39 to 79 ms after (3 runs), and 82 to 110 ms with a skin chosen just before (2 runs).
+menu (`readyArms()` in `main.js`; again when a skin is chosen). The menu did build plain ones before, but stored them under a
+name the match never looked up, so every gun was built again on first being taken in hand. Check: `SKIN=night PARTS=hands` lists
+what is ready, and nothing in it may say "(not drawn)". Longest frame on taking the Night pistol in hand: 106 to 142 ms before
+(3 runs), 39 to 79 ms after (3 runs); bots make this figure jump about, runs with the plain pistol ready gave 82 and 110 ms.
+Known: a fighter seen holding the pistol keeps the left hand open in the air, off the gun (`PARTS=people WHO=night GUN=pistol`).
 `bench_match.mjs`: `PARTS=skins SKINS=night,tiger HOLDS=smg LOOK=<folder>` pictures them, `SKIN=night PARTS=switching` times
 taking each gun, `PICK=0 PARTS=hands` chooses a skin and presses Play that many ms later.
 
