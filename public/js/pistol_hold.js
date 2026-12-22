@@ -23,7 +23,7 @@ function arm(side, find) {
 }
 export function pistolArms(find) {
   const r = arm('Right', find), l = arm('Left', find);
-  return r && l && { r, l, on: 0, left: 0, kick: 0, posed: false };
+  return r && l && { r, l, head: find('Head'), on: 0, left: 0, kick: 0, posed: false };
 }
 
 // before the animation: it does not write what has not changed, so last frame's turns must not stay in the bones
@@ -69,7 +69,12 @@ export function holdPistol(model, h, grip, gun, { alive, two, firing, dt }) {
   model.getWorldQuaternion(face);
   h.r.upper.getWorldPosition(mid); h.l.upper.getWorldPosition(palmL); mid.lerp(palmL, 0.5);
   aim.copy(face).multiply(qw.setFromAxisAngle(X, 0.09 * h.kick)); // a shot lifts it and pushes it back
-  palmR.copy(HOLD); palmR.z += 0.025 * h.kick; palmR.applyQuaternion(face).add(mid);
+  palmR.copy(HOLD); palmR.z += 0.025 * h.kick;
+  if (h.head) { // bent forward (crouched and walking) the head comes to where the gun is: hold it lower, under the face
+    const above = h.head.getWorldPosition(n).y - mid.y; // standing 11 cm, crouched 8, crouched and walking 4
+    palmR.y -= 0.14 * Math.min(1, Math.max(0, (0.085 - above) / 0.03)) * h.on;
+  }
+  palmR.applyQuaternion(face).add(mid);
   pull(h.r, palmR, hq.copy(aim).multiply(grip.right), h.on);
   // the gun is in the right hand, wherever that is now (also when the fighter falls)
   h.r.hand.getWorldQuaternion(aim).multiply(hq.copy(h.r.frame).invert()).multiply(hq.copy(grip.right).invert());

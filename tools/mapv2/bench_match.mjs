@@ -156,8 +156,13 @@ console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} 
         [[1.6, -.9, 1.25, 0], [1.6, 1.5, 1.25, 0], [.55, -1.3, h.y, 1], [.55, 1.4, h.y, 1], [.55, -.1, h.y, 1]].forEach(([d, turn, y, near], col) => { // from the front left, the right, then close by
           const cam = new T.PerspectiveCamera(near ? 45 : 50, 1, .02, 20), at = near ? h.clone() : new T.Vector3(0, y, -.1); cam.position.set(at.x + Math.sin(turn) * d, at.y + d * .12, at.z - Math.cos(turn) * d); cam.lookAt(at);
           R.setViewport(col * 300, 1200 - row * 300, 298, 298); R.setScissor(col * 300, 1200 - row * 300, 298, 298); R.render(sc, cam); });
+        // numbers too: the left palm from its grip, the barrel off straight ahead, the gun's rear ahead of the face (head bone + 11 cm)
+        const c = m.userData.char, palm = c.leftHand.getWorldPosition(new T.Vector3()).lerp(c.leftKnuckle.getWorldPosition(new T.Vector3()), .55), dir = new T.Vector3(0, 0, -1).applyQuaternion(g.quaternion);
+        const head = new T.Vector3(); let hb = null; m.traverse((o) => { if (!hb && o.isBone && /Head$/.test(o.name)) hb = o; }); hb.getWorldPosition(head); const top = new T.Vector3(); (hb.children.find((o) => o.isBone) || hb).getWorldPosition(top);
+        const box = new T.Box3().setFromObject(g, true); (window.__held ||= []).push(`${f}: palm ${(palm.distanceTo(g.localToWorld(g.userData.leftGrip.clone())) * 100).toFixed(1)} cm, barrel ${(Math.acos(Math.min(1, -dir.z)) * 57.3).toFixed(0)} deg, head ${head.toArray().map((v) => v.toFixed(2))} top ${top.toArray().map((v) => v.toFixed(2))}, gun x ${((box.min.x + box.max.x) / 2).toFixed(2)} y ${box.min.y.toFixed(2)}..${box.max.y.toFixed(2)} rear z ${box.max.z.toFixed(2)}`);
         sc.remove(m); });
       const out = R.domElement.toDataURL('image/jpeg', .9); R.dispose(); R.forceContextLoss(); return out; }, [process.env.GUN || 'pistol', JSON.parse(process.env.STATE || '{}')]);
+    for (const l of await p.evaluate(() => window.__held)) console.log('  ' + l);
     writeFileSync(join(process.env.LOOK, `hold_${process.env.GUN || 'pistol'}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
   }
   if (PARTS.includes('people')) { // the fighters close by, 12 m and 30 m off, into LOOK=<folder> (WHO=dash or WHO=night: only that one; GUN=pistol: all hold it)
