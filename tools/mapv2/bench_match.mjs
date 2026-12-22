@@ -31,11 +31,12 @@ setTimeout(() => { console.log('out of time'); process.exit(1); }, 240000);
 try {
   // a profile folder of its own keeps the compiled shaders between runs (the first run is a minute longer)
   browser = await chromium.launchPersistentContext(join(tmpdir(), 'fireline-bench-profile'), { viewport: { width: 1440, height: 810 }, channel: 'chrome', headless: true,
-    args: ['--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+    args: ['--mute-audio', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', ...(process.env.UNCAP ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] }); // UNCAP=1 lifts the limit of 60, but then unshown frames pile up at the card and cause freezes no player has
   const p = browser.pages()[0] || await browser.newPage();
   p.on('pageerror', (e) => console.log('page error', e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error', m.text().slice(0, 400)); });
   await p.addInitScript((g) => {
+    if (!window.name) { window.name = 'bench'; localStorage.removeItem('fl_quality'); } // each run starts at the level's full resolution, unless KEEP='{"level":"medium","quality":0.84}' gives one
     if (g) localStorage.setItem('fl_settings', JSON.stringify({ gfx: g })); else localStorage.removeItem('fl_settings');
     // the menu's 3D stage would take the whole card while the map loads: slow frames until the match runs
     const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (window.__uncap ? raf(f) : setTimeout(() => raf(f), 250));
@@ -44,6 +45,7 @@ try {
     window.__first = []; const I = WebGL2RenderingContext.prototype.getProgramInfoLog; WebGL2RenderingContext.prototype.getProgramInfoLog = function (x) { const a = performance.now(), r = I.call(this, x); if (window.__game?.inGame) { const src = this.getShaderSource(this.getAttachedShaders(x)[1]) || this.getShaderSource(this.getAttachedShaders(x)[0]); window.__first.push(`${(performance.now() - a).toFixed(0)} ms ${(src.match(/#define SHADER_(TYPE|NAME) .*/g) || []).join(' ')} ${(src.match(/#define (USE|CAMO|NUM_POINT)\S* ?.*/g) || []).join(',').slice(0, 300)}`); } return r; };
   }, process.env.GFX || '');
   await p.goto('http://127.0.0.1:39178/?nolock=1');
+  if (process.env.KEEP) { await p.evaluate((q) => localStorage.setItem('fl_quality', q), process.env.KEEP); await p.reload(); }
   await p.waitForFunction(() => !document.querySelector('#btnCreate').disabled && window.__warmed, null, { timeout: 120000 });
   console.log('menu ready after', at(), '·', await p.evaluate(() => window.__links), 'shaders');
   await p.evaluate((n) => { window.__uncap = 1; const b = document.querySelector('#botCount'); if (![...b.options || []].some((o) => o.value === n) && b.options) b.add(new Option(n, n)); b.value = n; document.querySelector('#btnCreate').click(); }, process.env.BOTS || '9');
@@ -89,6 +91,15 @@ try {
       const tex = (t, who) => { const im = t.image, w = im?.width || 0, h = im?.height || 0; if (!w || seen.has(t.source.uuid)) return; const c = t.isCompressedTexture; seen.set(t.source.uuid, [w * h * (c ? 1 : 4) * (t.generateMipmaps || c ? 1.33 : 1) / 1e6, `${w}x${h} ${c ? 'compressed ' : ''}${t.name || ''} ${who}`]); };
       window.__scene.traverse((o) => { if (o.geometry && !geo.has(o.geometry)) { geo.add(o.geometry); for (const a of Object.values(o.geometry.attributes)) g += a.array?.byteLength || 0; g += o.geometry.index?.array.byteLength || 0; } for (const m of [].concat(o.material || [])) for (const v of [...Object.values(m), ...Object.values(m.userData?.uniforms || {}).map((u) => u?.value)]) if (v?.isTexture) tex(v, m.name || o.name); });
       const l = [...seen.values()].sort((a, b) => b[0] - a[0]); return `pictures ${l.length}, ${l.reduce((s, x) => s + x[0], 0).toFixed(0)} MB; geometry ${(g / 1e6).toFixed(0)} MB\n` + l.slice(0, 14).map((x) => x[0].toFixed(0) + ' MB ' + x[1]).join('\n') + '\nsizes ' + JSON.stringify(l.reduce((o, x) => { const k = x[1].split(' ')[0]; o[k] = (o[k] || 0) + 1; return o; }, {})); }));
+  }
+  if (PARTS.includes('trace')) { // Chrome's own record of the browser and the graphics process: what each of them did in the slowest frames (TRACE=<file> keeps it)
+    const cdp = await p.context().newCDPSession(p);
+    await p.evaluate(() => { window.__p = setInterval(() => { window.__game.yaw += .02; window.__fire = performance.now() % 4000 < 2000; }, 30); let l = performance.now(); const f = () => { const t = performance.now(); if (t - l > 90) performance.measure('SLOW', { start: l, end: t }); l = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordUntilFull', includedCategories: ['blink.user_timing', 'gpu', 'gpu.angle', 'viz', 'disabled-by-default-gpu.service', 'disabled-by-default-gpu.angle'] } });
+    await p.waitForTimeout(+process.env.SECS * 1000 || 16000);
+    const all = []; cdp.on('Tracing.dataCollected', (m) => { for (const e of m.value) all.push(e); });
+    const end = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok)); await cdp.send('Tracing.end'); await end;
+    if (process.env.TRACE) writeFileSync(process.env.TRACE, '{"traceEvents":[' + all.map((e) => JSON.stringify(e)).join(',\n') + ']}'); console.log('trace of', all.length, 'events'); await p.evaluate(() => clearInterval(window.__p));
   }
   if (PARTS.includes('events')) { // what was sent to the card, and what went on in the match, just before each frozen frame
     const out = await p.evaluate(([still, secs]) => new Promise((ok) => { const e = window.__effects, G = window.__game, o = []; for (const k of ['explosion', 'syncSmokes']) { const f = e[k]; e[k] = function (...a) { if (k !== 'syncSmokes' || a[0].length !== e.smokes.size) window.__ev.push([performance.now(), k, 0]); return f.apply(e, a); }; }
@@ -136,6 +147,7 @@ try {
     await p.evaluate(() => { const G = window.__game; G.adsHeld = true; }); await p.waitForTimeout(700); await p.evaluate(() => { window.__fire = true; }); await p.waitForTimeout(400); await pic('aim_fire');
     await p.evaluate(() => { window.__fire = false; window.__game.adsHeld = false; });
   }
+  console.log('canvas', await p.evaluate(() => document.querySelector('#game').width + ' ' + localStorage.getItem('fl_quality')));
   if (process.env.SHOT) writeFileSync(process.env.SHOT, await p.screenshot({ type: 'jpeg', quality: 85 }));
   const first = await p.evaluate(() => window.__first); if (first.length) console.log('shaders first used during the match:\n  ' + first.join('\n  '));
   console.log('done after', at());

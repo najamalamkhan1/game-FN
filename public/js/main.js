@@ -779,7 +779,7 @@ function frame() {
         const floor=LEVELS[graphics.level].floor;
         if(lowStreak>=3){next=quality>floor+.16?quality-.15:floor;if(wentUp)stayDown=true;}
         else if(highStreak>=20&&!stayDown&&quality<1){next=1;wentUp=true;}
-        if(next!==quality){quality=next;resize();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
+        if(next!==quality){quality=next;resize();keepQuality();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
       }
     }
     frames=0;since=tNow;
@@ -1297,9 +1297,16 @@ function showGraphics() {
   document.querySelectorAll('[data-gfx]').forEach((b) => { const on = b.dataset.gfx === settings.gfx; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.gfx-note').forEach((n) => { n.textContent = gfxNote(); });
 }
+// The resolution this computer settled on is kept, and the next visit starts with it: changing the canvas in the middle of
+// a match makes the browser wait for the card (about 0.1 s). Choosing a level again starts afresh.
+function keepQuality() { try { localStorage.setItem('fl_quality', JSON.stringify({ level: graphics.level, quality, stayDown })); } catch { /* storage off: it is found again each time */ } }
+try {
+  const kept = JSON.parse(localStorage.getItem('fl_quality'));
+  if (kept?.level === graphics.level && kept.quality >= LEVELS[graphics.level].floor && kept.quality < 1) { quality = kept.quality; stayDown = !!kept.stayDown; resize(); }
+} catch { /* nothing kept, or not readable */ }
 document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
   settings.gfx = graphics.level = b.dataset.gfx; saveSettings(); applyLevel();
-  quality = 1; wentUp = stayDown = false; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); // start again from this level's full resolution
+  quality = 1; wentUp = stayDown = false; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); keepQuality(); // start again from this level's full resolution
   showGraphics(); A.initAudio(); A.playUi();
 }; });
 showGraphics();
