@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {addFingers} from './fingers.js';
 
 // Reuse the Mixamo animation skeleton. Each source joint gets a bind-space
 // correction so bent elbows and the different unit systems agree at rest.
@@ -54,6 +55,8 @@ export function dress(target,template){
       bones.push(link.d);
       inv.push(link.mat.clone().multiply(bone.matrixWorld).multiply(sk.boneInverses[i]));
     });
+    const at=side=>sk.bones.findIndex(b=>b.userData.joint===side+'Hand');
+    src.userData.fingers=addFingers(m,bones,inv,{Left:at('Left'),Right:at('Right')});
     m.bind(new T.Skeleton(bones,inv),m.bindMatrix.clone());
     bindings.set(sk,m.skeleton);m.frustumCulled=false;
     m.material.metalness=.1;

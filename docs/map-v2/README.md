@@ -616,9 +616,19 @@ menu (`readyArms()` in `main.js`; again when a skin is chosen). The menu did bui
 name the match never looked up, so every gun was built again on first being taken in hand. Check: `SKIN=night PARTS=hands` lists
 what is ready, and nothing in it may say "(not drawn)". Longest frame on taking the Night pistol in hand: 106 to 142 ms before
 (3 runs), 39 to 79 ms after (3 runs); bots make this figure jump about, runs with the plain pistol ready gave 82 and 110 ms.
-Known: a fighter seen holding the pistol keeps the left hand open in the air, off the gun (`PARTS=people WHO=night GUN=pistol`).
 `bench_match.mjs`: `PARTS=skins SKINS=night,tiger HOLDS=smg LOOK=<folder>` pictures them, `SKIN=night PARTS=switching` times
 taking each gun, `PICK=0 PARTS=hands` chooses a skin and presses Play that many ms later.
+
+### Fighters hold the pistol with both hands (2026-12-22)
+
+The animations are made for rifles. With the pistol the left hand stayed 20 cm off the gun and the barrel pointed 37 to 59 degrees
+to the right. `public/js/pistol_hold.js` now turns both arms after the animation: palms on the gun, turned like the hands of its
+first-person pack, barrel straight ahead, a small kick on a shot; while reloading the left hand leaves it, and in death it stays
+in the right hand. The outfits' hands were one stiff piece; `public/js/fingers.js` gives each two joints across the four fingers.
+Only the pistol closes them so far: with the other guns the left hand is still open, 4 to 13 cm from its grip.
+Measured for all five fighters standing, running and crouched: palm on the grip 0.0 cm, barrel 0 degrees off; a rifle taken after
+the pistol is held exactly as before. Cost 0.12 ms for each fighter holding a pistol; match frame rate the same.
+`GUN=pistol STATE='{"crouch":true}' PARTS=hold LOOK=<folder>` in `bench_match.mjs` pictures all five in plain light.
 
 ## Phases
 

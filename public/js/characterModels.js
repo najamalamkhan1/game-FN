@@ -16,6 +16,8 @@ const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)
 import {dress} from './retarget.js';
 import {applySkin} from './skins.js';
 import {addBands} from './armband.js';
+import {curl} from './fingers.js';
+import {pistolArms,restArms,holdPistol} from './pistol_hold.js';
 const skins=new Map();
 const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
@@ -99,8 +101,8 @@ export function makeCharacter(fighter,arms=false,skin='default') {
   if (!t || !charactersReady()) return null;
   const inner = SkeletonUtils.clone(t.scene);
   const outfit=skins.get(outfits[fighter]);
-  let bands=[];
-  if(outfit&&!arms){const worn=dress(inner,outfit);bands=addBands(outfit,worn);if(skin!=='default')applySkin(worn,skin);} // camo skin (skins.js)
+  let bands=[],fingers=null;
+  if(outfit&&!arms){const worn=dress(inner,outfit);fingers=worn.userData.fingers;bands=addBands(outfit,worn);if(skin!=='default')applySkin(worn,skin);} // camo skin (skins.js)
   inner.scale.setScalar(t.scale);
   inner.position.y = t.offsetY * t.scale;
   inner.rotation.y = Math.PI; // Mixamo faces +Z, the game faces -Z
@@ -124,7 +126,7 @@ export function makeCharacter(fighter,arms=false,skin='default') {
   upper.reload = act('reload:upper');
   const death = act('death', true);
   const c = {
-    mixer, lower, upper, death, inner, bands,
+    mixer, lower, upper, death, inner, bands, fingers,
     curLower: 'idle', curUpper: 'aim', dead: false,
     weights: new Map(),
     rightHand: findBone(inner, 'RightHand'),
@@ -132,6 +134,7 @@ export function makeCharacter(fighter,arms=false,skin='default') {
     rightKnuckle: findBone(inner, 'RightHandMiddle1') || findBone(inner, 'RightHandIndex1'),
     leftKnuckle: findBone(inner, 'LeftHandMiddle1') || findBone(inner, 'LeftHandIndex1'),
   };
+  c.pistol = pistolArms((n) => findBone(inner, n));
   root.userData.char = c;
   setWeight(lower.idle, 1); setWeight(upper.aim, 1);
   return root;
@@ -163,6 +166,9 @@ function palm(wrist, knuckle, out) {
   if (knuckle) { knuckle.getWorldPosition(vK); out.lerp(vK, 0.55); }
   return out;
 }
+
+const FIST = [[1.0, 1.2], [1.05, 1.25]]; // right and left hand around the pistol: knuckles, middle joints (radians)
+function close(c, right, left) { if (c.fingers) { curl(c.fingers.Right, FIST[0][0] * right, FIST[0][1] * right); curl(c.fingers.Left, FIST[1][0] * left, FIST[1][1] * left); } }
 
 // state: { speed, vf, vr (local forward/right velocity), crouch, alive, air, reloading, firing, dt }
 export function poseCharacter(model, state, gun) {
@@ -205,7 +211,11 @@ export function poseCharacter(model, state, gun) {
     c.curUpper = up;
     blendLayer(c, c.upper, up, dt, 16);
   }
+  if (c.pistol) restArms(c.pistol);
   c.mixer.update(dt);
+  if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
+  close(c, 0, 0);
+  if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm
   if (gun && gun.userData.leftGrip && c.rightHand && c.leftHand) {
     model.updateMatrixWorld(true);

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { handFrame } from './pistol_hold.js';
 
 const F = (frame) => frame / 30;
 
@@ -290,6 +291,13 @@ function bonePalm(root, wristRe, knuckleRe, out) {
   return out;
 }
 
+// how the pack's hand is turned while it holds the gun (see handFrame)
+function boneFrame(root, side) {
+  const at = (re) => { let b = null; root.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b && b.getWorldPosition(new THREE.Vector3()); };
+  const p = [side === 'Right' ? R_WRIST : L_WRIST, ...['Middle', 'Index', 'Pinky'].map((n) => new RegExp(`^${side}Hand${n}1(_1)?_\\d+$`))].map(at);
+  return p.every(Boolean) ? handFrame(...p) : null;
+}
+
 function bakeMesh(mesh, shift) {
   const src = mesh.geometry;
   const pos = src.attributes.position;
@@ -336,6 +344,10 @@ function buildTpTemplate(id) {
   });
   group.userData.leftGrip = L.clone().sub(R);
   group.userData.muzzle = fv.muzzle.clone().sub(R);
+  if (group.userData.leftGrip.length() < 0.15) { // both hands in one place: a pistol, held by pistol_hold.js
+    const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left');
+    if (right && left) group.userData.grip = { right, left, leftAt: group.userData.leftGrip };
+  }
   return group;
 }
 
@@ -346,6 +358,6 @@ export function makeTpGun(id) {
   const t = tpTemplates.get(id);
   if (!t) return null;
   const g = t.clone();
-  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, tp: true };
+  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, grip: t.userData.grip, tp: true };
   return g;
 }

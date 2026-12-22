@@ -145,6 +145,21 @@ try {
 console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} ms`);
     console.log(await count()); await p.evaluate(() => document.querySelector('#pTeam').click()); await p.waitForTimeout(1500); console.log('changed sides', await count());
   }
+  if (PARTS.includes('hold')) { // how each fighter holds a gun, standing still in plain light: GUN=pistol, STATE='{"crouch":true}', into LOOK=<folder>
+    const url = await p.evaluate(async ([id, state]) => {
+      const F = await import('/js/fpsArms.js'), C = await import('/js/characterModels.js'), T = await import('three');
+      const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(1500, 1500); R.setScissorTest(true); R.outputColorSpace = T.SRGBColorSpace;
+      const sc = new T.Scene(); sc.background = new T.Color(0x8a9096); sc.add(new T.HemisphereLight(0xffffff, 0x777777, 2.2)); const sun = new T.DirectionalLight(0xffffff, 2); sun.position.set(-2, 3, -2); sc.add(sun);
+      ['sarge', 'dash', 'atlas', 'breach', 'whisper'].forEach((f, row) => {
+        const m = C.makeCharacter(f, false, 'default'), g = F.makeTpGun(id); m.add(g); sc.add(m); for (let i = 0; i < 90; i++) C.poseCharacter(m, { speed: 0, vf: 0, vr: 0, alive: true, air: false, firing: false, dt: .016, ...state }, g);
+        m.updateMatrixWorld(true); const h = g.position;
+        [[1.6, -.9, 1.25, 0], [1.6, 1.5, 1.25, 0], [.55, -1.3, h.y, 1], [.55, 1.4, h.y, 1], [.55, -.1, h.y, 1]].forEach(([d, turn, y, near], col) => { // from the front left, the right, then close by
+          const cam = new T.PerspectiveCamera(near ? 45 : 50, 1, .02, 20), at = near ? h.clone() : new T.Vector3(0, y, -.1); cam.position.set(at.x + Math.sin(turn) * d, at.y + d * .12, at.z - Math.cos(turn) * d); cam.lookAt(at);
+          R.setViewport(col * 300, 1200 - row * 300, 298, 298); R.setScissor(col * 300, 1200 - row * 300, 298, 298); R.render(sc, cam); });
+        sc.remove(m); });
+      const out = R.domElement.toDataURL('image/jpeg', .9); R.dispose(); R.forceContextLoss(); return out; }, [process.env.GUN || 'pistol', JSON.parse(process.env.STATE || '{}')]);
+    writeFileSync(join(process.env.LOOK, `hold_${process.env.GUN || 'pistol'}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+  }
   if (PARTS.includes('people')) { // the fighters close by, 12 m and 30 m off, into LOOK=<folder> (WHO=dash or WHO=night: only that one; GUN=pistol: all hold it)
     if (process.env.GUN) await p.evaluate((g) => { setInterval(() => { for (const r of window.__game.remotes.values()) for (const b of r.buf) b.weapon = g; }, 4); }, process.env.GUN);
     const seen = new Set();

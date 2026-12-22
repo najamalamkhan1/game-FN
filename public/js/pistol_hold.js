@@ -1,0 +1,82 @@
+// How a fighter holds the pistol, as others see it. The animations are made for rifles: hands 30 cm apart, one behind the
+// other. A pistol has both hands in one place, so here the arms are turned (after the animation) until both palms are on
+// it, the way the hands of its first-person pack hold it, and the barrel points where the fighter faces.
+import * as THREE from 'three';
+
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const HOLD = new THREE.Vector3(0.05, 0.0, -0.37); // right palm from the middle of the shoulders: right, up, ahead (m)
+
+// a hand as a turn: fingers along +X, the way from little finger to index +Y (more or less)
+const mx = new THREE.Matrix4(), ax = V(), ay = V(), az = V();
+export function handFrame(wrist, middle, index, pinky, out = Q()) {
+  ax.subVectors(middle, wrist).normalize();
+  ay.subVectors(index, pinky); ay.addScaledVector(ax, -ay.dot(ax)).normalize();
+  az.crossVectors(ax, ay);
+  return out.setFromRotationMatrix(mx.makeBasis(ax, ay, az));
+}
+
+function arm(side, find) {
+  const [upper, fore, hand, middle, index, pinky] = ['Arm', 'ForeArm', 'Hand', 'HandMiddle1', 'HandIndex1', 'HandPinky1'].map((n) => find(side + n));
+  if (!upper || !fore || !hand || !middle || !index || !pinky) return null;
+  const at = [middle, index, pinky].map((b) => b.position); // seen from the wrist: these never move
+  return { upper, fore, hand, frame: handFrame(V(), ...at).invert(), palm: at[0].clone().multiplyScalar(0.55), was: [upper, fore, hand].map((b) => b.quaternion.clone()) };
+}
+export function pistolArms(find) {
+  const r = arm('Right', find), l = arm('Left', find);
+  return r && l && { r, l, on: 0, left: 0, kick: 0, posed: false };
+}
+
+// before the animation: it does not write what has not changed, so last frame's turns must not stay in the bones
+export function restArms(h) {
+  if (!h.posed) return;
+  for (const a of [h.r, h.l]) { a.upper.quaternion.copy(a.was[0]); a.fore.quaternion.copy(a.was[1]); a.hand.quaternion.copy(a.was[2]); }
+  h.posed = false;
+}
+
+const pw = Q(), qw = Q(), turn = Q(), s = V(), e = V(), w = V(), t = V(), u = V(), n = V(), d = V(), p1 = V(), sc = V(), goal = Q();
+// turns a bone by `r` (in world terms)
+function rotate(bone, r) {
+  bone.parent.getWorldQuaternion(pw); qw.copy(pw).invert().multiply(r).multiply(pw);
+  bone.quaternion.premultiply(qw); bone.updateWorldMatrix(false, true);
+}
+function pull(a, palmAt, handTurn, weight) {
+  if (weight <= 0) return;
+  // the hand as wanted, then the wrist that puts its palm in place
+  goal.copy(handTurn).multiply(a.frame);
+  a.hand.getWorldScale(sc); a.hand.getWorldQuaternion(turn); goal.copy(turn.slerp(goal, weight));
+  a.upper.getWorldPosition(s); a.fore.getWorldPosition(e); a.hand.getWorldPosition(w);
+  t.copy(a.palm).multiply(sc).applyQuaternion(goal).negate().add(palmAt).lerpVectors(w, t, weight);
+  const A = s.distanceTo(e), B = e.distanceTo(w);
+  d.subVectors(t, s); const D = Math.min(d.length(), (A + B) * 0.995); d.normalize();
+  u.subVectors(e, s); u.y -= 0.12 * weight; u.addScaledVector(d, -u.dot(d)).normalize(); // the elbow stays on its side, a little lower
+  const along = (A * A - B * B + D * D) / (2 * D), out = Math.sqrt(Math.max(0, A * A - along * along));
+  p1.copy(s).addScaledVector(d, along).addScaledVector(u, out);
+  rotate(a.upper, turn.setFromUnitVectors(n.subVectors(e, s).normalize(), u.subVectors(p1, s).normalize()));
+  a.fore.getWorldPosition(e); a.hand.getWorldPosition(w);
+  t.copy(s).addScaledVector(d, D);
+  rotate(a.fore, turn.setFromUnitVectors(n.subVectors(w, e).normalize(), u.subVectors(t, e).normalize()));
+  a.hand.getWorldQuaternion(pw).invert(); rotate(a.hand, turn.copy(goal).multiply(pw));
+}
+
+const palmR = V(), palmL = V(), face = Q(), aim = Q(), hq = Q(), mid = V(), X = new THREE.Vector3(1, 0, 0);
+// `grip`: the pack's hands in the gun's own space { right, left (turns), leftAt }. `two`: the left hand too (not while reloading)
+export function holdPistol(model, h, grip, gun, { alive, two, firing, dt }) {
+  const k = 1 - Math.exp(-dt * 14);
+  h.on += ((alive ? 1 : 0) - h.on) * k; h.left += ((alive && two ? 1 : 0) - h.left) * k;
+  h.kick += ((firing ? 1 : 0) - h.kick) * (1 - Math.exp(-dt * (firing ? 40 : 9)));
+  model.updateMatrixWorld(true);
+  [h.r, h.l].forEach((a) => { a.was[0].copy(a.upper.quaternion); a.was[1].copy(a.fore.quaternion); a.was[2].copy(a.hand.quaternion); }); h.posed = true;
+  model.getWorldQuaternion(face);
+  h.r.upper.getWorldPosition(mid); h.l.upper.getWorldPosition(palmL); mid.lerp(palmL, 0.5);
+  aim.copy(face).multiply(qw.setFromAxisAngle(X, 0.09 * h.kick)); // a shot lifts it and pushes it back
+  palmR.copy(HOLD); palmR.z += 0.025 * h.kick; palmR.applyQuaternion(face).add(mid);
+  pull(h.r, palmR, hq.copy(aim).multiply(grip.right), h.on);
+  // the gun is in the right hand, wherever that is now (also when the fighter falls)
+  h.r.hand.getWorldQuaternion(aim).multiply(hq.copy(h.r.frame).invert()).multiply(hq.copy(grip.right).invert());
+  h.r.hand.localToWorld(palmR.copy(h.r.palm));
+  palmL.copy(grip.leftAt).applyQuaternion(aim).add(palmR);
+  pull(h.l, palmL, hq.copy(aim).multiply(grip.left), h.left);
+  gun.quaternion.copy(face).invert().multiply(aim);
+  gun.position.copy(model.worldToLocal(palmR));
+  gun.scale.setScalar(1);
+}
