@@ -479,6 +479,15 @@ cloth's own folds and straps, and adds the `cotton_jersey` weave photo. The gun 
 the first-person sleeves wear the same camo (`applyGunSkin`): on guns it is a dull, darker painted wrap that
 keeps the gun's parts readable; lenses, reticles and rounds keep their own look.
 
+## The yard's ground: real ground photos (2026-12-22)
+
+`groundLayers()` in `public/js/photo_tex.js`, on `v2_asphalt` and `v2_slabs` (the pavement along the wall):
+patches of loose gravel (`gravel_concrete`), broken-up concrete (`concrete_debris`) and mud washed into low
+spots (`brown_mud_rocks_01`) on the asphalt, and a drift of damp mud and rotted leaves (`dry_decay_leaves`)
+along the foot of the yard wall. Height blend: a layer fills the dark, low parts first and its own texture
+breaks the border, so there are no faint half-layers. Runs after the pavement's own grime (`color_fragment`).
+No measurable FPS cost (same poses, with and without). Shots: `docs/map-v2/shots/ground1/`.
+
 ## Phases
 
 0. Baseline ✔

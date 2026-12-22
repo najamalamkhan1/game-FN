@@ -1,0 +1,19 @@
+{
+  "label": "ground1",
+  "query": "",
+  "metrics": {
+    "corner": {
+      "calls": 96,
+      "triangles": 903292
+    },
+    "yard_high": {
+      "calls": 322,
+      "triangles": 1759589
+    },
+    "patch": {
+      "calls": 223,
+      "triangles": 1484911
+    }
+  },
+  "errors": []
+}

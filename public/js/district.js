@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MAP_BOXES} from '/shared/map.js';
-import {photoSurfaces,BUILDING_PHOTOS} from './photo_tex.js';
+import {photoSurfaces,BUILDING_PHOTOS,groundLayers} from './photo_tex.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {addEquipment} from './yard.js';
@@ -146,6 +146,8 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
       if(m.name==='v2_slabs')oldSlabs(m); // the paving: twenty years of dirt, moss in the joints, stains
+      if(m.name==='v2_slabs')groundLayers(m,{patches:false}); // the pavement: mud and dead leaves along the wall only
+      if(m.name==='v2_asphalt')groundLayers(m); // gravel, broken concrete, mud and dead leaves on the yard (photo_tex.js)
       if(o.name.startsWith('markings')){
         Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         o.renderOrder=.5; // transparent overlays on the ground keep one fixed order (paint .5, puddles .6, decals 1+): sorting by distance made them blink

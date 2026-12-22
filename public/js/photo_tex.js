@@ -98,3 +98,49 @@ export const BUILDING_PHOTOS = [
   [/facade_plaster/, 'damaged_plaster', { scale: 0.3, amount: 0.6, tint: 0.15 }],
   [/facade_brick/, 'broken_wall', { scale: 0.3, amount: 0.35, tint: 0.1 }],
 ];
+
+// The yard's ground: patches of real ground photos over the asphalt, where twenty years of neglect put them.
+// Loose gravel and broken-up concrete in patches, mud washed into low spots, and mud with dead leaves blown
+// against the walls (the yard is inside |x|,|z| < edge). Soft, broken borders; the asphalt's own cracks show through.
+export function groundLayers(mat, { edge = 45.7, patches = true } = {}) {
+  const L = { gr: photo('gravel_concrete'), de: photo('concrete_debris'), mu: photo('brown_mud_rocks_01'), le: photo('dry_decay_leaves') };
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    for (const [k, p] of Object.entries(L)) { sh.uniforms[`gL${k}`] = { value: p.map }; sh.uniforms[`gL${k}M`] = p.mean; }
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vGlW;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vGlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `#define GLAYER_PATCHES ${patches ? 1 : 0}
+varying vec3 vGlW;
+uniform sampler2D gLgr, gLde, gLmu, gLle; uniform vec3 gLgrM, gLdeM, gLmuM, gLleM;
+float glh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float gln(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(glh(i),glh(i+vec2(1,0)),f.x),mix(glh(i+vec2(0,1)),glh(i+vec2(1,1)),f.x),f.y);}
+float glf(vec2 p){return .5*gln(p)+.27*gln(p*2.1+3.)+.15*gln(p*4.3+7.)+.08*gln(p*9.7+1.);}
+// a ground photo at the surface's own brightness (k), so patches sit in the same light as the asphalt
+vec3 glPh(sampler2D t, vec3 m, vec2 uv, float k){ return texture2D(t, uv).rgb / max(dot(m, vec3(.3,.59,.11)), .02) * k; }
+// height blend weight of a layer: its mask, plus its own light and dark, plus how low the asphalt is there
+float glB(float m, vec3 t, float k, float lo, float lift){ return smoothstep(.48, .56, m + clamp(dot(t, vec3(.3,.59,.11)) / max(k, .02) - 1., -.6, .6) * .12 + (lo - .5) * .3 + lift); }
+void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
+  { vec2 p = vGlW.xz; vec3 c = diffuseColor.rgb; float k = dot(c, vec3(.3,.59,.11));
+    float d = ${edge.toFixed(2)} - max(abs(p.x), abs(p.y));                             // metres from the yard wall
+    float wall = 1. - smoothstep(.5, 3.2 + 3. * glf(p * .21 + 11.), d);               // a drift along the foot of the wall
+    vec3 gr = glPh(gLgr, gLgrM, p * .55, k * 1.05), de = glPh(gLde, gLdeM, p * .5 + .3, k),
+         mu = glPh(gLmu, gLmuM, p * .4 + .7, k * .6), le = glPh(gLle, gLleM, p * .6 + .1, k * .8);
+    mu = mix(vec3(dot(mu, vec3(.3,.59,.11))), mu, .32) * vec3(.95, .94, .84);           // damp mud: dark, earthy, not orange
+    le = mix(vec3(dot(le, vec3(.3,.59,.11))), le, .5) * vec3(1., .93, .8);             // leaves rotted brown, not autumn orange
+    // height blend: a layer fills the low parts first (where the asphalt is dark: cracks, dips), its own
+    // texture breaks the border, and no faint half-layer is left anywhere
+    float lo = 1. - clamp(k / max(dot(texture2D(map, vMapUv * .5).rgb, vec3(.3,.59,.11)), .05), 0., 2.) * .5;
+#if GLAYER_PATCHES
+    c = mix(c, gr, glB(glf(p * .11) - .16, gr, k, lo, 0.));
+    c = mix(c, de, glB(glf(p * .16 + 23.) - .2, de, k, lo, 0.));
+    c = mix(c, mu, glB(glf(p * .07 + 41.) - .17, mu, k, lo, 0.));
+#endif
+    c = mix(c, mu, glB(wall * .95 - .12 * gln(p * 1.7), mu, k, lo, 0.) * .9);
+    c = mix(c, le, glB(wall * smoothstep(.45, .7, glf(p * .45 + 5.)) * .9 + .2 * smoothstep(.66, .74, glf(p * .09 + 61.)) * smoothstep(.5, .7, glf(p * .5 + 3.)), le, k, lo, -.05));
+    diffuseColor.rgb = c; }`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}`;
+  mat.needsUpdate = true;
+  return mat;
+}
