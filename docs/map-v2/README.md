@@ -582,7 +582,8 @@ texture times the box's tint), the shade had almost no blue in it, and windows w
   barrel, covered car and street lamp have 30 to 45 % of their triangles (`gltf-transform simplify`, error .003 to .004).
   What is left on Medium: 0.6 to 1.8 ms with the parts switched on and off in one page, but 2.8 ms between separate runs
   of old and new code without bots (24.8 to 27.6 ms, four runs each). A match with 9 bots, two runs each: 22.4 to 23.6 ms.
-- Starting takes longer: on High, start plus two pictures took 35 s, before 25 s (six runs each). Not looked into yet.
+- Start until the match, two runs each: Medium 16.5 s, before 16.6 s; High 25.3 and 18.0 s, before 18.0 and 17.9 s. On High
+  a run of start plus two pictures took 35 s, before 25 s (six runs each); why is not known.
 - **Open: Chrome's page crashed in some test runs** ("Target crashed"). Dumps from the same day are older than this change,
   but in the side-by-side runs only the new code crashed. Six more starts each, taken in turn, had no crash. Memory was
   nearly full (3 to 5 GB left to give out); that it is the cause is a guess, not shown.
