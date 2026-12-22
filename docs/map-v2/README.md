@@ -599,6 +599,14 @@ per draw call (the graphics process is about 88% busy), so fewer draw calls is t
 | Fighters' shadows, drawn into the kept shadow map | `public/js/live_shadows.js` |
 | Ultra's finishing pass | `public/js/post.js` |
 
+### Armbands (2026-12-22)
+
+Cloth bands on both upper arms, `public/js/armband.js`: blue on the player's own team, red on the enemy's, like the name
+tags (so for a player on the Red team, too, friends are blue). None in a free-for-all. Cut out of each outfit's own sleeve
+with its bone weights, so a new fighter needs nothing but the usual `LeftArm`/`LeftForeArm` bones. Cost: 0.3 to 0.9 ms with a
+fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, changing sides and cost (`MODE=ffa` for no teams),
+`PARTS=people LOOK=<folder>` pictures the fighters (`WHO=dash` only one).
+
 ## Phases
 
 0. Baseline ✔

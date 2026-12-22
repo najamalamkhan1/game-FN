@@ -117,7 +117,7 @@ export function applySkin(outfit, skin) {
     const b = o.geometry.boundingBox; height = Math.max(height, b.max.y - b.min.y);
   });
   if (!height) return;
-  outfit.traverse((o) => { if (o.isSkinnedMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => camoMaterial(m, skin, height)) : camoMaterial(o.material, skin, height); });
+  outfit.traverse((o) => { if (o.isSkinnedMesh && o.name !== 'armband') o.material = Array.isArray(o.material) ? o.material.map((m) => camoMaterial(m, skin, height)) : camoMaterial(o.material, skin, height); });
 }
 
 // Guns (and the first-person arms that come with them): the same camo as the fighter wears, as a painted wrap.

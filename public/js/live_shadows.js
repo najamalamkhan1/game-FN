@@ -14,7 +14,7 @@ export class LiveShadows {
     this.v = new THREE.Vector3();
   }
   // a fighter's meshes: out of the kept picture, into the live one
-  adopt(model) { model.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.layers.enable(LAYER); } }); }
+  adopt(model) { model.traverse((o) => { if (o.isMesh) { o.castShadow = false; if (o.name !== 'armband') o.layers.enable(LAYER); } /* the arm's shadow covers its band */ }); }
   redraw(size) { // the map changed, or another size is wanted
     const s = this.light.shadow;
     if (size && s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }

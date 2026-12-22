@@ -15,6 +15,7 @@ import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerCo
 import { Effects, GunFx, blastSize } from './effects.js';
 import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
 import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
+import { setBand } from './armband.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
@@ -238,12 +239,13 @@ function createRemote(id) {
   const team = info ? info.team : 'F';
   const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
   const model = makePlayer(playerColor(team, id), fighter, skin);
-  fitFighter(model); scene.add(model);
+  setBand(model, sideOf(team)); fitFighter(model); scene.add(model);
   const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, lastPos: new THREE.Vector3(), speed: 0 };
   G.remotes.set(id, r);
   refreshRemoteTag(r);
   return r;
 }
+function sideOf(team) { return G.room?.mode === 'ffa' || team === 'F' ? null : isEnemy(team) ? 'enemy' : 'friend'; }
 function isEnemy(team) { return !G.room || G.room.mode === 'ffa' || team !== G.team; }
 function refreshRemoteTag(r) {
   const info = G.rosterById.get(r.id);
@@ -252,7 +254,7 @@ function refreshRemoteTag(r) {
   const skin = info.sk || 'default';
   if (info.team !== r.team || fighter !== r.fighter || skin !== r.skin) { // team, fighter or skin changed: rebuild the model
     scene.remove(r.model);
-    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); fitFighter(r.model); scene.add(r.model);
+    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); setBand(r.model, sideOf(info.team)); fitFighter(r.model); scene.add(r.model);
     r.team = info.team; r.fighter = fighter; r.skin = skin; r.name = null; r.tag = null;
   }
   if (r.name === info.name && r.tag) return;
@@ -343,7 +345,7 @@ function onRoster(m) {
   const me = G.rosterById.get(myId);
   if (me && me.team !== G.team) {
     G.team = me.team;
-    for (const r of G.remotes.values()) { r.name = null; refreshRemoteTag(r); }
+    for (const r of G.remotes.values()) { r.name = null; refreshRemoteTag(r); setBand(r.model, sideOf(r.team)); fitFighter(r.model); } // friends became enemies
   }
   for (const r of G.remotes.values()) refreshRemoteTag(r);
   if (G.room && G.room.mode === 'ffa') {
@@ -1382,7 +1384,7 @@ async function warmShaders() {
     const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); }, fighters = [];
     for (const w of PRIMARIES) {
       const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-      for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); fitFighter(m); at(m); fighters.push(m); }
+      for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m); at(m); fighters.push(m); }
     }
     // each third-person gun on its own (a character only holds one gun at a time)
     for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {

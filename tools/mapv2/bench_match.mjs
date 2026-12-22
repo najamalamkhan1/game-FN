@@ -37,13 +37,13 @@ try {
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error', m.text().slice(0, 400)); });
   await p.addInitScript((g) => {
     if (!window.name) { window.name = 'bench'; localStorage.removeItem('fl_quality'); } // each run starts at the level's full resolution, unless KEEP='{"level":"medium","quality":0.84}' gives one
-    if (g) localStorage.setItem('fl_settings', JSON.stringify({ gfx: g })); else localStorage.removeItem('fl_settings');
+    if (g) localStorage.setItem('fl_settings', JSON.stringify(g)); else localStorage.removeItem('fl_settings');
     // the menu's 3D stage would take the whole card while the map loads: slow frames until the match runs
     const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => (window.__uncap ? raf(f) : setTimeout(() => raf(f), 250));
     window.__links = 0; const L = WebGL2RenderingContext.prototype.linkProgram; WebGL2RenderingContext.prototype.linkProgram = function (x) { window.__links++; return L.call(this, x); };
     window.__ev = []; for (const k of ['texImage2D', 'texStorage2D', 'texSubImage2D', 'compressedTexImage2D', 'bufferData', 'renderbufferStorage', 'generateMipmap']) { const f = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { window.__ev.push([performance.now(), k, a[k === 'bufferData' ? 1 : 3]?.byteLength || a[3] || 0]); return f.apply(this, a); }; }
     window.__first = []; const I = WebGL2RenderingContext.prototype.getProgramInfoLog; WebGL2RenderingContext.prototype.getProgramInfoLog = function (x) { const a = performance.now(), r = I.call(this, x); if (window.__game?.inGame) { const src = this.getShaderSource(this.getAttachedShaders(x)[1]) || this.getShaderSource(this.getAttachedShaders(x)[0]); window.__first.push(`${(performance.now() - a).toFixed(0)} ms ${(src.match(/#define SHADER_(TYPE|NAME) .*/g) || []).join(' ')} ${(src.match(/#define (USE|CAMO|NUM_POINT)\S* ?.*/g) || []).join(',').slice(0, 300)}`); } return r; };
-  }, process.env.GFX || '');
+  }, process.env.GFX || process.env.MODE ? { gfx: process.env.GFX || 'medium', mode: process.env.MODE || 'tdm' } : null);
   await p.goto('http://127.0.0.1:39178/?nolock=1');
   if (process.env.KEEP) { await p.evaluate((q) => localStorage.setItem('fl_quality', q), process.env.KEEP); await p.reload(); }
   await p.waitForFunction(() => !document.querySelector('#btnCreate').disabled && window.__warmed, null, { timeout: 120000 });
@@ -128,6 +128,27 @@ try {
     for (const g of ['high', 'ultra', 'low', 'medium']) { await p.evaluate((g) => { document.querySelector('#pause').classList.remove('hidden'); document.querySelector(`#pause [data-gfx=${g}]`).click(); }, g); const a = await run(1500);
       if (process.env.LOOK && g === 'ultra') writeFileSync(join(process.env.LOOK, 'pause.jpg'), await p.screenshot({ type: 'jpeg', quality: 88 }));
       await p.evaluate(() => { document.querySelector('#pause').classList.add('hidden'); const b = window.__game.body; window.__effects.explosion(b.x - Math.sin(window.__game.yaw) * 6, 0, b.z - Math.cos(window.__game.yaw) * 6); }); say(g + ': change', a); await p.waitForTimeout(130); if (process.env.LOOK) writeFileSync(join(process.env.LOOK, `boom_${g}.jpg`), await p.screenshot({ type: 'jpeg', quality: 88 })); say(g + ': play', await run(2500)); }
+  }
+  if (PARTS.includes('bands')) { // armbands: blue on the own team, red on the enemy's, also after changing sides; none without teams (MODE=ffa)
+    const count = () => p.evaluate(() => { const G = window.__game, o = { mode: G.room.mode, me: G.team }; for (const r of G.remotes.values()) { const b = r.model.userData.char?.bands[0], k = (r.team === G.team ? 'own' : 'other') + ' team: ' + (!b ? 'NO BAND' : !b.visible ? 'none' : b.material.color.b > b.material.color.r ? 'blue' : 'red'); o[k] = (o[k] || 0) + 1; } return JSON.stringify(o); });
+    // their cost: shown and hidden in turn, 3 m from a fighter
+    await p.evaluate(() => { const f = () => { const r = [...window.__game.remotes.values()].find((r) => r === window.__one && r.buf.at(-1)?.alive) || [...window.__game.remotes.values()].find((r) => r.buf.at(-1)?.alive); window.__one = r; if (r) { const m = r.model.position; window.__fly = { x: m.x, y: m.y + 1.6, z: m.z + 3, yaw: 0, pitch: -.05 }; } if (window.__one !== 0 && !window.__noOne) requestAnimationFrame(f); }; f(); });
+    const cost = await p.evaluate(() => new Promise((ok) => { const sum = [[], []], a = performance.now(); let n = 0, l = 0, show = 1; // changed every 12 frames, so what the bots do weighs on both alike
+      const f = () => { const t = performance.now(), k = n % 12; if (k > 3) sum[show].push(t - l); l = t; n++; if (n % 12 === 0) { show = [1, 0, 0, 1][(n / 12) % 4]; for (const r of window.__game.remotes.values()) for (const b of r.model.userData.char?.bands || []) b.layers[show ? 'enable' : 'disable'](0); }
+        if (t - a < 25000) requestAnimationFrame(f); else ok(sum.map((v) => { v.sort((x, y) => x - y); v = v.slice(v.length * .1 | 0, v.length * .9 | 0); return v.reduce((x, y) => x + y, 0) / v.length; })); }; requestAnimationFrame(f); }));
+    await p.evaluate(() => { window.__noOne = 1; for (const r of window.__game.remotes.values()) for (const b of r.model.userData.char?.bands || []) b.layers.enable(0); }); await p.waitForTimeout(100); await p.evaluate(() => { window.__fly = null; });
+console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} ms`);
+    console.log(await count()); await p.evaluate(() => document.querySelector('#pTeam').click()); await p.waitForTimeout(1500); console.log('changed sides', await count());
+  }
+  if (PARTS.includes('people')) { // the fighters close by, 12 m and 30 m off, into LOOK=<folder> (WHO=dash: only that one)
+    const seen = new Set();
+    for (let k = 0; k < 12; k++) {
+      const who = await p.evaluate(async ([k, had, only]) => { const G = window.__game, r = [...G.remotes.values()].filter((r) => r.buf.at(-1)?.alive && r.model.position.y > -.5 && (!only || r.fighter === only)).sort((a, b) => had.includes(a.fighter + a.skin) - had.includes(b.fighter + b.skin))[0]; if (!r) return null;
+        const d = [1.5, 1.5, 12, 1.5, 1.5, 25][k % 6], turn = [.9, 2.6, 0, -.9, 3.7, 0.4][k % 6]; const f = () => { const m = r.model.position, a = r.model.rotation.y + turn; window.__fly = { x: m.x - Math.sin(a) * d, y: m.y + 1.4 + d * .04, z: m.z - Math.cos(a) * d, yaw: a + Math.PI, pitch: -.04 }; if (window.__folk === k) requestAnimationFrame(f); }; window.__folk = k; f();
+        await new Promise((ok) => setTimeout(ok, 500)); return [r.fighter, r.skin, r.team === G.team ? 'friend' : 'enemy']; }, [k, [...seen], process.env.WHO]);
+      if (!who) continue; seen.add(who[0] + who[1]); writeFileSync(join(process.env.LOOK, `people_${k}.jpg`), await p.screenshot({ type: 'jpeg', quality: 88 })); console.log(k, who.join(' '));
+    }
+    await p.evaluate(() => { window.__folk = -1; }); await p.waitForTimeout(100); await p.evaluate(() => { window.__fly = null; });
   }
   if (PARTS.includes('look')) { // pictures into the folder LOOK: hit, aiming and firing, each gun
     const pic = async (n) => writeFileSync(join(process.env.LOOK, n + '.jpg'), await p.screenshot({ type: 'jpeg', quality: 88 }));
