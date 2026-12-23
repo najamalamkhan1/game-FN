@@ -79,10 +79,13 @@ export function lightMaterials(root) {
 }
 
 // Opaque things are drawn nearest first, so what they hide is thrown away before it is shaded (three.js sorts by
-// material first). The ground goes after the things standing on it, the sky last of all.
+// material first). The ground goes after the things standing on it, then the city, the sky last of all. Each material of the
+// city has one fixed place: some of its house fronts lie exactly on each other, and the last one drawn is the one seen
+// (sorted by distance a house went from white to black as the player looked down).
 const LATE = new WeakMap();
 const late = (m) => {
-  if (!LATE.has(m)) LATE.set(m, /^v2_(asphalt|slabs)$/.test(m.name) ? 1 : m.side === THREE.BackSide && !m.depthWrite ? 2 : 0);
+  if (!LATE.has(m)) LATE.set(m, /^v2_(asphalt|slabs)$/.test(m.name) ? 1 : m.side === THREE.BackSide && !m.depthWrite ? 2
+    : /^(modular_|city_|exterior_)/.test(m.name) ? 1.9 - m.id * 1e-6 : 0);
   return LATE.get(m);
 };
 // Within one band of distance (each half as far again) things of one material stay together: fewer switches to send.

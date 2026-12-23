@@ -94,7 +94,7 @@ export async function addRealProps(scene) {
     const [x0, y0, z0, x1, y1, z1, type] = b;
     const L = Math.max(x1 - x0, z1 - z0);
     if (isSolidContainer(b)) {
-      along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.03, by, c + 0.03, d - 0.03, ey, f - 0.03, { tint: TINT[type], turn: (k++ % 2) * Math.PI }));
+      along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.03, by || 0.006, c + 0.03, d - 0.03, ey, f - 0.03, { tint: TINT[type], turn: (k++ % 2) * Math.PI }));
     } else if (type === 'drum') {
       const h = fit(k++ % 3 ? 'Barrel_01' : 'barrel_03', x0, y0, z0, x1, y1, z1, { uniform: true, turn: k * 1.7 });
       if (h) h.userData.drum = true;
@@ -121,6 +121,7 @@ export async function addRealProps(scene) {
       root.add(holder);
     }
   }
+  // (containers stand 6 mm off the ground: their feet, exactly on it, blinked through the asphalt)
   if (T.container) { // open containers: the same model without its doors, open at both ends
     const open = T.container.scene.clone(true);
     open.traverse((o) => {
@@ -129,7 +130,7 @@ export async function addRealProps(scene) {
       else o.geometry = withoutEnds(o.geometry); // the closed back end panel (part of the frame mesh)
     });
     T.container_open = { scene: open, box: visibleBox(open) };
-    for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers()) fit('container_open', a, b, c, d, e, f, { tint: TINT[type] });
+    for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers()) fit('container_open', a, b || 0.006, c, d, e, f, { tint: TINT[type] });
   }
   for (const [x, z, t] of FORKLIFTS) {
     const h = fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });

@@ -104,7 +104,9 @@ export function buildWorld(scene, renderer) {
     if(type==='cont_green')mat.color.set(0x879587);
     if(type==='crate')mat.color.set(0xc2b7a8);
     entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
-    const mesh = new THREE.Mesh(boxGeometry(list, st.tile, st.perBox), mat);
+    // the station's long side walls end exactly at street level: drawn 5 cm lower, or their tops blink through the asphalt
+    const drawn = list.map((b) => (b[4] === 0 && b[1] < -1 && b[5] - b[2] > 10 ? Object.assign([...b], { 4: -0.05 }) : b));
+    const mesh = new THREE.Mesh(boxGeometry(drawn, st.tile, st.perBox), mat);
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh);
     meshes.push(mesh);
