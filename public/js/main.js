@@ -76,6 +76,7 @@ THREE.DefaultLoadingManager.onProgress=(url,n,all)=>progress(all>80?.5*n/all:0);
 const mapReady=(async()=>{
   const mark=(n)=>performance.mark(n),temp=cast;
   await lobbyStands();mark('lobby stands');await world.ready;mark('map in');
+  try{ // whatever goes wrong from here on only costs a pause in the match
   await Promise.allSettled([arms,people,grenade]);mark('fighters in');applyLevel();
   const one=new THREE.Scene();one.environment=scene.environment;one.add(new THREE.Mesh(new THREE.PlaneGeometry(),new THREE.MeshStandardMaterial()));
   await renderer.compileAsync(one,camera);one.children[0].geometry.dispose();one.children[0].material.dispose();
@@ -83,15 +84,18 @@ const mapReady=(async()=>{
   try{
     try{await wholeCast(temp);}catch(e){console.warn('shader warm-up skipped',e);}
     // (one thing after another, so the page stays alive; what holds a lamp of its own is left to drawBit)
-    const asked=[],ask=(o)=>{
+    let asked=[];const ask=(o)=>{
       if(post)renderer.setRenderTarget(post.main); // the shaders of a picture that is finished later differ from those for the screen
       asked.push(renderer.compileAsync(o,camera,scene));renderer.setRenderTarget(null);
     };
-    const things=scene.children.filter((o)=>!o.isLight),lamp=(o)=>{let y=false;o.traverse((q)=>{y||=q.isLight;});return y;};
-    for(const top of things)for(const o of top.children.length>1&&top.isGroup?[...top.children]:[top]){if(!lamp(o)){ask(o);await breathe();}}
-    const built=Promise.all(asked);
-    const hands=readyArms(built).catch((e)=>console.warn('arms',e));
-    mark('asked for');await doLater();mark('pictures painted');await built;await hands;mark('built');clearInterval(count);
+    const lamp=(o)=>{let y=false;o.traverse((q)=>{y||=q.isLight;});return y;};
+    for(let level;level!==graphics.level;){ // (again if the player picks another level meanwhile: it has shaders of its own)
+      level=graphics.level;asked=[];
+      for(const top of scene.children.filter((o)=>!o.isLight))for(const o of top.children.length>1&&top.isGroup?[...top.children]:[top])if(!lamp(o)){ask(o);await breathe();}
+      const built=Promise.all(asked),hands=readyArms(built).catch((e)=>console.warn('arms',e));
+      mark('asked for');await doLater();mark('pictures painted');await built;await hands;mark('built');
+    }
+    clearInterval(count);
     await drawBit(scene,camera,post?.main||null,scene.children,(x)=>progress(.8+.2*x));
     if(!G.inGame)shadows.frame(temp.filter((o)=>o.userData.fighter||o.userData.tp));
   }finally{
@@ -100,6 +104,7 @@ const mapReady=(async()=>{
     for(const h of Object.values(effects.holes))h.count=Math.min(h.count,h.userData.next);
     renderer.shadowMap.needsUpdate=true;
   }
+  }catch(e){console.warn('warm-up cut short',e);}
   mapShown=true;showcase.ready();window.__warmed=Math.round(performance.now());
 })();
 mapReady.then(()=>{

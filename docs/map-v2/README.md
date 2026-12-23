@@ -809,6 +809,10 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
 - The laptop's speed changes a lot between runs: compare old and new in turn, never single runs.
 - Memory: Chrome's graphics process 2.2 GB and the page 1.1 GB; about 370 pictures, 1.2 GB, are on the card. Fewer or
   smaller pictures would be the next step for small computers. The files are 71 MB; `.glb` files shrink by a quarter with gzip.
+- In the app's own browser pane, a first load: fighter 6.4 s, Play 37.6 s.
+- Another level picked while loading: its shaders are asked for together too (26 s instead of 67 s). An error while
+  preparing only gives a warning; Play still unlocks. `breathe()` uses a message, not a timer, so a tab in the back
+  loads on (tried with timers slowed to one a second and no frames: Play at 22 s).
 - High and Ultra start and play the same way (a first Ultra: Play at 42 s). Found on the way: Ultra's glow (`post.js`) read the
   picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
