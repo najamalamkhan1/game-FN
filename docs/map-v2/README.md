@@ -703,6 +703,27 @@ with its bone weights, so a new fighter needs nothing but the usual `LeftArm`/`L
 fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, changing sides and cost (`MODE=ffa` for no teams),
 `PARTS=people LOOK=<folder>` pictures the fighters (`WHO=dash` only one).
 
+### The guns (2026-12-23)
+
+`public/js/gun_finish.js`. Two faults made them look like toys:
+
+- **Light.** The gun is drawn in a small scene of its own whose camera never turns, so sky and sun were fixed to the gun and no
+  highlight ever moved; a strong even light on top took what shape was left. `GunLight` now turns sky and sun against the player's
+  camera, as in the world. In the shade of the map's walls the sun goes out (one ray in four frames), under a roof the sky dims
+  (one ray a frame, 16 directions in turn), both eased; in the metro a fifth of the sky's light stays so the gun can be read.
+- **Finish.** The packs of the assault rifle, SMG and pistol have a colour picture and no roughness or metal. `tools/mapv2/bake_guns.mjs`
+  makes the maps from that picture into `public/models/fps/finish/` (about 1 MB): steel where edges are worn and scratched, smoother
+  greasy patches, dust in corners, bumps for the SMG and pistol (the rifle has its own). Values per gun: `FINISH` in that script;
+  rerun it after a change. They are files because making them in the browser took 5 s of loading. If one is missing the gun keeps
+  the pack's look. Camo is rubbed off the same edges (`CAMO_WEAR` in `skins.js`). The scope's lens is dark coated glass.
+- The shotgun, sniper rifle and machine gun have maps of their own and only got the light. Others see the same finish on fighters' guns.
+- Cost, Medium, no bots, the gun hidden and shown in turn on one page (rifle, SMG, pistol; five starts): 0.6 ms on average, the SMG
+  up to 2.4. The old guns: about 0, from one usable start. With 9 bots no verdict: Windows' virus scanner and updates took the
+  processor during the runs (the old code swung between 33 and 118 ms). New shaders during a match 0.
+- A first start on Ultra with an empty shader cache takes about 2.5 minutes, old code and new alike (four fresh profiles); later ones
+  30 to 40 s. One Ultra start reported a shader that would not build and hung; not seen again in seven, cause unknown.
+- Looked at: all six guns on Medium and Ultra, sun, shade, metro, seven skins, aiming (SMG), guns in others' hands (Medium, High).
+
 ### Gloves, and guns in the player's skin (2026-12-22)
 
 The pistol already wore the camo of the player's main gun. Gloves did too, and one patch of camo covers a whole hand: white,

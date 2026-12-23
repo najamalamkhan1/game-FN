@@ -3,6 +3,7 @@ import { MAP_BOXES } from '/shared/map.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
+import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
 import { Post } from './post.js';
@@ -67,8 +68,7 @@ const effects = new Effects(scene);
 
 const vmScene = new THREE.Scene();
 const vmCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
-vmScene.add(new THREE.HemisphereLight(0xdfe9f5, 0x9a907d, 2.3));
-const vmSun = new THREE.DirectionalLight(0xfff1dc, 1.6); vmSun.position.set(1, 2, 1); vmScene.add(vmSun);
+const gunLight = new GunLight(vmScene, MAP_BOXES);
 const vmRoot = new THREE.Group(); vmScene.add(vmRoot);
 let vm = null; // { group, muzzle, id }
 const vmMuzzle = new THREE.Object3D(); // sits at the muzzle of the gun in hand
@@ -801,7 +801,7 @@ function frame() {
   else { renderer.clear(); renderer.render(scene, camera); }
   if (G.inGame && G.alive && vm && !window.__fly && !(weaponNow().scope && G.adsT > 0.9)) {
     renderer.clearDepth();
-    vmScene.environment=scene.environment;renderer.render(vmScene, vmCamera);
+    vmScene.environment = scene.environment; gunLight.update(camera, dt); renderer.render(vmScene, vmCamera);
   }
 }
 

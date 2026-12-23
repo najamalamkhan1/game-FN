@@ -34,6 +34,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |
 | Trucks, tankers, trailers: paint, rust, frames, wheels (car covers: `coverWear` in `district.js`) | `public/js/vehicles_v2.js` |
+| Guns: worn steel, dust (maps made by `tools/mapv2/bake_guns.mjs`), the light on the gun in hand | `public/js/gun_finish.js`, `public/models/fps/finish/` |
 | Armbands: blue on friends, red on enemies | `public/js/armband.js` |
 | How others see the pistol held; finger joints of the outfits' hands | `pistol_hold.js`, `fingers.js` in `public/js/` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |

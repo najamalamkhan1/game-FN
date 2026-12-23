@@ -75,6 +75,7 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
     cLum: { value: clothLum(src.map) }, cFab: { value: fab.map }, cFabMean: fab.mean, cGlove: { value: col(GLOVES[skin] ?? 0x2b2c2d) }, cK: { value: 1 / height },
   };
   mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern], CAMO_GUN: KIND[kind] };
+  const wear = kind === 'gun' && src.userData.wearMap; if (wear) mat.defines.CAMO_WEAR = 1; // gun_finish.js: where the steel shows
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\nvoid main() {')
@@ -108,10 +109,13 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
 #if CAMO_GUN == 2
     worn = 0.0;
 #endif
+#if defined(CAMO_WEAR) && defined(USE_METALNESSMAP)
+    worn = max(worn, texture2D(metalnessMap, vMetalnessMapUv).b);            // the paint is rubbed off the edges too
+#endif
     cam = mix(cam, base, worn);
     diffuseColor.rgb = mix(base, cam, cloth * (CAMO_GUN == 2 ? 1.0 : 0.94)); }`); // (gloves: nothing of the green cloth they were)
   };
-  mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}`; // the colours are uniforms: skins of one pattern share a shader
+  mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}${wear ? '_worn' : ''}`; // the colours are uniforms: skins of one pattern share a shader
   mat.needsUpdate = true;
   cache.set(key, mat);
   return mat;

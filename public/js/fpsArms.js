@@ -13,6 +13,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { handFrame } from './pistol_hold.js';
+import { gunFinish } from './gun_finish.js';
 
 const F = (frame) => frame / 30;
 
@@ -69,17 +70,19 @@ export function loadFpsArms() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   loadPromise = Promise.all(Object.entries(FPS_PACKS).map(([id, cfg]) =>
-    loader.loadAsync(`/models/fps/${cfg.file}.glb`).then((g) => {
+    loader.loadAsync(`/models/fps/${cfg.file}.glb`).then(async (g) => {
       const byName = Object.fromEntries(g.animations.map((c) => [c.name, c]));
       const clips = {};
       for (const [k, [name, a, b]] of Object.entries(cfg.clips)) clips[k] = sampleClip(byName[name], a, b, `${id}:${k}`);
       clips.idle = sampleClip(byName[cfg.idle[0]], cfg.idle[1], cfg.idle[1], `${id}:idle`);
+      const maps = new Set();
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
-        const fix = (m) => { m.side = THREE.FrontSide; if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0.4; /* the file says pure metal all over (SMG, pistol): nearly black */ if (m.map) m.map.anisotropy = 4; return m; };
+        const fix = (m) => { m.side = THREE.FrontSide; if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0.4; /* the file says pure metal all over (SMG, pistol): nearly black */ if (m.map) m.map.anisotropy = 4; maps.add(m); return m; };
         o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       });
+      await Promise.all([...maps].map(gunFinish));
       packs.set(id, { scene: g.scene, clips });
     }).catch((e) => console.warn('fps pack failed', id, e)),
   )).then(() => { ready = packs.size > 0; });
