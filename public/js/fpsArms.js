@@ -14,6 +14,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { handFrame } from './pistol_hold.js';
 import { gunFinish } from './gun_finish.js';
+import { armsFinish } from './arms_finish.js';
 
 const F = (frame) => frame / 30;
 
@@ -82,7 +83,7 @@ export function loadFpsArms() {
         const fix = (m) => { m.side = THREE.FrontSide; if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0.4; /* the file says pure metal all over (SMG, pistol): nearly black */ if (m.map) m.map.anisotropy = 4; maps.add(m); return m; };
         o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       });
-      await Promise.all([...maps].map(gunFinish));
+      maps.forEach(armsFinish); await Promise.all([...maps].map(gunFinish));
       packs.set(id, { scene: g.scene, clips });
     }).catch((e) => console.warn('fps pack failed', id, e)),
   )).then(() => { ready = packs.size > 0; });

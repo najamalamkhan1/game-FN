@@ -58,6 +58,19 @@ function pull(a, palmAt, handTurn, weight) {
   a.hand.getWorldQuaternion(pw).invert(); rotate(a.hand, turn.copy(goal).multiply(pw));
 }
 
+// Long guns: the animation brings the left hand near the fore-end, this brings its palm there (4 to 10 cm). It keeps
+// its own turn. Returns how far the hand is on (0..1): the fingers close with it.
+export function holdFore(model, h, gun, { alive, reloading, dt }) {
+  h.fore = (h.fore || 0) + ((alive && !reloading ? 1 : 0) - (h.fore || 0)) * (1 - Math.exp(-dt * 12));
+  if (h.fore < 0.01) return h.fore;
+  gun.updateWorldMatrix(true, false);
+  h.l.was[0].copy(h.l.upper.quaternion); h.l.was[1].copy(h.l.fore.quaternion); h.l.was[2].copy(h.l.hand.quaternion);
+  h.r.was[0].copy(h.r.upper.quaternion); h.r.was[1].copy(h.r.fore.quaternion); h.r.was[2].copy(h.r.hand.quaternion); h.posed = true;
+  h.l.hand.getWorldQuaternion(hq).multiply(aim.copy(h.l.frame).invert());
+  pull(h.l, gun.localToWorld(palmL.copy(gun.userData.leftGrip)), hq, h.fore);
+  return h.fore;
+}
+
 const palmR = V(), palmL = V(), face = Q(), aim = Q(), hq = Q(), mid = V(), X = new THREE.Vector3(1, 0, 0);
 // `grip`: the pack's hands in the gun's own space { right, left (turns), leftAt }. `two`: the left hand too (not while reloading)
 export function holdPistol(model, h, grip, gun, { alive, two, firing, dt }) {

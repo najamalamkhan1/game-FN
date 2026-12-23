@@ -65,7 +65,7 @@ function weave() {
   return cloth;
 }
 const mats = {};
-const COLORS = { friend: 0x2a66d8, enemy: 0xc9261d };
+const COLORS = { friend: 0x2c5cb4, enemy: 0xb02a20 };
 function bandMaterial(side) { // a trace of its own light, so the colour is still read in the shade
   return (mats[side] ??= new THREE.MeshStandardMaterial({ name: 'armband', color: COLORS[side], map: weave(), roughness: 0.9, metalness: 0, emissive: COLORS[side], emissiveIntensity: 0.12, emissiveMap: weave() }));
 }

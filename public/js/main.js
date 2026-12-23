@@ -3,6 +3,7 @@ import { MAP_BOXES } from '/shared/map.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
+import { wearSleeve } from './arms_finish.js';
 import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
@@ -586,6 +587,7 @@ function buildViewmodel() {
   if (fpsArmsReady()) {
     const fv = armsFor(G.weapon, skinFor(G.primary)); // the gun in the fighter's camo
     if (fv) {
+      wearSleeve(fv.model, fighterOf(G.primary), skinFor(G.primary)); // the fighter's own sleeves
       fv.holder.visible = true; vmRoot.add(fv.holder);
       fv.holder.add(vmMuzzle);
       vmMuzzle.position.copy(fv.muzzle);

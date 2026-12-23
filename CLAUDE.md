@@ -36,7 +36,8 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Trucks, tankers, trailers: paint, rust, frames, wheels (car covers: `coverWear` in `district.js`) | `public/js/vehicles_v2.js` |
 | Guns: worn steel, dust (maps made by `tools/mapv2/bake_guns.mjs`), the light on the gun in hand | `public/js/gun_finish.js`, `public/models/fps/finish/` |
 | Armbands: blue on friends, red on enemies | `public/js/armband.js` |
-| How others see the pistol held; finger joints of the outfits' hands | `pistol_hold.js`, `fingers.js` in `public/js/` |
+| Fighters' clothes: dust, grime, folds, skin (rerun `tools/mapv2/bake_people.mjs` after an outfit .glb changes); the player's own sleeves and gloves | `cloth.js`, `arms_finish.js` in `public/js/`, `public/models/local/worn_*.bin` |
+| How others see guns held (pistol, and the left hand on long guns); finger joints of the outfits' hands | `pistol_hold.js`, `fingers.js` in `public/js/` |
 | Blender build scripts (Blender 4.5, headless) | `tools/blender/build_mapv2_*.py` |
 | Build pipeline, validator, decal generator, headless screenshots | `tools/mapv2/` |
 

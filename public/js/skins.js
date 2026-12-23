@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { CAMOS } from '/shared/skins.js';
 import { photo } from './photo_tex.js';
+import { WORN_VERT, WORN_FRAG, ROUGH } from './cloth.js';
+import { gloveOf } from './arms_finish.js';
 
 const PATTERN = { blots: 0, digital: 1, tiger: 2 };
 // Gloves are too small for a camo pattern (one patch covers a hand: white, blue or green hands), and real ones are plain:
@@ -76,11 +78,12 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
   };
   mat.defines = { ...(mat.defines || {}), CAMO_PATTERN: PATTERN[def.pattern], CAMO_GUN: KIND[kind] };
   const wear = kind === 'gun' && src.userData.wearMap; if (wear) mat.defines.CAMO_WEAR = 1; // gun_finish.js: where the steel shows
+  const worn = kind === 'cloth' && src.userData.worn; if (worn) mat.defines.CAMO_WORN = 1; // cloth.js: dust and grime over the pattern
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCamo = position * cK; vCamoN = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${GLSL}\nvoid main() {`)
+    sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\n${worn ? WORN_VERT : ''}\nvoid main() {`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCamo = position * cK; vCamoN = normal;' + (worn ? ' vWorn = worn;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${GLSL}${worn ? WORN_FRAG : ''}\nvoid main() {`).replace('#include <roughnessmap_fragment>', worn ? ROUGH : '#include <roughnessmap_fragment>')
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec3 base = diffuseColor.rgb, s = pow(max(base, vec3(0.0)), vec3(1.0 / 2.2));
     float skin = smoothstep(0.08, 0.14, s.r - s.g) * smoothstep(0.08, 0.14, s.r - s.b) * smoothstep(0.3, 0.38, s.r);
@@ -113,9 +116,13 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
     worn = max(worn, texture2D(metalnessMap, vMetalnessMapUv).b);            // the paint is rubbed off the edges too
 #endif
     cam = mix(cam, base, worn);
-    diffuseColor.rgb = mix(base, cam, cloth * (CAMO_GUN == 2 ? 1.0 : 0.94)); }`); // (gloves: nothing of the green cloth they were)
+    diffuseColor.rgb = mix(base, cam, cloth * (CAMO_GUN == 2 ? 1.0 : 0.94));
+#ifdef CAMO_WORN
+    diffuseColor.rgb = wornCloth(diffuseColor.rgb, skin, 1.0, clamp(cf3(vCamo * 21.0) * 1.6 - 0.3, 0.0, 1.0));
+#endif
+  }`); // (gloves: nothing of the green cloth they were)
   };
-  mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}${wear ? '_worn' : ''}`; // the colours are uniforms: skins of one pattern share a shader
+  mat.customProgramCacheKey = () => `camo_${def.pattern}_${kind}${wear ? '_worn' : ''}${worn ? '_cloth' : ''}`; // the colours are uniforms: skins of one pattern share a shader
   mat.needsUpdate = true;
   cache.set(key, mat);
   return mat;
@@ -151,7 +158,7 @@ export function applyGunSkin(root, skin) {
     const swap = (m) => {
       const n = m.name || '';
       if (KEEP.test(n) || !size.get(m) || m.userData.camo) return m;
-      const c = camoMaterial(m, skin, ARMS.test(n) ? size.get(m) * 2.5 : size.get(m), ARMS.test(n) ? 'glove' : 'gun');
+      const c = m.name === 'Glove_D' ? gloveOf(m, GLOVES[skin] ?? 0x2b2c2d) : camoMaterial(m, skin, ARMS.test(n) ? size.get(m) * 2.5 : size.get(m), ARMS.test(n) ? 'glove' : 'gun');
       c.userData.camo = true;
       return c;
     };

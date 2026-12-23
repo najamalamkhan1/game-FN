@@ -725,6 +725,25 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   30 to 40 s. One Ultra start reported a shader that would not build and hung; not seen again in six more starts, cause unknown. (Another was cut off by the test's own 100 s limit.)
 - Looked at: all six guns on Medium and Ultra, sun, shade, metro, seven skins, aiming (SMG), guns in others' hands (Medium, High).
 
+### The fighters and the player's own arms (2026-12-23)
+
+- **Worn clothes** (`public/js/cloth.js`). The outfits were clean and evenly lit. Now there is shade in folds and
+  under pouches, dust from the boots up and on knees and elbows, grime on cuffs, hands and neck, rubbed edges, a
+  weave close by, and skin that is not one even pink. Where it goes is worked out beforehand from the model's shape:
+  `node tools/mapv2/bake_people.mjs` (12 s) writes `public/models/local/worn_<name>.bin`, four bytes per vertex in
+  the order of the .glb, so **rerun it whenever an outfit .glb changes** (a file of the wrong length is ignored). The
+  camo skins wear the same dirt over their pattern. All levels, Low too.
+- **Both hands on long guns** (`holdFore` in `pistol_hold.js`): the left palm was 1 to 10 cm from the fore-end with
+  the fingers stretched; it is on it now, and both hands close. Not while reloading (left) or dead.
+- **The player's arms** (`public/js/arms_finish.js`) with the rifle, SMG and pistol: the forearm wears the sleeve of
+  the fighter played (default or camo; Breach's are rolled up), skin has pores, hair and dirt, gloves are worn
+  leather. The other three guns' arms had sleeves and maps of their own and are unchanged.
+- **Armbands** are a little duller, dyed cloth instead of plastic.
+- **Cost**, Medium, old and new changed every 12 frames on one page: five fighters at 3 m 32.9 ms plain, 32.6 worn;
+  one filling the screen 31.8 and 31.4; arms with the SMG 27.2 and 27.3. That is nothing measurable. Bots match:
+  old and new alike, new shaders 0.
+- `PARTS=hold` of `bench_match.mjs` takes several guns in one go (`GUN=ar,smg,lmg`) and shows the left hand.
+
 ### Gloves, and guns in the player's skin (2026-12-22)
 
 The pistol already wore the camo of the player's main gun. Gloves did too, and one patch of camo covers a whole hand: white,

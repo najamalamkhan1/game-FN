@@ -15,9 +15,10 @@ const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)
 
 import {dress} from './retarget.js';
 import {applySkin} from './skins.js';
+import {wornOutfit} from './cloth.js';
 import {addBands} from './armband.js';
 import {curl} from './fingers.js';
-import {pistolArms,restArms,holdPistol} from './pistol_hold.js';
+import {pistolArms,restArms,holdPistol,holdFore} from './pistol_hold.js';
 const skins=new Map();
 const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
@@ -30,6 +31,7 @@ export function loadCharacters() {
   loader.setMeshoptDecoder(MeshoptDecoder);
   const jobs = [...new Set(Object.values(outfits))].map(async name=>{
     const gltf=await loader.loadAsync('/models/local/'+name+'.glb');
+    await wornOutfit(gltf.scene,name.slice(3)).catch((e)=>console.warn('worn look failed',name,e)); // dust, grime, folds (cloth.js)
     skins.set(name,gltf.scene);
   });
   for (const [id, file] of Object.entries(CHARACTER_FILES)) {
@@ -214,7 +216,6 @@ export function poseCharacter(model, state, gun) {
   if (c.pistol) restArms(c.pistol);
   c.mixer.update(dt);
   if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
-  close(c, 0, 0);
   if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm
   if (gun && gun.userData.leftGrip && c.rightHand && c.leftHand) {
@@ -238,8 +239,11 @@ export function poseCharacter(model, state, gun) {
     gun.quaternion.copy(qA);
     gun.position.copy(vA);
     gun.scale.setScalar(1);
+    const on = c.pistol ? holdFore(model, c.pistol, gun, state) : 0; c.grip = (c.grip ?? 0) + ((state.alive ? 1 : 0) - (c.grip ?? 0)) * (1 - Math.exp(-dt * 12));
+    if (c.fingers) { curl(c.fingers.Right, 0.95 * c.grip, 1.15 * c.grip); curl(c.fingers.Left, 1.0 * on, 1.15 * on); }
     return;
   }
+  close(c, 0, 0);
   // gun: its handle in the right palm, the barrel passing through the left palm
   if (gun && c.rightHand && c.leftHand) {
     model.updateMatrixWorld(true);
