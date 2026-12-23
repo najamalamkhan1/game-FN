@@ -755,10 +755,12 @@ daylight coming in at the two mouths and gone about 10 m further in, the stutter
 - the two stairwells (`inWell`), darker the deeper one goes, so the mouth is no longer a black hole in a sunlit wall;
 - fighters and the guns they hold (`underground`, called in `fitFighter`). They were lit by the yard's sun down there and
   glowed. They get a little more light than the walls, so an enemy is still seen with the tube out; the same on all levels.
+  The gun in the player's own hands shares these materials, but its scene has a camera at 0, 0, 0; the patch does nothing there.
+- Graffiti, creepers and weeds in the station are instances: they are lit where each stands (before, all as if at the map's origin).
 
 To compare pictures hold the tube still: `window.__tube = 1` (on) or `0` (off) in the console.
 Seen on Low, Medium, High and Ultra. Cost, old and new frame about on Medium: the platform about 2 ms dearer (1.7 to 2.8 in
-the last three runs, 32 -> 30 fps), the stairs level. In a match with bots about 38 fps down there, no shader built late.
+four runs, 32 -> 30 fps), the stairs level. In a match with bots about 40 fps down there, no shader built late.
 
 ### Soot and shell hits on the walls (2026-12-23)
 

@@ -35,6 +35,8 @@ export function inWell(mat) {
 }
 
 // Fighters and the guns they hold: lit by the map's sun and sky, also down there, where they glowed like cut-out paper.
+// The gun in the player's own hands shares these materials but has a scene of its own, its camera at 0, 0, 0: left alone
+// (GunLight in gun_finish.js lights it).
 // A little more than the station itself gets, so nobody is invisible (all graphics levels alike).
 export function underground(root) {
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) {
@@ -43,11 +45,12 @@ export function underground(root) {
     const patch = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => { patch.call(m, sh, r); Object.assign(sh.uniforms, stationUni);
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${STATION_GLSL}void main() {`).replace('#include <opaque_fragment>', `{ ${HERE}
-    if (wP.y < 0.0) { vec3 k = min(stationLight(wP, inverseTransformDirection(normal, viewMatrix)) * 1.1 + 0.19, vec3(1.25));
+    if (wP.y < 0.0 && cameraPosition.y != 0.0) { vec3 k = min(stationLight(wP, inverseTransformDirection(normal, viewMatrix)) * 1.1 + 0.19, vec3(1.25));
       if (abs(wP.z) > 22.0) k = vec3(wellLight(wP.y));
       vec3 c = outgoingLight - totalEmissiveRadiance; // (lit by a warm sun that is not there: the warmth is taken out)
       float l = dot(c, vec3(0.3, 0.59, 0.11)); if (abs(wP.z) <= 22.0) k *= 1.15 / (1.0 + 1.3 * l);  // white snow clothes do not shine in the dark
-      outgoingLight = mix(vec3(l), c * vec3(0.92, 0.97, 1.16), 0.7) * k + totalEmissiveRadiance * max(k, vec3(0.5)); } }
+      outgoingLight = mix(vec3(l), c * vec3(0.92, 0.97, 1.16), 0.7);
+      outgoingLight = mix(c, outgoingLight, smoothstep(0.0, 2.5, -wP.y)) * k + totalEmissiveRadiance * max(k, vec3(0.5)); } }
 #include <opaque_fragment>`); };
     m.customProgramCacheKey = () => 'under_' + key; m.needsUpdate = true;
   } });

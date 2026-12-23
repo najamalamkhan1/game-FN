@@ -463,6 +463,11 @@ function flickerTube(g, x, z) {
 }
 
 // the station in the dark: what its baked texture shows, in the light that gets there (station_light.js)
+const PLACE = `{ mat4 at = modelMatrix;
+#ifdef USE_INSTANCING
+  at = at * instanceMatrix;  // weeds and creepers: each where it stands
+#endif
+  vDarkW = (at * vec4(transformed, 1.0)).xyz; vDarkN = mat3(at) * normal; }`;
 function darkStation(mat, uni) {
   mat.userData.lit = true;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
@@ -470,8 +475,8 @@ function darkStation(mat, uni) {
     if (prev) prev.call(mat, sh, r);
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDarkW;\nvarying vec3 vDarkN;\nvoid main() {')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDarkN = mat3(modelMatrix) * normal;');
-    if (!/vDarkW = /.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader.replace(/}\s*$/, '  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDarkN = mat3(modelMatrix) * normal;\n}');
+      .replace('#include <fog_vertex>', `#include <fog_vertex>\n  ${PLACE}`);
+    if (!/vDarkW = /.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader.replace(/}\s*$/, `  ${PLACE}\n}`);
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vDarkW;
 varying vec3 vDarkN;
 ${STATION_GLSL}void main() {`).replace('#include <opaque_fragment>', `{ float lum = dot(outgoingLight, vec3(0.55, 0.35, 0.1)); // baked under a red lamp: the red channel is the one that shows how light a thing is
@@ -480,7 +485,7 @@ ${STATION_GLSL}void main() {`).replace('#include <opaque_fragment>', `{ float lu
     outgoingLight *= stationLight(vDarkW, normalize(vDarkN)); }
 #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => prevKey + '_dark';
+  mat.customProgramCacheKey = () => prevKey + '_dark2';
   mat.needsUpdate = true;
 }
 
