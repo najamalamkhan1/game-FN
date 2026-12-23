@@ -762,7 +762,7 @@ The animations are made for rifles. With the pistol the left hand stayed 20 cm o
 to the right. `public/js/pistol_hold.js` now turns both arms after the animation: palms on the gun, turned like the hands of its
 first-person pack, barrel straight ahead, a small kick on a shot; while reloading the left hand leaves it, and in death it stays
 in the right hand. The outfits' hands were one stiff piece; `public/js/fingers.js` gives each two joints across the four fingers.
-Only the pistol closes them so far: with the other guns the left hand is still open, 4 to 13 cm from its grip.
+(The other guns' hands close too since 2026-12-23: "The fighters and the player's own arms".)
 Crouched and walking, the head bends to where the gun is, so the gun is held up to 14 cm lower there. A rifle taken after the pistol
 is held exactly as before. Cost 0.12 ms for each fighter holding a pistol; match frame rate the same.
 `GUN=pistol STATE='{"crouch":true}' PARTS=hold LOOK=<folder>` in `bench_match.mjs` pictures all five in plain light and prints how far the left
