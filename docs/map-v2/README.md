@@ -781,7 +781,7 @@ four runs, 32 -> 30 fps), the stairs level. In a match with bots about 40 fps do
 
 ### What is not drawn (2026-12-23)
 
-`public/js/unseen.js`, called round the drawing of the scene in `main.js`. The look is the same to the pixel; the card gets about half the
+`public/js/unseen.js`, called round the drawing of the scene in `main.js`. The look stays the same; the card gets about half the
 triangles in the yard (1.6 M to 0.85 M) and a fifth in the metro (1.65 M to 0.36 M).
 
 - Below the street the yard shows only through the stairwells; the rest of it is not sent.
@@ -795,13 +795,14 @@ triangles in the yard (1.6 M to 0.85 M) and a fifth in the metro (1.65 M to 0.36
 
 A new decoration needs nothing: static meshes are found by themselves after `world.ready`. A mesh that MOVES must have
 `frustumCulled = false`, or be added to the scene later (as fighters, guns and effects are), or it vanishes at its old place.
-Checked by comparing pictures with and without it from 506 random places (yard, stairs, platform, up to 7.5 m high; Medium and Ultra):
-no pixel differs. `bench.mjs`, `shots.mjs` and `render-test.mjs` draw the same way as the game.
+Check: `node tools/mapv2/check_unseen.mjs` (about a minute). It looks for holes in the `SOLID` walls and compares pictures (800x450) with
+and without the cut from random places: none differed in over 900, on Medium and Ultra. Run it after a change of collision, factory,
+hall or metro stairs. `SOLID`, `OPEN` and `DOOR` belong to this map: another map needs its own. `bench.mjs`, `shots.mjs` and `render-test.mjs` draw the same way as the game.
 
 **Ultra on slow cards.** The adaptive resolution may now go down to Medium's (1440x810 on a 1080p screen) and smooths edges with 2
 samples there; below 24 fps it goes there in one step. A fast card stays at full size.
 
-Match with 9 bots, Intel UHD 620, before and after (`bench_match.mjs`):
+Match with 9 bots, Intel UHD 620, before and after (`bench_match.mjs`, one run each at 1440x900, a laptop whose speed varies):
 
 | | yard | yardWest | centre | metro |
 |---|---|---|---|---|

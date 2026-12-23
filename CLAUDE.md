@@ -53,6 +53,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/`.
 - Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
 - Match with bots, freezes, shaders built too late: `node tools/mapv2/bench_match.mjs` (README, "A match with bots").
+- After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git
