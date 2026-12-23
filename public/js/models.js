@@ -104,7 +104,7 @@ export const OUTFITS = {
 
 export function makePlayer(color, fighter = 'sarge', skin = 'default') {
   // rigged, animated character when it has loaded
-  const ch = makeCharacter(fighter, false, skin);
+  const ch = makeCharacter(fighter, skin);
   if (ch) {
     ch.userData = { ...ch.userData, gunId: null, gun: null, fighter, skin, walk: 0 };
     return ch;

@@ -874,6 +874,9 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
 | Later loads: real fighter in the lobby | about 13 to 19 s (boxes before) | 6 to 8 s |
 
 - The laptop's speed changes a lot between runs: compare old and new in turn, never single runs.
+- The fighters' Mixamo bodies were loaded but never seen (the Higgsfield outfits are): `public/models/characters/<fighter>.glb` now
+  holds only their bones (`tools/mapv2/bones_only.mjs`), 4.1 MB to 57 KB. The outfits stand the same in 30 poses (0.01 mm). On this
+  computer the lobby's fighter does not come measurably sooner (old 10.0, 9.8 s; new 8.6, 11.6 s); a slow line saves the 4 MB.
 - Memory: Chrome's graphics process 2.2 GB and the page 1.1 GB; about 370 pictures, 1.2 GB, are on the card. Fewer or
   smaller pictures would be the next step for small computers. The files are 71 MB; `.glb` files shrink by a quarter with gzip.
 - In the app's own browser pane, a first load: fighter 6.4 s, shaders built (Play unlocks there now) 28.3 s, all done 37.6 s.

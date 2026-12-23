@@ -654,7 +654,7 @@ function buildViewmodel() {
   }
   // Deadshot-style hands: the player's own rigged fighter, cut by a clipping plane so only
   // what is in front of the camera (arms, gloves, gun) is drawn.
-  const rig = weaponModelsReady() ? makeCharacter(fighterOf(G.primary),true) : null;
+  const rig = weaponModelsReady() ? makeCharacter(fighterOf(G.primary), skinFor(G.primary)) : null;
   if (rig) {
     const clipMats = (root, armsOnly) => root.traverse((o) => {
       if (!o.isMesh) return;

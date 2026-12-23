@@ -11,6 +11,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 export const CHARACTER_FILES = { sarge: 'sarge', dash: 'dash', atlas: 'atlas', breach: 'breach', whisper: 'whisper' };
 const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight', 'jump', 'death', 'fire', 'reload'];
 const HEIGHT = 1.8;
+// The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
+const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
 import {dress} from './retarget.js';
@@ -41,11 +43,8 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
   for (const [id, file] of order(Object.entries(CHARACTER_FILES), (e) => e[0])) {
     jobs.push(early(id, loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
       const scene = g.scene;
-      scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
       scene.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(scene, true);
-      const h = box.max.y - box.min.y || 1;
-      templates.set(id, { scene, scale: HEIGHT / h, offsetY: -box.min.y });
+      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: -BODY[id][1] });
     }).catch((e) => console.warn('character failed', id, e))));
   }
   for (const a of ANIMS) {
@@ -103,13 +102,13 @@ function findBone(root, part) {
 }
 
 // Returns a Group facing -Z with userData.char, or null if not loaded yet.
-export function makeCharacter(fighter,arms=false,skin='default') {
+export function makeCharacter(fighter,skin='default') {
   const t = templates.get(fighter);
-  if (!t || !charactersReady()) return null;
+  if (!t || !charactersReady() || !skins.has(outfits[fighter])) return null; // (without its outfit nothing would be seen)
   const inner = SkeletonUtils.clone(t.scene);
   const outfit=skins.get(outfits[fighter]);
   let bands=[],fingers=null;
-  if(outfit&&!arms){const worn=dress(inner,outfit);fingers=worn.userData.fingers;bands=addBands(outfit,worn);if(skin!=='default')applySkin(worn,skin);} // camo skin (skins.js)
+  const worn=dress(inner,outfit);fingers=worn.userData.fingers;bands=addBands(outfit,worn);if(skin!=='default')applySkin(worn,skin); // camo skin (skins.js)
   inner.scale.setScalar(t.scale);
   inner.position.y = t.offsetY * t.scale;
   inner.rotation.y = Math.PI; // Mixamo faces +Z, the game faces -Z
