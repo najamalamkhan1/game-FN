@@ -52,6 +52,8 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
       const clip = g.animations[0];
       if (!clip) return;
       clip.name = a;
+      const way = clip.tracks.find((t) => /Hips\.position$/.test(t.name))?.values; // how far a pair of steps goes
+      if (way) stride[a] = Math.hypot(way.at(-3) - way[0], way.at(-1) - way[2]);
       // the game moves the player; keep the hips in place (only death keeps its drop)
       if (a !== 'death') clip.tracks = clip.tracks.filter((t) => !/Hips\.position$/.test(t.name));
       clips[a] = clip;
@@ -67,7 +69,7 @@ export function charactersReady() { return templates.size > 0 && clips.idle && c
 // Mixamo names bones "mixamorig:Hips", "mixamorig1:Hips", "mixamorig9:Hips"... per character.
 // Rename tracks to this character's bones and split them into lower / upper body variants.
 const baseName = (n) => n.replace(/^mixamorig\d*:?/, '');
-const retargeted = new Map();
+const retargeted = new Map(), chests = new Map();
 function clipsFor(fighter, inner) {
   if (retargeted.has(fighter)) return retargeted.get(fighter);
   const bones = new Map();
@@ -133,8 +135,9 @@ export function makeCharacter(fighter,skin='default') {
   const death = act('death', true);
   const c = {
     mixer, lower, upper, death, inner, bands, fingers,
-    curLower: 'idle', curUpper: 'aim', dead: false,
-    weights: new Map(),
+    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, armsUp: 1, feet: null, turned: new Map(),
+    hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'),
+    arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
     rightHand: findBone(inner, 'RightHand'),
     leftHand: findBone(inner, 'LeftHand'),
     rightKnuckle: findBone(inner, 'RightHandMiddle1') || findBone(inner, 'RightHandIndex1'),
@@ -142,24 +145,97 @@ export function makeCharacter(fighter,skin='default') {
   };
   c.pistol = pistolArms((n) => findBone(inner, n));
   root.userData.char = c;
+  c.chest = chests.get(fighter);
+  if (!c.chest) { // how the chest is turned standing and crouching (for lean())
+    c.chest = [[lower.crouchIdle, upper.crouchAim], [lower.idle, upper.aim]].map((pair) => {
+      for (const a of pair) setWeight(a, 1); mixer.update(0); root.updateMatrixWorld(true); const q = c.back[2].getWorldQuaternion(new THREE.Quaternion()); for (const a of pair) setWeight(a, 0); return q;
+    }).reverse(); if (allClips) chests.set(fighter, c.chest);
+  }
+  for (const n of MOVES) if (lower[n]) lower[n].timeScale = 0; // (legs() sets their time)
   setWeight(lower.idle, 1); setWeight(upper.aim, 1);
   return root;
 }
 
 function setWeight(a,w){if(a){a.enabled=w>0;a.setEffectiveWeight(w);}}
 
-// Blend smoothly toward the wanted action in one layer
-function blendLayer(c, layer, want, dt, speed = 10) {
-  const k = 1-Math.exp(-dt*speed);
+// Blend smoothly toward the wanted weights in one layer (name -> weight, together 1; none: all fade out)
+function blendLayer(layer, want, k) {
   for (const [name, a] of Object.entries(layer)) {
     if (!a) continue;
-    const target = name === want ? 1 : 0;
+    const target = want[name] || 0;
     const w = a.getEffectiveWeight();
     if(!target && !w){a.enabled=false;continue;}
     a.enabled=true;
     const nw = w + (target - w) * k;
     a.setEffectiveWeight(nw < 0.001 ? 0 : nw);
   }
+}
+const NONE = {};
+
+// ---- legs ----
+// The clips step in four directions. In between (W+D) the hips turn towards the way they go, up to about 60 degrees, and
+// the back turns the same back again, so the chest keeps aiming. The steps go as fast as the ground passes below, and
+// all clips are at the same moment of the step. Slower than PACE steps (pairs a second) they get smaller, not slower.
+const MOVES = ['run', 'runBack', 'runLeft', 'runRight', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight'], stride = {}; // metres per pair of steps
+const PACE = { run: 1.75, crouch: 1 }, TURN = 0.95; // TURN: standing, the feet stay where they are until the body has turned this far (radians)
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
+  const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', long = (stride[crouch ? 'crouchFwd' : 'run'] || 2) * c.size;
+  if (air && c.lower.jump) { if (!c.air) c.lower.jump.time = 0; c.air = true; c.hipTo = 0; blendLayer(c.lower, { jump: 1 }, k); return; }
+  c.air = false; c.low = crouch;
+  let share = speed < 0.25 ? 0 : Math.min(1, speed / (PACE[kind] * long)), way = c.way || 'Fwd';
+  if (share) { // which clip: ahead, back or to a side, each a little beyond its border before it changes
+    const to = Math.atan2(vr, vf), off = Math.abs(to), edge = (at, inside) => at + (inside ? 0.12 : -0.12), side = way === 'Left' || way === 'Right';
+    way = off < edge(0.98, way === 'Fwd') ? 'Fwd' : off > Math.PI - edge(0.98, way === 'Back') ? 'Back' : side && off > 2.9 ? way : to > 0 ? 'Right' : 'Left';
+    c.hipTo = -wrap(to - { Fwd: 0, Back: Math.PI, Left: -Math.PI / 2, Right: Math.PI / 2 }[way]);
+    c.way = way; c.feet = null;
+    c.phase += dt * Math.min(3.4, speed / (long * Math.max(share, 0.3)));
+  } else if (yaw !== undefined) { // standing: small steps once the body has turned too far over the feet
+    c.feet ??= yaw + c.hip; let d = wrap(c.feet - yaw);
+    if (Math.abs(d) > TURN) { c.stepping = true; d = Math.sign(d) * TURN; }
+    if (c.stepping) { d -= Math.sign(d) * Math.min(Math.abs(d), dt * 4.5); share = 0.3; way = d > 0 ? 'Left' : 'Right'; c.phase += dt * 1.8; if (Math.abs(d) < 0.05) c.stepping = false; }
+    c.feet = yaw + d; c.hipTo = c.hip = d;
+  } else c.hipTo = 0;
+  if (fresh) { c.feet = null; c.stepping = false; if (!share) c.hipTo = 0; c.hip = c.hipTo; }
+  c.phase %= 1; c.going += ((c.way && share && speed >= 0.25 ? share : 0) - c.going) * k;
+  for (const n of MOVES) if (c.lower[n]) c.lower[n].time = c.phase * c.lower[n].getClip().duration;
+  blendLayer(c.lower, { [rest]: 1 - share, [kind === 'run' && way === 'Fwd' ? 'run' : kind + way]: share }, k);
+}
+
+// All of it is worked out with the turns of the bones alone, from the hips up: no matrices, it is done for everybody each frame.
+const Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(), AXIS = new THREE.Vector3();
+const face = Q(), base = Q(), at = Q(), chest = Q(), spin = Q(), sway = Q();
+// `at` is the turn of the bone's parent in the world; becomes the bone's own. by: list of [axis, angle] in the world's terms
+function turnBone(c, bone, ...by) { // (what the animation wrote is put back before its next step)
+  let kept = false; spin.copy(at).multiply(bone.quaternion);
+  for (const [axis, angle] of by) if (Math.abs(angle) > 0.002) { if (!kept && !c.turned.has(bone)) c.turned.set(bone, bone.quaternion.clone()); kept = true; spin.premultiply(qB.setFromAxisAngle(axis, angle)); }
+  if (kept) bone.quaternion.copy(at).invert().multiply(spin);
+  at.copy(spin);
+}
+function onChest(c, bone, ...by) { // a bone some way above the chest
+  at.copy(chest); const between = []; for (let b = bone.parent; b && b !== c.back[2]; b = b.parent) between.unshift(b);
+  for (const b of between) at.multiply(b.quaternion); turnBone(c, bone, ...by);
+}
+function lean(model, c, state) {
+  const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
+  c.hip += ((alive ? c.hipTo : 0) - c.hip) * k;
+  c.look += ((alive ? Math.max(-1.2, Math.min(1.2, state.pitch || 0)) : 0) - c.look) * (state.fresh ? 1 : 1 - Math.exp(-dt * 20));
+  c.armsUp += ((alive && !reloading ? 1 : 0.3) - c.armsUp) * k;
+  const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
+  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01) return;
+  model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face);
+  let by = 0;
+  if (calm >= 0.01) { // running sways and turns the chest, and the gun with it: held nearly as when standing, or it points past the target
+    sway.copy(base).multiply(hips.quaternion); for (const b of back) sway.multiply(b.quaternion); // (the hips' turn is taken back below anyway)
+    sway.invert().premultiply(qA.copy(face).multiply(c.chest[c.low ? 1 : 0])); if (sway.w < 0) sway.set(-sway.x, -sway.y, -sway.z, -sway.w);
+    by = 2 * Math.acos(Math.min(1, sway.w)); if (by > 0.003) AXIS.set(sway.x, sway.y, sway.z).normalize(); else by = 0;
+  }
+  at.copy(base); turnBone(c, hips, [UP, c.hip]);
+  // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
+  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i]]));
+  chest.copy(at);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4]);
+  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp]);
 }
 
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vK = new THREE.Vector3();
@@ -185,41 +261,24 @@ export function poseCharacter(model, state, gun) {
       c.dead = true;
       c.death.reset(); c.death.setEffectiveWeight(1); c.death.play();
     }
-    blendLayer(c, c.lower, null, dt, 14);
-    blendLayer(c, c.upper, null, dt, 14);
+    blendLayer(c.lower, NONE, 1 - Math.exp(-dt * 14));
+    blendLayer(c.upper, NONE, 1 - Math.exp(-dt * 14));
   } else {
     if (c.dead) { c.dead = false; if (c.death) c.death.setEffectiveWeight(0); }
-    // lower body
-    let low;
-    const moving = state.speed > 0.8;
-    if (state.air) low = 'jump';
-    else if (state.crouch) {
-      if (!moving) low = 'crouchIdle';
-      else if (Math.abs(state.vf) >= Math.abs(state.vr)) low = state.vf >= 0 ? 'crouchFwd' : 'crouchBack';
-      else low = state.vr >= 0 ? 'crouchRight' : 'crouchLeft';
-    } else if (!moving) low = 'idle';
-    else if (Math.abs(state.vf) >= Math.abs(state.vr) * 0.8) low = state.vf >= 0 ? 'run' : 'runBack';
-    else low = state.vr >= 0 ? 'runRight' : 'runLeft';
-    if (!c.lower[low]) low = state.crouch ? 'crouchIdle' : 'idle';
-    if(low!==c.curLower){
-      const prev=c.lower[c.curLower],next=c.lower[low];
-      if(next&&prev&&moving)next.time=(prev.time/prev.getClip().duration%1)*next.getClip().duration;
-      c.curLower=low;
-    }
-    blendLayer(c,c.lower,low,dt,12);
-    const rate = state.crouch ? state.speed / 3 : state.speed / 5.5;
-    for (const n of ['run', 'runBack', 'runLeft', 'runRight', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight']) if (c.lower[n]) c.lower[n].timeScale = Math.max(0.6, Math.min(1.5, rate));
+    legs(c, state, state.fresh ? 1 : 1 - Math.exp(-dt * 12));
     // upper body
     let up = state.crouch ? 'crouchAim' : 'aim';
     if (state.reloading && c.upper.reload) up = 'reload';
     else if (state.firing && c.upper.fire) up = 'fire';
     if (up === 'reload' && c.curUpper !== 'reload') c.upper.reload.reset();
     c.curUpper = up;
-    blendLayer(c, c.upper, up, dt, 16);
+    blendLayer(c.upper, { [up]: 1 }, state.fresh ? 1 : 1 - Math.exp(-dt * 16));
   }
   if (c.pistol) restArms(c.pistol);
+  for (const [bone, q] of c.turned) bone.quaternion.copy(q); c.turned.clear();
   c.mixer.update(dt);
-  if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
+  lean(model, c, state);
+  if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, look: c.look, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
   if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm
   if (gun && gun.userData.leftGrip && c.rightHand && c.leftHand) {

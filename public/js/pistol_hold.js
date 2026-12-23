@@ -71,9 +71,9 @@ export function holdFore(model, h, gun, { alive, reloading, dt }) {
   return h.fore;
 }
 
-const palmR = V(), palmL = V(), face = Q(), aim = Q(), hq = Q(), mid = V(), X = new THREE.Vector3(1, 0, 0);
+const palmR = V(), palmL = V(), up = Q(), face = Q(), aim = Q(), hq = Q(), mid = V(), X = new THREE.Vector3(1, 0, 0);
 // `grip`: the pack's hands in the gun's own space { right, left (turns), leftAt }. `two`: the left hand too (not while reloading)
-export function holdPistol(model, h, grip, gun, { alive, two, firing, dt }) {
+export function holdPistol(model, h, grip, gun, { alive, look = 0, two, firing, dt }) {
   const k = 1 - Math.exp(-dt * 14);
   h.on += ((alive ? 1 : 0) - h.on) * k; h.left += ((alive && two ? 1 : 0) - h.left) * k;
   h.kick += ((firing ? 1 : 0) - h.kick) * (1 - Math.exp(-dt * (firing ? 40 : 9)));
@@ -81,13 +81,14 @@ export function holdPistol(model, h, grip, gun, { alive, two, firing, dt }) {
   [h.r, h.l].forEach((a) => { a.was[0].copy(a.upper.quaternion); a.was[1].copy(a.fore.quaternion); a.was[2].copy(a.hand.quaternion); }); h.posed = true;
   model.getWorldQuaternion(face);
   h.r.upper.getWorldPosition(mid); h.l.upper.getWorldPosition(palmL); mid.lerp(palmL, 0.5);
-  aim.copy(face).multiply(qw.setFromAxisAngle(X, 0.09 * h.kick)); // a shot lifts it and pushes it back
+  const ahead = up.copy(face).multiply(qw.setFromAxisAngle(X, look)); // up or down, where they look
+  aim.copy(ahead).multiply(qw.setFromAxisAngle(X, 0.09 * h.kick)); // a shot lifts it and pushes it back
   palmR.copy(HOLD); palmR.z += 0.025 * h.kick;
   if (h.head) { // bent forward (crouched and walking) the head comes to where the gun is: hold it lower, under the face
     const above = h.head.getWorldPosition(n).y - mid.y; // standing 11 cm, crouched 8, crouched and walking 4
     palmR.y -= 0.14 * Math.min(1, Math.max(0, (0.085 - above) / 0.03)) * h.on;
   }
-  palmR.applyQuaternion(face).add(mid);
+  palmR.applyQuaternion(ahead).add(mid);
   pull(h.r, palmR, hq.copy(aim).multiply(grip.right), h.on);
   // the gun is in the right hand, wherever that is now (also when the fighter falls)
   h.r.hand.getWorldQuaternion(aim).multiply(hq.copy(h.r.frame).invert()).multiply(hq.copy(grip.right).invert());

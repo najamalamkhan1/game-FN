@@ -887,6 +887,26 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
   picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 
+### How other fighters move (2026-12-24)
+
+`public/js/others_motion.js` (where they are), `legs()` and `lean()` in `characterModels.js` (how they stand), `server/room.js`.
+- Time: every message carries the server's `ts` (when the tick was due) and each player's own time (`at`), so uneven timers and
+  lines no longer show. Others are shown `DELAY` 0.12 s late, on a curve through the points. `INTERP_DELAY` in the server is the same number.
+- Shots: the client sends the moment that was on its screen (`seen`), the server judges by it, within what the ping allows.
+- Nothing may smooth the shown x and z afterwards: the server would look for them elsewhere.
+- Legs: four clips; in between the hips turn up to 60 degrees and the back turns the same back. Steps follow the ground's speed.
+- The chest is held on the target while running; looking up and down bends arms, back and head. Standing, the feet step after a turn.
+- A new clip in a direction needs its real `Hips.position` way: `stride` is read from it.
+
+| | before | after |
+|---|---|---|
+| Feet sliding, run ahead / diagonal | 0.7 / 4.4 to 4.8 m/s | 0.5 / 0.5 to 1.6 m/s |
+| Feet sliding, crouched ahead | 1.7 m/s | 1.6 m/s |
+| Gun swaying while running back | 13 degrees each way | 3 |
+| Shown against judged place of a running bot (median) | 30 to 36 cm | 0 cm |
+| A player at a steady 6.2 m/s over an uneven line (10 to 40 ms), shown as (p5 to p95) | 3.1 to 9.2 m/s | 6.0 to 6.7 m/s |
+| Work per frame for nine fighters in view | 1.1 ms | 2.0 to 2.4 ms |
+
 ### Gloves, and guns in the player's skin (2026-12-22)
 
 The pistol already wore the camo of the player's main gun. Gloves did too, and one patch of camo covers a whole hand: white,

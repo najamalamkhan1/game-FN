@@ -151,7 +151,7 @@ console.log(`with bands ${cost[1].toFixed(2)} ms, without ${cost[0].toFixed(2)} 
       const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(1500, 1500); R.setScissorTest(true); R.outputColorSpace = T.SRGBColorSpace;
       const sc = new T.Scene(); sc.background = new T.Color(0x8a9096); sc.add(new T.HemisphereLight(0xffffff, 0x777777, 2.2)); const sun = new T.DirectionalLight(0xffffff, 2); sun.position.set(-2, 3, -2); sc.add(sun);
       ['sarge', 'dash', 'atlas', 'breach', 'whisper'].forEach((f, row) => {
-        const m = C.makeCharacter(f, false, 'default'), g = F.makeTpGun(id); m.add(g); sc.add(m); for (let i = 0; i < 90; i++) C.poseCharacter(m, { speed: 0, vf: 0, vr: 0, alive: true, air: false, firing: false, dt: .016, ...state }, g);
+        const m = C.makeCharacter(f, 'default'), g = F.makeTpGun(id); m.add(g); sc.add(m); for (let i = 0; i < 90; i++) C.poseCharacter(m, { speed: 0, vf: 0, vr: 0, alive: true, air: false, firing: false, dt: .016, ...state }, g);
         m.updateMatrixWorld(true); const h = g.position;
         [[1.6, -.9, 1.25, 0], [1.6, 1.5, 1.25, 0], [.5, -2.1, h.y, 2], [.55, 1.4, h.y, 1], [.42, .45, h.y, 2]].forEach(([d, turn, y, near], col) => { // from the front left, the right, then close by
           const cam = new T.PerspectiveCamera(near ? 45 : 50, 1, .02, 20), at = near === 2 ? m.userData.char.leftHand.getWorldPosition(new T.Vector3()) : near ? h.clone() : new T.Vector3(0, y, -.1); cam.position.set(at.x + Math.sin(turn) * d, at.y + d * .12, at.z - Math.cos(turn) * d); cam.lookAt(at);

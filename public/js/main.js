@@ -11,6 +11,7 @@ import { underground } from './station_light.js';
 import { Post } from './post.js';
 import { packPictures } from './small_tex.js';
 import { letGo } from './picture_files.js';
+import { heard, seen as seenAt, where } from './others_motion.js';
 import { LiveShadows } from './live_shadows.js';
 import { createHurt } from './hurt.js';
 import { buildWorld } from './world.js';
@@ -270,10 +271,10 @@ function updateRoomBadge() {
 // ---------------- snapshots / remote players ----------------
 function onSnap(m) {
   G.lastSnap = m;
-  const t = nowS();
+  heard(nowS(), m.ts);
   const seen = new Set();
   for (const e of m.p) {
-    const [id, x, y, z, yaw, pitch, flags, hp, weapon] = e;
+    const [id, x, y, z, yaw, pitch, flags, hp, weapon, age] = e;
     seen.add(id);
     if (id === myId) {
       if (G.alive) G.hp = hp;
@@ -281,7 +282,8 @@ function onSnap(m) {
     }
     let r = G.remotes.get(id);
     if (!r) r = createRemote(id);
-    r.buf.push({ t, x, y, z, yaw, pitch, alive: !!(flags & 1), crouch: !!(flags & 2), ads: !!(flags & 4), reload: !!(flags & 8), weapon, hp });
+    const t = m.ts - (age || 0) / 1000; if (r.buf.length && r.buf.at(-1).t >= t) r.buf.pop(); // (nothing new from them: the same moment again)
+    r.buf.push({ t, x, y, z, yaw, pitch, air: !!(flags & 16), alive: !!(flags & 1), crouch: !!(flags & 2), ads: !!(flags & 4), reload: !!(flags & 8), weapon, hp });
     if (r.buf.length > 30) r.buf.shift();
   }
   for (const [id, r] of G.remotes) if (!seen.has(id)) { scene.remove(r.model); G.remotes.delete(id); }
@@ -298,7 +300,7 @@ function createRemote(id) {
   const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
   const model = makePlayer(playerColor(team, id), fighter, skin);
   setBand(model, sideOf(team)); fitFighter(model); scene.add(model);
-  const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, lastPos: new THREE.Vector3(), speed: 0 };
+  const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, speed: 0, fresh: true };
   G.remotes.set(id, r);
   refreshRemoteTag(r);
   return r;
@@ -343,31 +345,26 @@ function occluded(x,y,z){
   return false;
 }
 const viewVolume=new THREE.Frustum(), viewMatrix=new THREE.Matrix4(),actorBounds=new THREE.Sphere(new THREE.Vector3(),1.8);
+const spot={};
 function updateRemotes(dt) {
   camera.updateMatrixWorld();
   viewVolume.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  const rt = nowS() - 0.1;
+  const rt = G.seen = seenAt(G.frameAt); // (the moment of the picture: a shot is judged by it)
   for (const r of G.remotes.values()) {
     const b = r.buf;
     if (!b.length) continue;
-    let a = b[0], c = b[b.length - 1];
-    for (let i = b.length - 1; i > 0; i--) { if (b[i - 1].t <= rt) { a = b[i - 1]; c = b[i]; break; } }
-    const k = c.t > a.t ? Math.max(0, Math.min(1, (rt - a.t) / (c.t - a.t))) : 1;
-    const x = a.x + (c.x - a.x) * k, y = a.y + (c.y - a.y) * k, z = a.z + (c.z - a.z) * k;
+    const { a, c, k, x, y, z, vx, vz } = where(b, rt, spot);
     const yaw = a.yaw + angDiff(c.yaw, a.yaw) * k;
     const m = r.model;
-    const idt = Math.max(dt, 1e-3);
-    const jumped=r.lastPos.distanceToSquared(tmpV.set(x,y,z))>9;
-    const vx=jumped?0:(x-r.lastPos.x)/idt, vz=jumped?0:(z-r.lastPos.z)/idt, vy=jumped?0:(y-r.lastPos.y)/idt;
-    const kk = Math.min(1, dt * 10);
+    const kk = 1 - Math.exp(-dt * 14);
     r.vx = (r.vx || 0) + (vx - (r.vx || 0)) * kk;
     r.vz = (r.vz || 0) + (vz - (r.vz || 0)) * kk;
-    r.vy = (r.vy || 0) + (vy - (r.vy || 0)) * kk;
     r.speed = Math.hypot(r.vx, r.vz);
-    r.lastPos.set(x, y, z);
     const snap=m.position.distanceToSquared(tmpV.set(x,y,z))>9;
-    m.position.lerp(tmpV,snap?1:1-Math.exp(-dt*25));
-    m.rotation.y += angDiff(yaw,m.rotation.y)*(snap?1:1-Math.exp(-dt*18));
+    r.airFor = c.air ? (r.airFor || 0) + dt : 0; // (a stair is a moment in the air, not a jump)
+    // exactly where the server will look for them; only the height of a stair is softened
+    m.position.set(x, snap || r.airFor > .1 || Math.abs(y - m.position.y) > .6 ? y : m.position.y + (y - m.position.y) * (1 - Math.exp(-dt * 18)), z);
+    m.rotation.y += angDiff(yaw,m.rotation.y)*(snap?1:1-Math.exp(-dt*30));
     actorBounds.center.set(x,y+.95,z);
     const separated=(camera.position.y<-.8&&Math.abs(camera.position.z)<20&&y>=0)||
        (camera.position.y>.5&&y<-3.5&&Math.abs(z)<20&&Math.abs(camera.position.x-6)>5);
@@ -375,6 +372,7 @@ function updateRemotes(dt) {
       m.visible=false;
       if(c.alive)r.deadAt=0;
       else r.deadAt ||= nowS();
+      r.fresh=true;
       continue;
     }
     if (m.userData.gunId !== c.weapon) { setPlayerGun(m, c.weapon); fitFighter(m); }
@@ -382,9 +380,10 @@ function updateRemotes(dt) {
     const vf = -(r.vx * Math.sin(yaw) + r.vz * Math.cos(yaw));
     const vr = r.vx * Math.cos(yaw) - r.vz * Math.sin(yaw);
     posePlayer(m, {
-      speed: r.speed, vf, vr, crouch: c.crouch, pitch: c.pitch, dt, alive: c.alive,
-      air: Math.abs(r.vy) > 2.2, reloading: c.reload, firing: nowS() - (r.lastShot || 0) < 0.3,
+      speed: r.speed, vf, vr, yaw: m.rotation.y, fresh: r.fresh || snap, crouch: c.crouch, pitch: a.pitch + (c.pitch - a.pitch) * k, dt, alive: c.alive,
+      air: r.airFor > .1, reloading: c.reload, firing: nowS() - (r.lastShot || 0) < 0.3,
     });
+    r.fresh = false;
     m.visible = c.alive || (nowS() - (r.deadAt || 0) < 3);
     if (!c.alive && !r.deadAt) r.deadAt = nowS();
     if (c.alive) r.deadAt = 0;
@@ -564,7 +563,7 @@ function tryFire() {
     dirs.push(dirFromAngles(yaw + Math.cos(a) * r, pitch + Math.sin(a) * r).map((v) => Math.round(v * 10000) / 10000));
   }
   const o = camera.position;
-  send({ t: 'shoot', weapon: G.weapon, o: [o.x, o.y, o.z], d: dirs });
+  send({ t: 'shoot', weapon: G.weapon, o: [o.x, o.y, o.z], d: dirs, seen: +(G.seen || 0).toFixed(3) });
   // local feedback: bullets leave from where the muzzle is seen on the screen (the gun is drawn by a camera of its own)
   const scoped = w.scope && G.adsT > 0.9, big = blastSize(w.id);
   if (vm && vm.barrel) { vm.holder.updateMatrixWorld(true); vm.barrel.localToWorld(gunAt.copy(vm.tip)); gunDir.copy(gunAt).sub(vm.barrel.localToWorld(gunPort.copy(vm.back))).normalize(); }
@@ -822,9 +821,9 @@ meter.style.cssText='position:fixed;top:44px;left:16px;opacity:.55;z-index:99;co
 document.body.append(meter);
 let frames=0,since=performance.now();
 let last = performance.now();
-function frame() {
+function frame(due) {
   requestAnimationFrame(frame);
-  const tNow = performance.now();
+  const tNow = performance.now(); G.frameAt = (due || tNow) / 1000; // (the browser's even beat, not when this line happens to run)
   const dt = Math.min(0.09, (tNow - last) / 1000);
   last = tNow;
   frames++;
@@ -910,7 +909,7 @@ function updateGame(dt) {
     if (t - G.lastSend > 1 / 30) {
       G.lastSend = t;
       const b = G.body;
-      send({ t: 'state', x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3), yaw: +G.yaw.toFixed(3), pitch: +G.pitch.toFixed(3), c: b.crouch || b.slideT > 0 ? 1 : 0, ads: ads ? 1 : 0 });
+      send({ t: 'state', x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3), yaw: +G.yaw.toFixed(3), pitch: +G.pitch.toFixed(3), c: b.crouch || b.slideT > 0 ? 1 : 0, ads: ads ? 1 : 0, g: b.onGround ? 1 : 0, at: +G.frameAt.toFixed(3) });
     }
     // camera
     const eye = eyeHeight(G.body);

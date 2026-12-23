@@ -11,7 +11,7 @@ const DT = 1 / TICK;
 const MAX_PLAYERS = 10;
 const MATCH_TIME = 6 * 60;
 const SCORE_LIMIT = { tdm: 60, ffa: 30 };
-const INTERP_DELAY = 0.1;
+const INTERP_DELAY = 0.12; // as DELAY in public/js/others_motion.js
 const BOT_NAMES = ['Hawk', 'Viper', 'Raven', 'Cobra', 'Falcon', 'Tiger', 'Wolf', 'Shadow', 'Blaze', 'Storm', 'Ghost', 'Ace', 'Rocket', 'Bolt', 'Nova', 'Fury', 'Titan', 'Jinx', 'Rex', 'Echo'];
 const now = () => performance.now() / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -37,10 +37,18 @@ export class Room {
     this.rosterDirty = true;
     this.lastRosterAt = 0;
     this.botNameIdx = Math.floor(Math.random() * BOT_NAMES.length);
-    this.timer = setInterval(() => this.tick(), 1000 / TICK);
+    this.at = now(); this.next();
   }
 
-  destroy() { clearInterval(this.timer); }
+  destroy() { this.gone = true; clearTimeout(this.timer); }
+  // Ticks are due every DT; the computer's timer comes late by up to 30 ms. `at` is when a tick was due: bots move the same
+  // way in each, so with this time (sent as ts) they move evenly on the players' screens.
+  next() {
+    this.at += DT; if (now() - this.at > 0.25) this.at = now();
+    this.timer = setTimeout(() => { this.tick(); if (!this.gone) this.next(); }, Math.max(0, (this.at - now()) * 1000));
+  }
+  // how old a player's last position is (seconds): players send theirs at their own times
+  age(p) { return p.bot || !p.alive ? 0 : Math.max(-0.05, Math.min(0.2, this.at - (p.madeAt ?? p.lastStateAt))); }
 
   humanCount() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
   isFullForHumans() { return this.humanCount() >= MAX_PLAYERS; }
@@ -250,7 +258,9 @@ export class Room {
     b.x = x; b.y = y; b.z = z;
     b.crouch = !!m.c;
     p.yaw = +m.yaw || 0; p.pitch = Math.max(-1.55, Math.min(1.55, +m.pitch || 0));
-    p.ads = !!m.ads;
+    p.ads = !!m.ads; p.ground = m.g !== 0;
+    // when they were there, by their own clock: the line brings the messages unevenly, the quickest tells the difference
+    const o = t - m.at; if (Number.isFinite(o)) { p.clock = p.clock === undefined || Math.abs(o - p.clock) > 1 || o < p.clock ? o : p.clock + (o - p.clock) * 0.01; p.madeAt = Math.max(t - 0.2, Math.min(t, m.at + p.clock)); }
   }
 
   onSwitch(p, w) {
@@ -301,7 +311,9 @@ export class Room {
     if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
     const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets) : [];
     if (!dirs.length) return;
-    this.fire(p, w, [ox, oy, oz], dirs, t - (p.ping / 2000) - INTERP_DELAY);
+    // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
+    const guess = t - (p.ping / 2000) - INTERP_DELAY, seen = +m.seen;
+    this.fire(p, w, [ox, oy, oz], dirs, seen > 0 ? Math.max(t - p.ping / 1000 - INTERP_DELAY - 0.15, Math.min(t, seen)) : guess);
   }
 
   // Shared by humans and bots. rewindTime: when the shooter saw the world.
@@ -652,7 +664,7 @@ export class Room {
         if (!p.bot && Math.floor(p.hp) % 10 === 0) this.send(p, { t: 'hp', hp: Math.round(p.hp) });
       }
       if (p.body.y < PLATFORM - 1) this.kill(p, null, 'fall', false);
-      p.history.push({ t, x: p.body.x, y: p.body.y, z: p.body.z, crouch: p.body.crouch });
+      p.history.push({ t: this.at - this.age(p), x: p.body.x, y: p.body.y, z: p.body.z, crouch: p.body.crouch });
       while (p.history.length && t - p.history[0].t > 1.2) p.history.shift();
     }
     this.stepNades();
@@ -662,11 +674,11 @@ export class Room {
     const pl = [];
     for (const p of this.players.values()) {
       pl.push([p.id, r2(p.body.x), r2(p.body.y), r2(p.body.z), r2(p.yaw), r2(p.pitch),
-        (p.alive ? 1 : 0) | (p.body.crouch ? 2 : 0) | (p.ads ? 4 : 0) | (p.reloadUntil > t ? 8 : 0),
-        Math.max(0, Math.round(p.hp)), p.weapon]);
+        (p.alive ? 1 : 0) | (p.body.crouch ? 2 : 0) | (p.ads ? 4 : 0) | (p.reloadUntil > t ? 8 : 0) | ((p.bot ? p.body.onGround : p.ground !== false) ? 0 : 16),
+        Math.max(0, Math.round(p.hp)), p.weapon, Math.round(this.age(p) * 1000)]);
     }
     const snap = {
-      t: 'snap', ts: r2(t), p: pl,
+      t: 'snap', ts: Math.round(this.at * 1000) / 1000, p: pl,
       n: this.nades.map((n) => [n.id, n.kind, r2(n.x), r2(n.y), r2(n.z)]),
       s: this.smokes.map((s) => [s.id, r2(s.x), r2(s.y), r2(s.z), s.r, r2(s.until - t)]),
       time: Math.max(0, Math.round(this.endsAt - t)), score: this.teamScore,
