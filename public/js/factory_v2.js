@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { graffitiAtlas, plantAtlas, vineTexture, planes, tufts } from './metro_decay.js';
+import { dice, graffitiAtlas, plantAtlas, vineTexture, planes, tufts } from './metro_decay.js';
 
 // damp and moss: green-grey up from the ground and in runs below ledges
 const DAMP = `
@@ -395,7 +395,7 @@ export function factoryDressing(scene) {
       }
     }
   }
-  const g = new THREE.Group(); g.name = 'factory_dressing';
+  const g = new THREE.Group(); g.name = 'factory_dressing'; dice(2613834692);
   planes(g, graf, new THREE.MeshLambertMaterial({ map: graffitiAtlas(), color: 0xb8b0a6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'factory_graffiti', 5);
   planes(g, vines, new THREE.MeshLambertMaterial({ map: vineTexture(), alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'factory_vines', 6);
   tufts(g, weeds, new THREE.MeshLambertMaterial({ map: plantAtlas(), alphaTest: 0.4, side: THREE.DoubleSide }), 'factory_weeds');

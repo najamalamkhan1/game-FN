@@ -813,6 +813,30 @@ Match with 9 bots, Intel UHD 620, before and after (`bench_match.mjs`, one run e
 plaster houses, the brick houses, the hall's walls and the metro trains only one got its photo; the others showed whichever was drawn
 before them and changed brightness as the player looked round. The names now come from the layer, not from a counter.
 
+### Memory for pictures (2026-12-23)
+
+`public/js/small_tex.js`. The game's pictures lay on the graphics card unpacked (a 1024x1024 one takes 5.3 MB). Now the card packs
+each one itself (BC7, a quarter of the size) shortly after three.js has sent it, and the packed one takes its place. The files stay
+JPG and PNG, no code that loads a picture has to know, and a new map gets it for nothing.
+
+| Graphics memory of the game (Windows counter, Intel UHD 620, in the lobby, one run each) | before | after |
+|---|---|---|
+| Medium | 1798 MB | 881 MB |
+| Ultra | 2281 MB | 1224 MB |
+
+- The look: 1.3 to 2 of 255 mean difference in most views, not visible in close-ups at twice the size. The frame rate is the same.
+- A picture that would lose too much (`LOSS`) stays unpacked: 109 of the 364 MB left on Medium, mostly normal maps.
+- Loading takes as long as before: nothing on the page waits for the card (about 0.4 s of work in all). Packing goes on for some
+  10 s behind the lobby; in a match it goes slowly, so changing the level there takes about a minute to be packed again.
+- Until a picture is packed it takes its full size, so the peak while loading is not lower.
+- Never call a function of `gl` there that asks the card for something (`getTexParameter`, `getParameter(COLOR_WRITEMASK)`, a
+  read per picture): each waited 20 to 40 ms, 12 s in all.
+- Packed texture formats have to be asked for again after a lost graphics context. A card without BC7 (most phones) keeps the pictures as before.
+- Not done: the page itself holds about 340 MB of the models' pictures. They are needed again when the level changes or the
+  graphics driver restarts.
+- Paint and creepers of the factory and the station came from one dice sequence, in the order in which the models arrived; each
+  now starts at its own number (`dice` in `metro_decay.js`), so every load and every player sees the same walls.
+
 ### Loading (2026-12-23)
 
 Why it was slow (Intel UHD 620):

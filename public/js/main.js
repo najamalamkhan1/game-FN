@@ -9,6 +9,7 @@ import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/share
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
 import { underground } from './station_light.js';
 import { Post } from './post.js';
+import { packPictures } from './small_tex.js';
 import { LiveShadows } from './live_shadows.js';
 import { createHurt } from './hurt.js';
 import { buildWorld } from './world.js';
@@ -43,6 +44,7 @@ graphics.level = settings.gfx; // Low, Medium, High or Ultra (perf.js)
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: LEVELS[graphics.level].smooth, powerPreference: 'high-performance' });
+const pictures = packPictures(renderer, () => G.inGame); // before the first picture is sent (small_tex.js)
 const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the canvas is made
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,

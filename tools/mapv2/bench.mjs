@@ -35,12 +35,13 @@ try {
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error', m.text().slice(0, 600)); });
   if (old) await p.route(/\/(js|shared)\/[^?]*\.js/, (route) => { // that commit's code, today's models
     const f = new URL(route.request().url()).pathname, r = spawnSync('git', ['show', `${old}:${f.startsWith('/shared') ? '' : 'public'}${f}`.replace(':/', ':')], { encoding: 'utf8', maxBuffer: 1e8 });
-    return r.status ? route.continue() : route.fulfill({ contentType: 'application/javascript', body: r.stdout });
+    return r.status ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ contentType: 'application/javascript', body: r.stdout });
   });
   await p.route('**/js/main.js', (route) => route.fulfill({ contentType: 'application/javascript', body: `
 import * as THREE from 'three';
 import {buildWorld} from './world.js';
 const scene=new THREE.Scene(),renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'}),camera=new THREE.PerspectiveCamera(78,1.6,.14,510);
+const packer=await import('./small_tex.js').catch(()=>null),pics=packer&&packer.packPictures(renderer);window.packed=async()=>{for(let i=0;pics&&i<400&&(i<5||!pics.idle());i++)await new Promise(r=>setTimeout(r,100));};
 renderer.setPixelRatio(1);renderer.setSize(1440,900);renderer.toneMapping=THREE.NeutralToneMapping;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;
 renderer.localClippingEnabled=true;
 document.body.replaceChildren(renderer.domElement);
@@ -50,7 +51,7 @@ const wait=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
 let pre=null;const draw=()=>{const u=world.unseen;u&&u.hide(camera,renderer.shadowMap.needsUpdate);if(pre)pre();renderer.render(scene,camera);if(pre)renderer.autoClear=true;u&&u.show();wait();};
 const time=(n)=>{draw();draw();const t=[];for(let i=0;i<n;i++){const a=performance.now();draw();t.push(performance.now()-a);}t.sort((a,b)=>a-b);return t[n>>1];};
 window.gpu=()=>{const e=gl.getExtension('WEBGL_debug_renderer_info');return gl.getParameter(e.UNMASKED_RENDERER_WEBGL);};
-window.look=async(a,b)=>{await world.ready;camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.shadowMap.needsUpdate=true;draw();await new Promise(r=>setTimeout(r,300));draw();};
+window.look=async(a,b)=>{await world.ready;camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.shadowMap.needsUpdate=true;draw();await new Promise(r=>setTimeout(r,300));await window.packed();draw();};
 window.pic=()=>{draw();draw();return renderer.domElement.toDataURL('image/jpeg',.88);};
 window.bench=(n)=>{const ms=time(n),r=renderer.info.render;return {ms:+ms.toFixed(1),calls:r.calls,tris:r.triangles};};
 const meshes=(f)=>{const r=[];scene.traverse(o=>{if(o.isMesh&&f(o))r.push(o);});return r;};

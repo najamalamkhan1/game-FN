@@ -13,6 +13,9 @@ import { photoDetail } from './photo_tex.js';
 import { stationUni, STATION_GLSL, inWell } from './station_light.js';
 
 let seed = 91;
+// Station and factory are dressed when their models arrive, in either order: each starts its dice at a number of its own,
+// or the paint on the walls would differ from one load to the next.
+export const dice = (n) => { seed = n; };
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const range = (a, b) => a + (b - a) * rnd();
 const pickOne = (a) => a[Math.floor(rnd() * a.length)];
@@ -335,6 +338,7 @@ export function stairDecay(scene) {
 
 // ---------------------------------------------------------------- the station (unlit, shown only near it)
 export function stationDecay(station) {
+  dice(495297425);
   station.updateMatrixWorld(true);
   const loader = new THREE.TextureLoader();
   const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };

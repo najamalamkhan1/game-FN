@@ -5,10 +5,11 @@ import { makePlayer, setPlayerGun, posePlayer, TEAM_COLORS } from './models.js';
 import { fighterReady } from './characterModels.js';
 import { underground } from './station_light.js';
 import { gunReady } from './fpsArms.js';
+import { packPictures } from './small_tex.js';
 import { FIGHTERS } from '/shared/weapons.js';
 
 export function createShowcase(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); packPictures(renderer);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.25;
