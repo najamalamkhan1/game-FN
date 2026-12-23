@@ -760,7 +760,8 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
 - The factory's plain concrete gives back more light (it was darker than real concrete, worst in the shade); so does the fill by the west wall.
 - Judge walls only from where a player can stand: the blackest one in earlier pictures was the inside of a building.
 - Cost, Medium, old and new code in turn, last version, two runs: spawn 43.9/44.0 and 35.5/35.4 ms, factory wall 43.4/42.0 and
-  44.0/41.4, along the perimeter 29.1/29.6 and 28.1/28.6. Match with bots: new shaders 0. Collision unchanged.
+  44.0/41.4, along the perimeter 29.1/29.6 and 28.1/28.6. The yard
+  looking west: five pairs, -0.3 to +1.8 ms, on average about 1 ms dearer. Match with bots: new shaders 0. Collision unchanged.
 - Still very black: the burnt-out insides at the collapsed tops, and the city's burnt windows.
 
 ### Gloves, and guns in the player's skin (2026-12-22)

@@ -256,11 +256,11 @@ ${clip(kerb)}`);
     diffuseColor.rgb *= 0.3;
   } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
+      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
-      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2e_${kind}${kerb ? '_k' : ''}`;
+    c.customProgramCacheKey = () => `factoryv2g_${kind}${kerb ? '_k' : ''}`;
     done.set(m.material, c);
     m.material = c;
   });
@@ -415,7 +415,7 @@ export function factoryGapFill(scene, top) {
   const h = Math.max(8.2, top), x0 = -45.69, x1 = -44.2, z0 = -25.28, z1 = -8.64;
   const tex = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0xc8c6c2 });
+  const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0xdcdad5 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n  { vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz, an = abs(normal);\n    vMapUv = (an.y > 0.5 ? wp.xz : an.x > an.z ? wp.zy : wp.xy) * 0.3; }')
