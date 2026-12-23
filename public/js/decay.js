@@ -95,6 +95,25 @@ function intoTheGrain(mat, kind) {
   };
   mat.customProgramCacheKey = () => 'decay_grain_' + kind;
 }
+// On the walls the same: smoke settles unevenly on rough brick, rain washes it off again, and even thick soot leaves the
+// bricks to be seen (it gives back a quarter to a third of what the wall did, not nothing). `foot`: the mud and damp
+// splashed up along the whole wall, one strip a wall.
+function smokeOnWall(mat, foot) { // MEAN: the photo's own (read as it is stored, not as light)
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.grMap = grain;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec2 vWaW;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n  { vec3 w = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vWaW = vec2(w.x + w.z, w.y); }');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D grMap; varying vec2 vWaW;\n#define MEAN 0.351\nvoid main() {').replace('#include <map_fragment>', `${foot ? '' : '#include <map_fragment>'}
+  { float h = texture2D(grMap, vWaW / 1.9).g / MEAN;
+    float n = texture2D(grMap, vWaW * vec2(0.11, 0.05) + 0.4, 2.0).g / MEAN; // big, drawn out upwards
+    ${foot ? `float top = 0.45 + 1.1 * clamp(n - 0.55, 0.0, 0.8), a = (1.0 - smoothstep(0.05, top, vWaW.y)) * clamp(1.35 - 0.5 * h, 0.35, 1.0);
+    diffuseColor.rgb = mix(vec3(1.0), vec3(0.4, 0.36, 0.3), a);`
+    : `float a = 1.0 - dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), run = texture2D(grMap, vWaW * vec2(0.5, 0.03), 1.0).g / MEAN;
+    a = smoothstep(0.1, 1.15, a * 1.25 + (1.0 - clamp(h, 0.4, 2.0)) * 0.3 + (1.0 - n) * 0.8 + (1.0 - clamp(run, 0.5, 1.6)) * 0.4) * smoothstep(0.0, 0.3, a);
+    diffuseColor.rgb = mix(vec3(1.0), vec3(0.2, 0.235, 0.265), a);`} }`);
+  };
+  mat.customProgramCacheKey = () => 'decay_wall_' + (foot ? 'foot' : 'smoke');
+  return mat;
+}
 
 export function addDecay(scene, gltfCache, propRoot = scene) {
   const loader = new THREE.TextureLoader();
@@ -191,13 +210,15 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     }
   });
 
+  // every other fire and shell hit only: a mark is something that happened there, not a pattern (filtered after the dice, so nothing else moves)
+  wallItems[1] = wallItems[1].filter((_, i) => i % 2 === 0); wallItems[2] = wallItems[2].filter((_, i) => i % 2 === 0);
   // grime splashed up the foot of every wall: nothing at ground level stays clean
-  for (const [axis, plane, sgn, a0, a1] of faces) for (let a = a0 + 1; a < a1 - 1; a += range(1.4, 2.4))
-    wallItems[1].push([axis, plane, sgn, a, 0.55, range(2.2, 3.2), range(1.0, 1.4)]);
-  const wallMat = multiply(atlas('walls'), 3);
+  for (const [, , , a0, a1] of faces) for (let a = a0 + 1; a < a1 - 1; a += range(1.4, 2.4)) { rnd(); rnd(); } // (the dice of the old blobs, kept for the same reason)
+  wallItems.push(faces.map(([axis, plane, sgn, a0, a1]) => [axis, plane, sgn, (a0 + a1) / 2, 0.7, a1 - a0, 1.4]));
+  const wallMap = atlas('walls'), wallMat = multiply(wallMap, 3), smoke = smokeOnWall(multiply(wallMap, 3)), foot = smokeOnWall(multiply(wallMap, 3), true);
   wallItems.forEach((items, v) => {
     if (!items.length) return;
-    const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1), v), wallMat, items.length);
+    const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1), v % 4), v === 4 ? foot : v === 1 || v === 2 ? smoke : wallMat, items.length);
     items.forEach(([axis, plane, sgn, a, y, w, h], i) => {
       // PlaneGeometry faces +z; turn it to face into the map (or away from the hall)
       const yaw = axis === 'x' ? (sgn > 0 ? Math.PI / 2 : -Math.PI / 2) : (sgn > 0 ? 0 : Math.PI);

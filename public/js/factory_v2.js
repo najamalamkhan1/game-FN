@@ -19,17 +19,25 @@ const DAMP = `
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.7, 0.48), clamp(dm, 0.0, 1.0) * (1.0 - abs(nW.y)));
     diffuseColor.rgb *= 0.72 + 0.28 * fn(vec2(u * 0.18, vFW.y * 0.12) + 9.0); } // decades of dirt, in big patches`;
 
-// shell craters in the walls below the collapse: the face blown off in a ragged patch, rough and dark inside,
-// a charred rim and cracks running out (painted: the walls stay solid, as their collision is)
+// shell hits in the walls below the collapse: the face broken off in a ragged patch, the rough core showing, its upper
+// lip throwing a shadow, a little smoke round it (painted: the walls stay solid, as their collision is). Each keeps
+// clear of the edge of its cell, or it would be cut off along a straight line.
 const CRATER = `
   { float u = along(vFW, nW); vec2 cc = floor(vec2(u / 3.5, vFW.y / 3.0));
-    if (vFW.y > 0.6 && vFW.y < 8.0 && fh(cc + 13.0) < 0.3 && abs(nW.y) < 0.5) {
-      vec2 q = (fract(vec2(u / 3.5, vFW.y / 3.0)) - 0.5 - (vec2(fh(cc + 2.0), fh(cc + 4.0)) - 0.5) * 0.35) * vec2(3.5, 3.0);
-      float r = 0.45 + 0.7 * fh(cc + 6.0), k = length(q) / r + (fn(q * 3.5 + cc) - 0.5) * 0.55;
-      float crack = (1.0 - smoothstep(0.0, 0.05, abs(fn(vec2(atan(q.y, q.x) * 2.5, length(q) * 0.8) + cc) - 0.5) * 0.35)) * (1.0 - smoothstep(1.2, 2.6, k));
-      if (k < 1.0) diffuseColor.rgb *= mix(0.12, 0.38, fn(q * 9.0) * fn(q * 23.0 + 3.0)) * (0.45 + 0.55 * k); // the face gone: deep, broken, sooty
-      else diffuseColor.rgb *= max(0.12, 1.0 - 0.75 * (1.0 - smoothstep(1.0, 1.7, k)) - 0.6 * crack);
+    if (vFW.y > 0.6 && vFW.y < 8.0 && fh(cc + 13.0) < 0.17 && abs(nW.y) < 0.5) {
+      vec2 q = (fract(vec2(u / 3.5, vFW.y / 3.0)) - 0.5) * vec2(3.5, 3.0), e = 1.0 - smoothstep(vec2(1.1, 0.9), vec2(1.7, 1.45), abs(q));
+      q -= (vec2(fh(cc + 2.0), fh(cc + 4.0)) - 0.5) * vec2(0.9, 0.6);
+      float r = 0.3 + 0.35 * fh(cc + 6.0), wob = (fn(q * 3.1 + cc) - 0.5) * 0.7 + (fn(q * 11.0 + cc) - 0.5) * 0.3, k = length(q) / r + wob;
+      float lip = length(q + vec2(0.0, 0.08)) / r + wob;                                        // the same outline, 8 cm lower: the shadow under the upper lip
+      float core = fn(q * 17.0) * 0.6 + fn(q * 41.0 + 3.0) * 0.4;
+      if (k < 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(base, vec3(0.3, 0.59, 0.11))), 0.5) * vec3(1.05, 1.0, 0.92) * mix(0.22, 0.75, core) * (lip > 1.0 ? 0.4 : 1.0);
+      else diffuseColor.rgb *= 1.0 - (0.45 * (1.0 - smoothstep(1.0, 2.4, k)) * (0.5 + 0.5 * core)) * e.x * e.y;
     } }`;
+
+// However much lies on a wall, dirt upon damp upon soot, it is still a wall: soot gives back some light, black paint
+// would not.
+const FLOOR = `
+  diffuseColor.rgb = max(diffuseColor.rgb, mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.35) * vec3(0.24, 0.23, 0.215));`;
 
 // the roller shutters: rusted through, slats dented, one corner torn up with the dark room behind
 const SHUTTER = `
@@ -61,17 +69,18 @@ float battle(vec3 p, vec3 n, float shots) {
   if (y < 3.0) d = (1.0 - smoothstep(0.0, 2.4, y + (fn(vec2(u * 1.5, 0.0)) - 0.5) * 1.0)) * (0.4 + 0.3 * fn(vec2(u * 2.0, y * 3.0)));
   // soot plumes: a fire at the foot, or a burnt-out window higher up
   float c = floor(u / 5.0), h = fh(vec2(c, 7.1));
-  if (h < 0.85) {
-    float cx = (c + 0.3 + 0.4 * fh(vec2(c, 2.3))) * 5.0, y0 = h < 0.2 ? 0.0 : floor(fh(vec2(c, 5.0)) * 3.0) * 3.5 + 1.6, yy = y - y0;
+  if (h < 0.42) {
+    float cx = (c + 0.3 + 0.4 * fh(vec2(c, 2.3))) * 5.0, y0 = h < 0.1 ? 0.0 : floor(fh(vec2(c, 5.0)) * 3.0) * 3.5 + 1.6, yy = y - y0;
     float w = 1.0 + max(yy, 0.0) * 0.5, dd = abs(u - cx + (fn(vec2(yy * 0.6, c)) - 0.5) * 1.6) / w;
     float body = (1.0 - smoothstep(0.2, 1.0, dd + (fn(vec2(u * 1.2, y * 0.9)) - 0.5) * 0.7)) * smoothstep(-0.5, 0.3, yy) * (1.0 - smoothstep(4.0, 10.0, yy));
     if (y0 == 0.0) body *= (0.55 + 0.45 * fn(vec2(u * 4.0, y * 0.35))) * smoothstep(0.0, 1.6, yy) * 0.85; // a fire at the foot: streaky and thin at the ground, not a black blob
-    d = max(d, body * (0.75 + 0.15 * fh(vec2(c, 9.0))));
+    body *= 0.45 + 0.75 * fn(vec2(u * 3.1 + yy * 0.4, y * 0.45)) * (0.55 + 0.9 * fn(vec2(u, y) * 7.0));   // thin and thick, washed out in runs by the rain
+    d = max(d, min(body, 1.0) * (0.68 + 0.14 * fh(vec2(c, 9.0))));
   }
   // blast scorch: a big burnt patch round where a shell hit
   float b = floor(u / 9.0); vec2 bc = vec2((b + 0.3 + 0.4 * fh(vec2(b, 4.4))) * 9.0, 1.2 + 3.0 * fh(vec2(b, 8.8)));
   float bd = length((vec2(u, y) - bc) / vec2(1.0, 0.85)) / (1.4 + 1.2 * fh(vec2(b, 1.9)));
-  d = max(d, step(fh(vec2(b, 6.6)), 0.4) * (1.0 - smoothstep(0.35, 1.0, bd + (fn(vec2(u, y) * 1.7) - 0.5) * 0.7)) * 0.8);
+  if (fh(vec2(b, 6.6)) < 0.25) d = max(d, (1.0 - smoothstep(0.1, 1.05, bd + (fn(vec2(u, y) * 1.7) - 0.5) * 0.7)) * (0.35 + 0.45 * fn(vec2(u, y) * 6.0)));
   // rain and rust running down
   float s = fn(vec2(u * 5.0, 0.5)) * fn(vec2(u * 1.3, y * 0.12));
   d = max(d, smoothstep(0.35, 0.6, s) * 0.55 * fn(vec2(u * 9.0, y * 0.6)));
@@ -201,9 +210,10 @@ ${clip(kerb)}`);
   vec3 tc = mix(texture2D(triMap, pr * 0.3).rgb, texture2D(triMap, pr * 0.083 + 0.37).rgb, 0.3 + 0.4 * fn(pr * 0.19)); // two scales: no rows of 3 m tiles
   float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   tc = mix(vec3(dot(tc, vec3(0.3, 0.59, 0.11))), tc, 0.3);          // the photo is warm; this concrete is grey
-  diffuseColor.rgb = tc * (0.35 + 0.75 * L);
-  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}`;
-      else if (kind === 'wall') body = `${n}\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}`;
+  diffuseColor.rgb = tc * (0.6 + 0.6 * L);                         // bare concrete gives back a quarter of the light, in the shade too
+  vec3 base = diffuseColor.rgb;
+  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}${FLOOR}`;
+      else if (kind === 'wall') body = `${n}\n  vec3 base = diffuseColor.rgb;\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}${FLOOR}`;
       else if (kind === 'metal') body = `${n}\n  diffuseColor.rgb *= 1.0 - 0.8 * battle(vFW, nW, 0.0);`;
       else if (kind === 'shutter') body = `${n}${SHUTTER}`;
       else if (kind === 'cones') body = `${n}
@@ -247,10 +257,10 @@ ${clip(kerb)}`);
   } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
-      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.85; // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
+      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2d_${kind}${kerb ? '_k' : ''}`;
+    c.customProgramCacheKey = () => `factoryv2e_${kind}${kerb ? '_k' : ''}`;
     done.set(m.material, c);
     m.material = c;
   });
@@ -405,7 +415,7 @@ export function factoryGapFill(scene, top) {
   const h = Math.max(8.2, top), x0 = -45.69, x1 = -44.2, z0 = -25.28, z1 = -8.64;
   const tex = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0x8c8a86 });
+  const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0xc8c6c2 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n  { vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz, an = abs(normal);\n    vMapUv = (an.y > 0.5 ? wp.xz : an.x > an.z ? wp.zy : wp.xy) * 0.3; }')
@@ -414,7 +424,8 @@ export function factoryGapFill(scene, top) {
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec3 nW = normalize(vFN);
     diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.3);
-    diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}
+    vec3 base = diffuseColor.rgb;
+    diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${FLOOR}
   }`);
   };
   mat.customProgramCacheKey = () => 'factory_gapfill';

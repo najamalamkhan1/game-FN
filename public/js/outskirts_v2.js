@@ -135,10 +135,10 @@ export function cityDamage(city) {
     } else diffuseColor.rgb *= pane < 0.75 ? 0.05 : mix(0.25, 0.5, pane); // burnt black, or filthy` : ''}
     // soot plume above a burnt-out window
     float c = floor(u / 6.0), h = ch(vec2(c, 7.3));
-    if (h < 0.55) {
+    if (h < 0.36) {
       float cx = (c + 0.3 + 0.4 * ch(vec2(c, 2.1))) * 6.0, y0 = 7.0 + floor(ch(vec2(c, 5.5)) * 5.0) * 3.0, yy = y - y0;
       float w = 0.9 + max(yy, 0.0) * 0.4, dd = abs(u - cx + (cn(vec2(yy * 0.5, c)) - 0.5) * 1.4) / w;
-      d = (1.0 - smoothstep(0.25, 1.0, dd)) * smoothstep(-0.4, 0.4, yy) * (1.0 - smoothstep(4.0, 11.0, yy)) * 0.85;
+      d = (1.0 - smoothstep(0.25, 1.0, dd)) * smoothstep(-0.4, 0.4, yy) * (1.0 - smoothstep(4.0, 11.0, yy)) * 0.72 * (0.55 + 0.6 * cn(vec2(u * 2.3, y * 0.4)));
     }
     // streaks of rain and soot down the facade
     d = max(d, smoothstep(0.5, 0.75, cn(vec2(u * 3.0, 0.5)) * cn(vec2(u * 0.9, y * 0.1))) * 0.5);
@@ -146,15 +146,15 @@ export function cityDamage(city) {
     // cracks running up from the ground and from the holes
     d = max(d, (1.0 - smoothstep(0.0, 0.035, abs(cn(vec2(u * 0.7, y * 0.35)) - 0.5) * 0.4)) * smoothstep(0.55, 0.7, cn(vec2(u * 0.13, y * 0.08) + 4.0)) * 0.7);
     // charred and spalled round the shell holes
-    d = max(d, (1.0 - smoothstep(1.0, 1.9, hole)) * 0.9);
+    d = max(d, (1.0 - smoothstep(1.0, 1.9, hole)) * 0.72);
     // charred along the break
-    if (cut < 1e4) d = max(d, (1.0 - smoothstep(0.0, 3.0, cut - y)) * 0.85);
+    if (cut < 1e4) d = max(d, (1.0 - smoothstep(0.0, 3.0, cut - y)) * (0.45 + 0.4 * cn(vec2(u * 1.3, y * 0.7))));
     diffuseColor.rgb *= 1.0 - d;
     if (hole < 1.0) diffuseColor.rgb = vec3(0.04, 0.035, 0.03) * (0.7 + 0.6 * cn(vec2(u, y) * 1.7)); // the burnt room through the hole
     if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.045, 0.04, 0.037); // the burnt-out inside
   }`);
       };
-      c.customProgramCacheKey = () => `city_damage2_${glass ? 'g' : 'w'}`;
+      c.customProgramCacheKey = () => `city_damage3_${glass ? 'g' : 'w'}`;
       done.set(m, c);
       return c;
     });

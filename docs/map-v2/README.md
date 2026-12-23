@@ -599,7 +599,7 @@ User request: bricks and plaster looked flat from close up.
 - Perimeter brick: its own normal map, 1.7 times as strong.
 - `daylight.js`: bumps also show in the shade (what looks up sees more sky), only under open sky: metro and hall look as before (compared).
 - `broken_wall` is a photo of rough stone, so its bumps are not used on brick.
-- Not done: city buildings and the hall's cladding got no new relief. Black soot patches and dark shaded factory walls are as before.
+- Not done: city buildings and the hall's cladding got no new relief. (Black soot patches and dark factory walls: "Soot and shell hits on the walls".)
 - Cost on Medium without bots, five close and far views, three runs each in turn: 25.5 to 25.7 ms. With 9 bots, two matches each:
   24.6 before, 24.2 after, which is noise; freezes 1 before and 3 after, too few to tell apart. No late shaders. High and Ultra: no difference beyond
   the spread between runs (two each). Start until the match on Medium: 19.7 and 18.8 s before, 21.0 and 20.0 s after.
@@ -746,6 +746,22 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   after (two runs each, in turn), so about 0.7 ms a frame with nine bots. Bots match:
   old and new alike, new shaders 0.
 - `PARTS=hold` of `bench_match.mjs` takes several guns in one go (`GUN=ar,smg,lmg`) and shows the left hand.
+
+### Soot and shell hits on the walls (2026-12-23)
+
+- Why they were black: soot, damp, dirt and shell hits were multiplied over each other, down to less than 1 % of the wall. Now the
+  sum never goes below about a quarter of it (`FLOOR` in `factory_v2.js`): real soot still gives back light.
+- Factory shell hits (`CRATER`) were cut off along straight lines at the edge of their cell and had star-shaped cracks. Now a ragged
+  patch of broken concrete with the shadow of its upper lip, clear of the edge; 17 % of the cells instead of 30 %.
+- Fewer marks: smoke plumes in 42 % of the factory's 5 m stretches (was 85 %), 36 % of the city's (was 55 %), every other one on the
+  perimeter and the hall (filtered after the dice, so nothing else moved).
+- Perimeter and hall (`smokeOnWall()` in `decay.js`): smoke broken up by a photo's grain, bricks visible through it. The row of
+  black blobs along the foot was the smoke picture squashed; now one strip of splashed mud a wall.
+- The factory's plain concrete gives back more light (it was darker than real concrete, worst in the shade); so does the fill by the west wall.
+- Judge walls only from where a player can stand: the blackest one in earlier pictures was the inside of a building.
+- Cost, Medium, old and new code in turn, last version, two runs: spawn 43.9/44.0 and 35.5/35.4 ms, factory wall 43.4/42.0 and
+  44.0/41.4, along the perimeter 29.1/29.6 and 28.1/28.6. Match with bots: new shaders 0. Collision unchanged.
+- Still very black: the burnt-out insides at the collapsed tops, and the city's burnt windows.
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 
