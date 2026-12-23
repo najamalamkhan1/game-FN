@@ -896,12 +896,16 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
 - Nothing may smooth the shown x and z afterwards: the server would look for them elsewhere.
 - Legs: four clips; in between the hips turn up to 60 degrees and the back turns the same back. Steps follow the ground's speed.
 - The chest is held on the target while running; looking up and down bends arms, back and head. Standing, the feet step after a turn.
-- A new clip in a direction needs its real `Hips.position` way: `stride` is read from it.
+- A new clip in a direction needs its real `Hips.position` way: `stride` is read from it; `GRIP` is the part of it the standing foot
+  covers. Measure it with the lowest point of the feet only: low swinging feet (crouch) spoil an average.
+- A tick that fails must not stop the room (`next()` in `server/room.js`). Before the game goes online: `seen` and the ping come
+  from the player, so the look back in time needs a fixed upper limit.
 
 | | before | after |
 |---|---|---|
-| Feet sliding, run ahead / diagonal | 0.7 / 4.4 to 4.8 m/s | 0.5 / 0.5 to 1.6 m/s |
-| Feet sliding, crouched ahead | 1.7 m/s | 1.6 m/s |
+| Standing foot sliding, run: straight / diagonal (median) | 1.6 to 2.5 / 4.5 to 4.7 m/s | 0.7 to 1.2 / 0.7 to 0.9 m/s |
+| The same, crouched | 1.2 / 2.3 m/s | 0.1 to 0.4 / 0.1 to 0.4 m/s |
+| A player's shown against judged place (median, 95 %) | not measured | 0.5 / 1.4 cm |
 | Gun swaying while running back | 13 degrees each way | 3 |
 | Shown against judged place of a running bot (median) | 30 to 36 cm | 0 cm |
 | A player at a steady 6.2 m/s over an uneven line (10 to 40 ms), shown as (p5 to p95) | 3.1 to 9.2 m/s | 6.0 to 6.7 m/s |

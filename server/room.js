@@ -45,7 +45,7 @@ export class Room {
   // way in each, so with this time (sent as ts) they move evenly on the players' screens.
   next() {
     this.at += DT; if (now() - this.at > 0.25) this.at = now();
-    this.timer = setTimeout(() => { this.tick(); if (!this.gone) this.next(); }, Math.max(0, (this.at - now()) * 1000));
+    this.timer = setTimeout(() => { try { this.tick(); } finally { if (!this.gone) this.next(); } }, Math.max(0, (this.at - now()) * 1000));
   }
   // how old a player's last position is (seconds): players send theirs at their own times
   age(p) { return p.bot || !p.alive ? 0 : Math.max(-0.05, Math.min(0.2, this.at - (p.madeAt ?? p.lastStateAt))); }

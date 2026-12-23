@@ -178,6 +178,8 @@ const NONE = {};
 // all clips are at the same moment of the step. Slower than PACE steps (pairs a second) they get smaller, not slower.
 const MOVES = ['run', 'runBack', 'runLeft', 'runRight', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight'], stride = {}; // metres per pair of steps
 const PACE = { run: 1.75, crouch: 1 }, TURN = 0.95; // TURN: standing, the feet stay where they are until the body has turned this far (radians)
+// How much of that way the standing foot really covers (measured on the ground); the rest would be sliding.
+const GRIP = { runFwd: 0.9, runBack: 0.89, runLeft: 0.78, runRight: 0.88, crouchFwd: 0.91, crouchBack: 0.95, crouchLeft: 0.93, crouchRight: 0.93 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
   const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', long = (stride[crouch ? 'crouchFwd' : 'run'] || 2) * c.size;
@@ -189,7 +191,7 @@ function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
     way = off < edge(0.98, way === 'Fwd') ? 'Fwd' : off > Math.PI - edge(0.98, way === 'Back') ? 'Back' : side && off > 2.9 ? way : to > 0 ? 'Right' : 'Left';
     c.hipTo = -wrap(to - { Fwd: 0, Back: Math.PI, Left: -Math.PI / 2, Right: Math.PI / 2 }[way]);
     c.way = way; c.feet = null;
-    c.phase += dt * Math.min(3.4, speed / (long * Math.max(share, 0.3)));
+    c.phase += dt * Math.min(3.1, speed / (long * (GRIP[kind + way] || 1) * Math.max(share, 0.3))); // (faster than that looks like a cartoon)
   } else if (yaw !== undefined) { // standing: small steps once the body has turned too far over the feet
     c.feet ??= yaw + c.hip; let d = wrap(c.feet - yaw);
     if (Math.abs(d) > TURN) { c.stepping = true; d = Math.sign(d) * TURN; }
