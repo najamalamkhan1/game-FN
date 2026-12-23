@@ -101,11 +101,13 @@ export function nearestFirst(renderer) {
 // light up the map; pbr: real reflections on 1 = fighters, 2 = the map too; smooth: edge smoothing (needs a page
 // reload, it belongs to the canvas); post: contact shading, glow, lens (post.js). No level hides anything one could
 // be shot from, or shows a fighter another level does not.
+// Ultra may go down to Medium's resolution, and then smooths edges with 2 samples instead of 4 (post.js): on a slow card
+// that is a third of its frame time; a fast one never gets there.
 export const LEVELS = {
   low: { scale: 0.7, floor: 0.8, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
   medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
   high: { scale: 1.34, floor: 0.84, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
-  ultra: { scale: 1.34, floor: 0.84, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
+  ultra: { scale: 1.34, floor: 0.75, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
 };
 export const graphics = { level: 'medium' };
 
@@ -117,38 +119,6 @@ export function sharpen(root, n) {
     seen.add(t); t.userData.low ??= t.anisotropy; const want = n > 2 ? n : t.userData.low;
     if (t.anisotropy !== want) { t.anisotropy = want; t.needsUpdate = true; }
   } });
-}
-
-// The yard's crumbs of rubble and dirt (3600 pieces, 250 000 triangles, most of them 2 to 20 cm) cost 11 ms a frame
-// wherever one stood. Only those big enough to see from here are drawn; the shadow map still gets all of them.
-export function smallPieces(scene) {
-  const sets = [];
-  scene.traverse((o) => {
-    if (!o.isInstancedMesh || !/^decay_(rubble_|dirt_clods)/.test(o.name)) return;
-    o.computeBoundingSphere(); o.geometry.computeBoundingSphere(); o.updateWorldMatrix(true, false);
-    const n = o.count, m = new THREE.Matrix4(), at = new Float32Array(n * 4), r = o.geometry.boundingSphere.radius;
-    for (let i = 0; i < n; i++) { o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); at.set([m.elements[12], m.elements[13], m.elements[14], r * m.getMaxScaleOnAxis()], i * 4); }
-    let near = n;
-    o.onBeforeShadow = () => { near = o.count; o.count = n; };
-    o.onAfterShadow = () => { o.count = near; };
-    sets.push({ o, n, at, mat: o.instanceMatrix.array.slice(), col: o.instanceColor?.array.slice() });
-  });
-  const last = new THREE.Vector3(1e9, 0, 0); let level = null;
-  return (p) => {
-    if (level === graphics.level && last.distanceToSquared(p) < 1) return;
-    level = graphics.level; last.copy(p);
-    const k = LEVELS[level].pieces;
-    for (const { o, n, at, mat, col } of sets) { // the ones to draw first, the rest behind them (for the shadow map)
-      let a = 0, b = n;
-      for (let i = 0; i < n; i++) {
-        const j = i * 4, x = at[j] - p.x, y = at[j + 1] - p.y, z = at[j + 2] - p.z, d = at[j + 3] * k + 1;
-        const t = x * x + y * y + z * z < d * d ? a++ : --b;
-        o.instanceMatrix.array.set(mat.subarray(i * 16, i * 16 + 16), t * 16);
-        if (col) o.instanceColor.array.set(col.subarray(i * 3, i * 3 + 3), t * 3);
-      }
-      o.count = a; o.instanceMatrix.needsUpdate = true; if (col) o.instanceColor.needsUpdate = true;
-    }
-  };
 }
 
 // Underground, an unseen lid at street level hides the whole yard from the graphics card before any of it is

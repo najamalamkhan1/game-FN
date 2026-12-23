@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {MAP_BOXES} from '/shared/map.js';
 import {photo,photoSurfaces,BUILDING_PHOTOS,groundLayers} from './photo_tex.js';
-import {lightMaterials,nearestFirst,streetLid,smallPieces} from './perf.js';
+import {lightMaterials,nearestFirst,streetLid} from './perf.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {lobbyStands,breathe} from './later.js';
@@ -193,14 +193,12 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     photoSurfaces(c,BUILDING_PHOTOS);
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   });
-  let pieces=null;
-  const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);pieces=smallPieces(scene);}); // cheaper shading, same look (perf.js)
+  const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
   nearestFirst(renderer);
   const lid=streetLid();scene.add(lid);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
     lid.visible=p.y<-.8;
-    pieces?.(p);
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;
     for(const root of outside)root.visible=!tunnel;
     if(station)station.visible=p.y<.4 || (Math.abs(p.x-6)<3.2 && Math.abs(p.z)>21 && Math.abs(p.z)<39);

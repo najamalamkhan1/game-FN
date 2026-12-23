@@ -144,6 +144,7 @@ function applyLevel() { // everything a level changes besides the resolution; be
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  graphics.reduced = quality < .8; // (post.js)
   renderer.setPixelRatio(baseRatio()*quality);
   renderer.setSize(w, h, false);
   camera.aspect = vmCamera.aspect = w / h;
@@ -833,10 +834,10 @@ function frame() {
         lowStreak=fps<34?lowStreak+1:0;
         highStreak=fps>54?highStreak+1:0;
         let next=quality;
-        // every change of size makes the card set up its buffers afresh, a freeze of its own: so one step down or two, and
+        // every change of size makes the card set up its buffers afresh, a freeze of its own: so one step down or two (very slow: at once all the way), and
         // back up only after a long good stretch
         const floor=LEVELS[graphics.level].floor;
-        if(lowStreak>=3){next=quality>floor+.16?quality-.15:floor;if(wentUp)stayDown=true;}
+        if(lowStreak>=3){next=quality>floor+.16&&fps>24?quality-.15:floor;if(wentUp)stayDown=true;}
         else if(highStreak>=20&&!stayDown&&quality<1){next=1;wentUp=true;}
         if(next!==quality){quality=next;resize();keepQuality();lowStreak=highStreak=0;qualityHoldUntil=tNow+4000;}
       }
@@ -852,8 +853,10 @@ function frame() {
   world.update(camera.position);
   gunFx.update(dt);
   shadows.frame(G.inGame ? [...G.remotes.values()].map((r) => r.model) : []);
+  const cut = world.unseen; cut && cut.hide(camera, renderer.shadowMap.needsUpdate);
   if (post) post.render(renderer, scene, camera);
   else { renderer.clear(); renderer.render(scene, camera); }
+  cut && cut.show();
   if (G.inGame && G.alive && vm && !window.__fly && !(weaponNow().scope && G.adsT > 0.9)) {
     renderer.clearDepth();
     vmScene.environment = scene.environment; gunLight.update(camera, dt); renderer.render(vmScene, vmCamera);

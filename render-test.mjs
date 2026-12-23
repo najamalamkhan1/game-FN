@@ -26,7 +26,7 @@ window.lineup=async()=>{
  for(let j=0;j<22;j++)poseCharacter(actor,{speed:0,alive:true,dt:1/30},actor.userData.gun);
  }
 };
-window.shot=async(a,b)=>{await world.ready;camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.render(scene,camera);return renderer.info.render};
+window.shot=async(a,b)=>{await world.ready;camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);world.unseen.hide(camera,renderer.shadowMap.needsUpdate);renderer.render(scene,camera);world.unseen.show();return renderer.info.render};
 `}));
 await p.goto('http://127.0.0.1:39175/');
 for(const [n,a,b] of [['car',[-10,1.5,7],[-14,.7,5]],['tanker',[23,2,-29],[33,1.5,-28]],['gap',[5.3,-3.45,19.3],[8,-3.4,22]],['door',[5.5,-3.4,-16.85],[2,-3.5,-16.85]],['yard',[14,12,37],[-8,2,-6]],['ground',[9.5,1.65,24],[-11,2,0]],['station',[5.5,-3.4,19],[5.5,-3.5,0]],['hall',[26,1.6,18],[26,2,0]],['street',[-13,1.6,3],[-32,3,1]],['steps',[6,1.6,33],[6,-4,22]]]){

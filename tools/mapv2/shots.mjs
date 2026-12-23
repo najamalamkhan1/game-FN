@@ -64,7 +64,7 @@ document.body.replaceChildren(renderer.domElement);
 const world=buildWorld(scene,renderer);
 let settled=false;
 window.shot=async(a,b)=>{await world.ready;if(!settled){await new Promise(r=>setTimeout(r,3000));settled=true;}
- camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
+ camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.shadowMap.needsUpdate=true;world.unseen.hide(camera,true);renderer.render(scene,camera);world.unseen.hide(camera);renderer.render(scene,camera);world.unseen.show();
  const r=renderer.info.render;return {calls:r.calls,triangles:r.triangles}};
 ` }));
   await p.goto(`http://127.0.0.1:39176/${query}`);

@@ -47,11 +47,11 @@ document.body.replaceChildren(renderer.domElement);
 const so=renderer.setOpaqueSort.bind(renderer);renderer.setOpaqueSort=f=>{if(f&&!renderer.__near)renderer.__near=f;so(f);};
 const world=buildWorld(scene,renderer),gl=renderer.getContext(),px=new Uint8Array(4);
 const wait=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
-let pre=null;const draw=()=>{if(pre)pre();renderer.render(scene,camera);if(pre)renderer.autoClear=true;wait();};
+let pre=null;const draw=()=>{const u=world.unseen;u&&u.hide(camera,renderer.shadowMap.needsUpdate);if(pre)pre();renderer.render(scene,camera);if(pre)renderer.autoClear=true;u&&u.show();wait();};
 const time=(n)=>{draw();draw();const t=[];for(let i=0;i<n;i++){const a=performance.now();draw();t.push(performance.now()-a);}t.sort((a,b)=>a-b);return t[n>>1];};
 window.gpu=()=>{const e=gl.getExtension('WEBGL_debug_renderer_info');return gl.getParameter(e.UNMASKED_RENDERER_WEBGL);};
 window.look=async(a,b)=>{await world.ready;camera.position.set(...a);camera.lookAt(...b);world.update(camera.position);renderer.shadowMap.needsUpdate=true;draw();await new Promise(r=>setTimeout(r,300));draw();};
-window.pic=()=>{draw();renderer.render(scene,camera);return renderer.domElement.toDataURL('image/jpeg',.88);};
+window.pic=()=>{draw();draw();return renderer.domElement.toDataURL('image/jpeg',.88);};
 window.bench=(n)=>{const ms=time(n),r=renderer.info.render;return {ms:+ms.toFixed(1),calls:r.calls,tris:r.triangles};};
 const meshes=(f)=>{const r=[];scene.traverse(o=>{if(o.isMesh&&f(o))r.push(o);});return r;};
 const mats=(o)=>[].concat(o.material);
@@ -110,7 +110,7 @@ window.families=()=>{const f=new Map(),fr=new THREE.Frustum().setFromProjectionM
  window.fam=[...f];return window.fam.map(([k])=>k);};
 window.family=(i)=>{const ms=window.fam[i][1],os=meshes(o=>mats(o).some(m=>ms.has(m)));TESTS.tmp=()=>swap(os,m=>ms.has(m)?black:m);const r=window.test('tmp',2);return +(r.base-r.with).toFixed(1);};
 window.inst=()=>meshes(o=>o.isInstancedMesh).map(o=>{const g=o.geometry;g.boundingSphere||g.computeBoundingSphere();const m=new THREE.Matrix4();let lo=1e9,hi=0;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);const r=g.boundingSphere.radius*m.getMaxScaleOnAxis();lo=Math.min(lo,r);hi=Math.max(hi,r);}return [o.count*(g.index?g.index.count:g.attributes.position.count)/3|0,o.count,o.name||mats(o)[0].name,lo.toFixed(2),hi.toFixed(2),o.castShadow?'shadow':'',mats(o)[0].transparent?'transparent':''].join(' ');}).sort((a,b)=>parseInt(b)-parseInt(a)).slice(0,45);
-window.cpu=()=>{const t=[];renderer.setPixelRatio(.05);for(let i=0;i<8;i++){wait();const a=performance.now();renderer.render(scene,camera);const b=performance.now();wait();t.push([b-a,performance.now()-b]);}renderer.setPixelRatio(1);return t.slice(3).map(x=>x.map(v=>+v.toFixed(1)));};
+window.cpu=()=>{const t=[];renderer.setPixelRatio(.05);for(let i=0;i<8;i++){wait();const u=world.unseen;const a=performance.now();u&&u.hide(camera);renderer.render(scene,camera);u&&u.show();const b=performance.now();wait();t.push([b-a,performance.now()-b]);}renderer.setPixelRatio(1);return t.slice(3).map(x=>x.map(v=>+v.toFixed(1)));};
 window.heavy=()=>{const fr=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)),r=[];
  for(const o of meshes(()=>true)){let v=o,ok=true;while(v){ok&&=v.visible;v=v.parent;}if(!ok||o.frustumCulled&&!fr.intersectsObject(o))continue;const g=o.geometry,n=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);let q=o.parent;while(q&&!q.name&&q.parent)q=q.parent;r.push([Math.round(n),(o.isInstancedMesh?'inst x'+o.count+' ':'')+(o.name||'-')+' / '+mats(o)[0].name+' / '+(q?.name||'-')]);}
  return r.sort((a,b)=>b[0]-a[0]).slice(0,25);};

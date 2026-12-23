@@ -113,7 +113,7 @@ export function buildWorld(scene, renderer) {
   }
 
   const map = district(scene, renderer, sun, meshes, boxGeometry);
-  map.ready = Promise.all([map.ready, props]); // (containers, trucks and drums belong to the map too)
+  map.ready = Promise.all([map.ready, props]).then(async () => { map.unseen = await unseen(scene); }); // (containers, trucks and drums belong to the map too)
   return map;
 }
 
@@ -121,4 +121,5 @@ export function buildWorld(scene, renderer) {
 import {district} from './district.js';
 import { entranceWear } from './metro_decay.js';
 import {lightMaterials} from './perf.js';
+import {unseen} from './unseen.js';
 import {addRealProps, isSolidContainer, hollowContainers} from './props.js';

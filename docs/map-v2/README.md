@@ -779,6 +779,39 @@ four runs, 32 -> 30 fps), the stairs level. In a match with bots about 40 fps do
   looking west: five pairs, -0.3 to +1.8 ms, on average about 1 ms dearer. Match with bots: new shaders 0. Collision unchanged.
 - Still very black: the burnt-out insides at the collapsed tops, and the city's burnt windows.
 
+### What is not drawn (2026-12-23)
+
+`public/js/unseen.js`, called round the drawing of the scene in `main.js`. The look is the same to the pixel; the card gets about half the
+triangles in the yard (1.6 M to 0.85 M) and a fifth in the metro (1.65 M to 0.36 M).
+
+- Below the street the yard shows only through the stairwells; the rest of it is not sent.
+- Above, what stands wholly behind one of 17 walls of the factory and the warehouse is not sent (`SOLID`: looked at squarely from both
+  sides, no pixel lets light through; 26 other tall walls failed that). Containers, trucks and low walls do not
+  count as walls: one sees through or under them (tried: pieces vanished).
+- Drums, lamps, bins, rubble and dirt are one set each for the whole map: only those in view are drawn, sorted out anew after a turn of
+  11 degrees or half a metre. The distance limit for crumbs of rubble (`LEVELS.pieces`) lives here too.
+- The city ring's meshes go all the way round: their triangles are kept in compass order and only the stretch in view is drawn.
+- Working it out: 0.7 ms (median, walking and turning), 3.5 ms at worst.
+
+A new decoration needs nothing: static meshes are found by themselves after `world.ready`. A mesh that MOVES must have
+`frustumCulled = false`, or be added to the scene later (as fighters, guns and effects are), or it vanishes at its old place.
+Checked by comparing pictures with and without it from 506 random places (yard, stairs, platform, up to 7.5 m high; Medium and Ultra):
+no pixel differs. `bench.mjs`, `shots.mjs` and `render-test.mjs` draw the same way as the game.
+
+**Ultra on slow cards.** The adaptive resolution may now go down to Medium's (1440x810 on a 1080p screen) and smooths edges with 2
+samples there; below 24 fps it goes there in one step. A fast card stays at full size.
+
+Match with 9 bots, Intel UHD 620, before and after (`bench_match.mjs`):
+
+| | yard | yardWest | centre | metro |
+|---|---|---|---|---|
+| Medium | 34 to 39 fps | 40 to 46 | 40 to 40 | 41 to 59 |
+| Ultra | 18 to 28 fps | 20 to 28 | 24 to 30 | 24 to 33 |
+
+**Materials that share a shader must use the same uniform names.** `photoDetail` numbered its textures per material, so of the five
+plaster houses, the brick houses, the hall's walls and the metro trains only one got its photo; the others showed whichever was drawn
+before them and changed brightness as the player looked round. The names now come from the layer, not from a counter.
+
 ### Loading (2026-12-23)
 
 Why it was slow (Intel UHD 620):

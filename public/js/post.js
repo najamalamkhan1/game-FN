@@ -2,6 +2,7 @@
 // contact shading in corners and under things, a glow round what is really bright (flashes, fire, lamps), a lens's
 // slight falloff to the edges and a little film grain. The other levels draw straight to the screen.
 import * as THREE from 'three';
+import { graphics } from './perf.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DEPTH = `uniform sampler2D tDepth; uniform vec2 uNF, uTan;
@@ -64,7 +65,9 @@ export class Post {
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
   }
   size(w, h) {
-    if (this.main.width === w && this.main.height === h) return;
+    const samples = graphics.reduced ? 2 : 4;
+    if (this.main.width === w && this.main.height === h && this.main.samples === samples) return;
+    if (this.main.samples !== samples) { this.main.dispose(); this.main.samples = samples; }
     const s = (rt, k) => rt.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0));
     this.main.setSize(w, h); s(this.ao, 2); s(this.g[0], 4); s(this.g[1], 4); s(this.g[2], 12); s(this.g[3], 12);
   }
