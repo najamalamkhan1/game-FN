@@ -20,8 +20,8 @@ vec3 wornCloth(vec3 c, float skin, float thread, float coarse) {
   c *= mix(vec3(1.0), vec3(0.4, 0.35, 0.29), grime * mix(0.85, 0.6, skin));
   float dust = clamp(vWorn.y * (0.7 + 1.2 * coarse) - 0.05, 0.0, 1.0);
   c = mix(c, vec3(0.185, 0.16, 0.128) * (0.6 + 0.4 * thread), dust * 0.72 * mix(1.0, 0.25, skin));
-  c = mix(c, vec3(c.r, mix(c.gb, c.r * vec2(0.56, 0.38), 0.55)) * 0.78 * (0.8 + 0.35 * coarse), skin);                        // sunburnt, uneven skin
-  return c * mix(1.0, 0.16, vWorn.x);
+  c = mix(c, vec3(c.r, mix(c.gb, c.r * vec2(0.56, 0.38), 0.55)) * 0.86 * (0.8 + 0.35 * coarse), skin);                        // sunburnt, uneven skin
+  return c * mix(1.0, mix(0.16, 0.5, skin), vWorn.x);                                           // a face stays readable under a helmet
 }
 `;
 // the weave by the side the cloth faces most: one read instead of three, and its joints do not show
@@ -29,6 +29,8 @@ export const WEAVE = /* glsl */ `
 vec2 sidePlane(vec3 p, vec3 n) { n = abs(n); return n.x > n.y && n.x > n.z ? p.zy : n.y > n.z ? p.xz : p.xy; }
 float weaveAt(sampler2D t, vec3 mean, vec2 q) { return dot(texture2D(t, q).rgb / max(mean, vec3(0.02)), vec3(0.3, 0.59, 0.11)); }
 `;
+export const DULL = /* glsl */ `#include <metalnessmap_fragment>
+  metalnessFactor *= 1.0 - clamp(vWorn.y * 2.5, 0.0, 0.95);`; // dust is no metal: without this it vanishes on High and Ultra
 export const ROUGH = /* glsl */ `#include <roughnessmap_fragment>
   roughnessFactor = max(roughnessFactor, mix(0.74, 0.96, clamp(vWorn.y * 2.0, 0.0, 1.0)));`; // cloth and dusty gear do not shine
 
@@ -50,7 +52,7 @@ export async function wornOutfit(scene, name) {
         .replace('#include <map_fragment>', `#include <map_fragment>
   { vec2 q = sidePlane(vCamo, vCamoN);
     diffuseColor.rgb = wornCloth(diffuseColor.rgb, isSkin(pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2))), weaveAt(cFab, cFabMean, q * 38.0), clamp(weaveAt(cFab, cFabMean, q * 3.1) * 2.0 - 1.5, 0.0, 1.0)); }`)
-        .replace('#include <roughnessmap_fragment>', ROUGH);
+        .replace('#include <roughnessmap_fragment>', ROUGH).replace('#include <metalnessmap_fragment>', DULL);
     };
     m.customProgramCacheKey = () => 'worn_cloth';
     m.needsUpdate = true;

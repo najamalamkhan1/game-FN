@@ -732,7 +732,8 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   weave close by, and skin that is not one even pink. Where it goes is worked out beforehand from the model's shape:
   `node tools/mapv2/bake_people.mjs` (12 s) writes `public/models/local/worn_<name>.bin`, four bytes per vertex in
   the order of the .glb, so **rerun it whenever an outfit .glb changes** (a file of the wrong length is ignored). The
-  camo skins wear the same dirt over their pattern. All levels, Low too.
+  camo skins wear the same dirt over their pattern. All levels, Low too. The outfits'
+  metal map swallowed the dust on High and Ultra, so dusty places are not metal there (`DULL`).
 - **Both hands on long guns** (`holdFore` in `pistol_hold.js`): the left palm was 1 to 10 cm from the fore-end with
   the fingers stretched; it is on it now, and both hands close. Not while reloading (left) or dead.
 - **The player's arms** (`public/js/arms_finish.js`) with the rifle, SMG and pistol: the forearm wears the sleeve of
@@ -740,7 +741,9 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   leather. The other three guns' arms had sleeves and maps of their own and are unchanged.
 - **Armbands** are a little duller, dyed cloth instead of plastic.
 - **Cost**, Medium, old and new changed every 12 frames on one page: five fighters at 3 m 32.9 ms plain, 32.6 worn;
-  one filling the screen 31.8 and 31.4; arms with the SMG 27.2 and 27.3. That is nothing measurable. Bots match:
+  one filling the screen 31.8 and 31.4; arms with the SMG 27.2 and 27.3. The materials cost nothing
+  measurable. Bringing the left hand to the gun does cost processor time: posing one fighter 0.13 ms before, 0.21
+  after (two runs each, in turn), so about 0.7 ms a frame with nine bots. Bots match:
   old and new alike, new shaders 0.
 - `PARTS=hold` of `bench_match.mjs` takes several guns in one go (`GUN=ar,smg,lmg`) and shows the left hand.
 
