@@ -38,11 +38,12 @@ const bumpsOf = (name) => {
   const k = name + '_nor'; if (cache.has(k)) return cache.get(k);
   const t = loader.load(`/models/mapv2/tex/${name}_nor_arm.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; cache.set(k, t); return t;
 };
-let serial = 0;
 export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25, only = '', relief = 0 } = {}) {
-  const p = photo(name), id = ++serial, bumps = relief ? bumpsOf(name) : null;
+  const p = photo(name), bumps = relief ? bumpsOf(name) : null;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
-  const T = `phT${id}`, M = `phM${id}`;
+  // Numbered by layer on this material. Materials with the same key share one shader, so the names must be the same in all
+  // of them: with a number of their own, all but one passed their photo to nobody and showed the one drawn before them.
+  const id = (prevKey.match(/_ph_/g) || []).length + 1, T = `phT${id}`, M = `phM${id}`;
   const face = only === 'up' ? 'smoothstep(0.6, 0.8, abs(n.y))' : only === 'side' ? '(1.0 - smoothstep(0.5, 0.7, abs(n.y)))' : '1.0';
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
