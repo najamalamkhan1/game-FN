@@ -11,12 +11,6 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 // dropParts: name prefixes of extra objects to remove (spare magazines etc).
 // gripBack: how far (as a share of the length) the grip sits behind the center.
 export const WEAPON_MODELS = {
-  smg: { file: 'smg', rotY: -Math.PI / 2, len: 0.45, gripBack: 0.12 },
-  ar: { file: 'ar', rotY: Math.PI, len: 0.86, gripBack: 0.15 },
-  lmg: { file: 'lmg', rotY: Math.PI / 2, len: 1.1, gripBack: 0.12, keepSide: 'z', dropParts: ['polySurface261_bulletsandcasings', 'polySurface261_links'] },
-  shotgun: { file: 'shotgun', rotY: Math.PI / 2, len: 1.0, gripBack: 0.18 },
-  sniper: { file: 'sniper', rotY: Math.PI, len: 1.2, gripBack: 0.2 },
-  pistol: { file: 'pistol', rotY: Math.PI, len: 0.21, gripBack: 0.1, dropParts: ['mag_full'] },
   grenade: { file: 'grenade', rotY: 0, len: 0.12, gripBack: 0 },
 };
 
@@ -28,9 +22,8 @@ export function loadWeaponModels() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   // Guns now come from the first-person packs (fpsArms.js) for both the player and the
-  // fighters, so only the thrown grenade is downloaded here. The other entries stay as config.
-  const LOAD = ['grenade'];
-  loadPromise = Promise.all(Object.entries(WEAPON_MODELS).filter(([id]) => LOAD.includes(id)).map(([id, cfg]) => new Promise((resolve) => {
+  // fighters, so only the thrown grenade is downloaded here.
+  loadPromise = Promise.all(Object.entries(WEAPON_MODELS).map(([id, cfg]) => new Promise((resolve) => {
     loader.load(`/models/local/${cfg.file}.glb`, (gltf) => {
       templates.set(id, normalize(gltf.scene, cfg));
       resolve();
