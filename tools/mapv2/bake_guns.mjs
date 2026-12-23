@@ -9,8 +9,8 @@ await import('../../server/index.js');
 // rough: of the coating; wear: how much steel shows; dust; grey: how far the picture's tint is taken out;
 // lift: the picture's brightness; relief: strength of the bumps read from the picture (0: it has a normal map)
 const FINISH = {
-  M4_D: { rough: 0.5, wear: 0.8, dust: 0.5, grey: 0.4, lift: 1.15, relief: 0 },
-  Vector_D: { rough: 0.56, wear: 0.9, dust: 0.6, grey: 0.6, lift: 1.25, relief: 1.6 },
+  M4_D: { rough: 0.46, wear: 0.9, dust: 0.6, grey: 0.4, lift: 1.7, relief: 0 },
+  Vector_D: { rough: 0.5, wear: 1, dust: 0.7, grey: 0.6, lift: 1.9, relief: 1.6 },
   Mark23_D: { rough: 0.44, wear: 0.65, dust: 0.3, grey: 0.8, lift: 0.75, relief: 0.8 },
 };
 
@@ -89,7 +89,7 @@ function makeMaps(image, f) {
 noise.line = (u, v, n) => { let m = 0; for (let k = 0; k < 3; k++) { const a = 0.5 + k * 1.1, t = (u * Math.cos(a) + v * Math.sin(a)) * (31 + k * 13) + n * 1.5; m = Math.max(m, 1 - Math.abs((t - Math.floor(t)) * 2 - 1) * 14); } return Math.max(0, m); };
 
 
-const FILES = { M4_D: 'm4', Vector_D: 'smg', Mark23_D: 'pistol' };
+const FILES = { M4_D: 'm4', Vector_D: 'smg', Mark23_D: 'pistol', sniper: 'sniper' };
 const out = fileURLToPath(new URL('../../public/models/fps/finish/', import.meta.url)); mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ channel: 'chrome', headless: true }), p = await b.newPage();
 await p.goto('http://127.0.0.1:39181/credits.html');
@@ -101,6 +101,12 @@ for (const [name, file] of Object.entries(FILES)) {
     const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n))), t = j.textures[j.materials.find((m) => m.name === '${name}').pbrMetallicRoughness.baseColorTexture.index];
     const im = j.images[t.source ?? t.extensions.EXT_texture_webp.source], bv = j.bufferViews[im.bufferView];
     const image = await createImageBitmap(new Blob([new Uint8Array(buf, 28 + n + (bv.byteOffset || 0), bv.byteLength)], { type: im.mimeType }));
+    if ('${name}' === 'sniper') { // only its front lens, painted turquoise, becomes dark glass
+      const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; const g = c.getContext('2d'); g.drawImage(image, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+      for (let i = 0; i < d.length; i += 4) { const w = step(25, 60, Math.min(d[i + 1], d[i + 2]) - d[i]); d[i] += (12 - d[i]) * w; d[i + 1] += (22 - d[i + 1]) * w; d[i + 2] += (30 - d[i + 2]) * w; }
+      g.putImageData(px, 0, 0); return { colour: c.toDataURL('image/webp', 0.9) };
+    }
     const { col, orm, nor } = makeMaps(image, ${JSON.stringify(FINISH[name])});
     return { colour: col.toDataURL('image/webp', 0.88), orm: orm.toDataURL('image/webp', 0.85), ...(nor ? { normal: nor.toDataURL('image/webp', 0.88) } : {}) };
   })()`);

@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { raycastMap } from '/shared/physics.js';
 
-const FINISH = { M4_D: false, Vector_D: true, Mark23_D: true }; // true: with bumps (the M4 has its own)
+// which maps each material gets; the rifle has bumps of its own, the sniper rifle everything but a dark front lens
+const FINISH = { M4_D: ['colour', 'orm'], Vector_D: ['colour', 'orm', 'normal'], Mark23_D: ['colour', 'orm', 'normal'], sniper: ['colour'] };
 const BASE = '/models/fps/finish/';
 const loader = new THREE.TextureLoader();
 // called for every material of the packs as they load; done when the maps are there
@@ -19,9 +20,9 @@ export async function gunFinish(m) {
     t.flipY = old.flipY; t.wrapS = old.wrapS; t.wrapT = old.wrapT; t.channel = old.channel; t.anisotropy = 4; return t;
   };
   try {
-    const [col, data, bumps] = await Promise.all([get('colour'), get('orm'), FINISH[m.name] ? get('normal') : null]);
+    const [col, data, bumps] = await Promise.all(FINISH[m.name].map(get));
     col.colorSpace = THREE.SRGBColorSpace; m.map = col;
-    m.roughnessMap = m.metalnessMap = data; m.roughness = m.metalness = 1; m.userData.wearMap = true;
+    if (data) { m.roughnessMap = m.metalnessMap = data; m.roughness = m.metalness = 1; m.userData.wearMap = true; }
     if (bumps) m.normalMap = bumps;
     m.needsUpdate = true;
   } catch (e) { console.warn('gun finish missing', m.name, e); } // the gun as the pack has it

@@ -715,13 +715,14 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   makes the maps from that picture into `public/models/fps/finish/` (about 1 MB): steel where edges are worn and scratched, smoother
   greasy patches, dust in corners, bumps for the SMG and pistol (the rifle has its own). Values per gun: `FINISH` in that script;
   rerun it after a change. They are files because making them in the browser took 5 s of loading. If one is missing the gun keeps
-  the pack's look. Camo is rubbed off the same edges (`CAMO_WEAR` in `skins.js`). The scope's lens is dark coated glass.
+  the pack's look. Camo is rubbed off the same edges (`CAMO_WEAR` in `skins.js`). The scope's lenses are dark coated glass.
 - The shotgun, sniper rifle and machine gun have maps of their own and only got the light. Others see the same finish on fighters' guns.
 - Cost, Medium, no bots, the gun hidden and shown in turn on one page (rifle, SMG, pistol; four starts): 0.6 ms on average, the SMG
   up to 2.4. The old guns: about 0, from one usable start. With 9 bots no verdict: Windows' virus scanner and updates took the
-  processor during the runs (the old code swung between 33 and 118 ms). New shaders during a match 0.
+  processor during the runs (the old code swung between 33 and 118 ms). The rays, not in the 0.6 ms: 0.06 ms of processor a frame.
+  New shaders during a match 0, also in the `night` skin.
 - A first start on Ultra with an empty shader cache takes about 2.5 minutes, old code and new alike (four fresh profiles); later ones
-  30 to 40 s. One Ultra start reported a shader that would not build and hung; not seen again in five more starts of the new code, cause unknown.
+  30 to 40 s. One Ultra start reported a shader that would not build and hung; not seen again in six more starts, cause unknown. (Another was cut off by the test's own 100 s limit.)
 - Looked at: all six guns on Medium and Ultra, sun, shade, metro, seven skins, aiming (SMG), guns in others' hands (Medium, High).
 
 ### Gloves, and guns in the player's skin (2026-12-22)
