@@ -833,8 +833,15 @@ JPG and PNG, no code that loads a picture has to know, and a new map gets it for
 - Never call a function of `gl` there that asks the card for something (`getTexParameter`, `getParameter(COLOR_WRITEMASK)`, a
   read per picture): each waited 20 to 40 ms, 12 s in all.
 - Packed texture formats have to be asked for again after a lost graphics context. A card without BC7 (most phones) keeps the pictures as before.
-- Not done: the page itself holds about 340 MB of the models' pictures. They are needed again when the level changes or the
-  graphics driver restarts.
+- The page's own memory: `public/js/picture_files.js`. Every picture of a model stayed on the page unpacked after it was sent to the
+  card (713 MB on Medium). Now an `<img>` of its small file takes its place once it is on the card; the browser unpacks that only if
+  the card needs it again (driver restarted, another scene). The page's process in the lobby on Medium: 1037 to 439 MB (one run
+  each). Pictures a level has not sent yet stay unpacked (92 MB on Medium: those of High and Ultra).
+- So nothing may send a picture again without need: `sharpen()` in `perf.js` changes the setting on the card instead of
+  `needsUpdate`. A scene with a renderer of its own calls `unpacked(model)` before its first draw (as the lobby does), or the
+  page stops while the pictures are unpacked.
+- Known, there before this: choosing High or Ultra during a match for the first time stops the picture for about 40 s
+  (test browser, Intel UHD 620); back to Medium takes 0.2 s (was 4.4 s).
 - Paint and creepers of the factory and the station came from one dice sequence, in the order in which the models arrived; each
   now starts at its own number (`dice` in `metro_decay.js`), so every load and every player sees the same walls.
 

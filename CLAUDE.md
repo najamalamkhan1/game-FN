@@ -33,6 +33,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
 | What is not sent to the card because it cannot be seen (a mesh that moves: README, "What is not drawn") | `public/js/unseen.js` |
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |
+| The page keeps the models' pictures as small files, not unpacked (same README section) | `public/js/picture_files.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |

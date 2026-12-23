@@ -52,8 +52,8 @@ vec3 camo(vec3 p) {
 const lums = new WeakMap(); // reading a picture back takes long, so once per picture (and in the menu: warmShaders)
 function clothLum(tex) {
   const img = tex?.image; if (!img) return 0.2;
-  if (!lums.has(img)) lums.set(img, readLum(img));
-  return lums.get(img);
+  if (!lums.has(tex.source)) lums.set(tex.source, readLum(img)); // (the source: its picture is swapped for its file, picture_files.js)
+  return lums.get(tex.source);
 }
 function readLum(img) { // mean light of the outfit's cloth (not skin), so the camo keeps the same brightness
   const c = document.createElement('canvas'); c.width = c.height = 64;

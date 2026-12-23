@@ -6,6 +6,7 @@ import { fighterReady } from './characterModels.js';
 import { underground } from './station_light.js';
 import { gunReady } from './fpsArms.js';
 import { packPictures } from './small_tex.js';
+import { unpacked } from './picture_files.js';
 import { FIGHTERS } from '/shared/weapons.js';
 
 export function createShowcase(canvas) {
@@ -41,10 +42,11 @@ export function createShowcase(canvas) {
     const m = makePlayer(TEAM_COLORS.A, FIGHTERS[primary].id, skin);
     setPlayerGun(m, primary); underground(m); // (it shares its materials with the match, which adds this: once for all)
     await renderer.compileAsync(m, camera, scene).catch(() => {});
-    if (mine !== turn) return; // another one was chosen meanwhile
+    const packAgain = await unpacked(m);
+    if (mine !== turn) { packAgain(); return; } // another one was chosen meanwhile
     if (model) scene.remove(model);
     scene.add(model = m); canvas.parentElement.classList.remove('waiting');
-    renderer.render(scene, camera); // (its pictures go to the card now)
+    renderer.render(scene, camera); packAgain(); // (its pictures go to the card now)
     window.__fighterShown ||= Math.round(performance.now()); shown(); // debugging aid
   }
   canvas.addEventListener('pointerdown', (e) => { drag = e.clientX; canvas.setPointerCapture(e.pointerId); });

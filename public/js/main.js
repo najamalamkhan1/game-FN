@@ -10,6 +10,7 @@ import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
 import { underground } from './station_light.js';
 import { Post } from './post.js';
 import { packPictures } from './small_tex.js';
+import { letGo } from './picture_files.js';
 import { LiveShadows } from './live_shadows.js';
 import { createHurt } from './hurt.js';
 import { buildWorld } from './world.js';
@@ -44,7 +45,8 @@ graphics.level = settings.gfx; // Low, Medium, High or Ultra (perf.js)
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: LEVELS[graphics.level].smooth, powerPreference: 'high-performance' });
-const pictures = packPictures(renderer, () => G.inGame && G.alive && $('pause').classList.contains('hidden')); // before the first picture is sent (small_tex.js)
+const fighting = () => G.inGame && G.alive && $('pause').classList.contains('hidden');
+const pictures = packPictures(renderer, fighting); // before the first picture is sent (small_tex.js)
 const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the canvas is made
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
@@ -108,7 +110,7 @@ const mapReady=(async()=>{
     renderer.shadowMap.needsUpdate=true;
   }
   }catch(e){console.warn('warm-up cut short',e);}
-  unlock();mapShown=true;showcase.ready();window.__warmed=Math.round(performance.now());
+  unlock();mapShown=true;showcase.ready();letGo(renderer,fighting);window.__warmed=Math.round(performance.now());
 })();
 mapReady.catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
 playable.then(()=>{
@@ -138,7 +140,7 @@ function applyLevel() { // everything a level changes besides the resolution; be
   const L = LEVELS[graphics.level];
   dressFor(scene, L.pbr === 2);
   for (const r of G.remotes.values()) fitFighter(r.model);
-  sharpen(scene, L.sharp);
+  sharpen(scene, L.sharp, renderer);
   effects.useLight(L.light);
   shadows.redraw(L.shadow);
   if (L.post && !post) post = new Post(); else if (!L.post && post) { post.dispose(); post = null; }

@@ -111,13 +111,14 @@ export const LEVELS = {
 };
 export const graphics = { level: 'medium' };
 
-// textures sharper at an angle (each once; changing it means sending the texture to the card again)
-export function sharpen(root, n) {
-  const seen = new Set();
+// textures sharper at an angle: a setting of the texture on the card. (three.js would send every picture again for it.)
+export function sharpen(root, n, renderer) {
+  const seen = new Set(), gl = renderer.getContext(), ext = gl.getExtension('EXT_texture_filter_anisotropic'), most = renderer.capabilities.getMaxAnisotropy();
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'aoMap', 'roughnessMap']) {
     const t = m[k]; if (!t || seen.has(t) || !t.image) continue;
     seen.add(t); t.userData.low ??= t.anisotropy; const want = n > 2 ? n : t.userData.low;
-    if (t.anisotropy !== want) { t.anisotropy = want; t.needsUpdate = true; }
+    if (t.anisotropy === want) continue; t.anisotropy = want;
+    const on = renderer.properties.get(t).__webglTexture; if (on && ext) { renderer.state.bindTexture(gl.TEXTURE_2D, on); gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(want, most)); }
   } });
 }
 
