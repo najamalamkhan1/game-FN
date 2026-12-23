@@ -24,7 +24,7 @@ Room.prototype.damage = function (q, dmg, ...r) { if (!q.bot) { q.hp = 100000; d
 Room.prototype.fire = function (p, w, ...r) { fire.call(this, p, w, ...r); if (!p.bot) p.mags[p.weapon] = w.mag; };
 await code('server/index.js');
 const PARTS = (process.env.PARTS || 'play,views,close,gun,profile').split(',');
-const VIEWS = { yard: [0, 1.7, 42, 0], yardWest: [12, 1.7, 8, Math.PI / 2], centre: [0, 1.7, 0, Math.PI] };
+const VIEWS = { yard: [0, 1.7, 42, 0], yardWest: [12, 1.7, 8, Math.PI / 2], centre: [0, 1.7, 0, Math.PI], metro: [5.5, -3.4, 19, 0] };
 let browser;
 const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 setTimeout(() => { console.log('out of time'); process.exit(1); }, 240000);

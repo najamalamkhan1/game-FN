@@ -10,6 +10,7 @@
 import { noiseLookup } from './noise_tex.js';
 import * as THREE from 'three';
 import { photoDetail } from './photo_tex.js';
+import { stationUni, STATION_GLSL, inWell } from './station_light.js';
 
 let seed = 91;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -308,6 +309,7 @@ export function stairDecay(scene) {
   });
   mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'mstair_chunks'; mesh.computeBoundingSphere();
   g.add(mesh);
+  for (const m of [gm, vm, sm, pm, mesh.material]) inWell(m);
   // the knocked-off edge itself: a ragged dark bite out of the tread's front and the riser under it
   const pos = [], idx = [], cols = [], dark = new THREE.Color(0x34322e), deep = new THREE.Color(0x1d1c1a);
   const fan = (pts, c) => { const b = pos.length / 3; for (const p of pts) { pos.push(...p); cols.push(c.r, c.g, c.b); } for (let i = 1; i < pts.length - 1; i++) idx.push(b, b + i, b + i + 1); };
@@ -326,7 +328,7 @@ export function stairDecay(scene) {
     const ng = new THREE.BufferGeometry();
     ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     ng.setIndex(idx); ng.computeVertexNormals();
-    const nm = new THREE.Mesh(ng, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    const nm = new THREE.Mesh(ng, inWell(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })));
     nm.name = 'mstair_notches'; nm.receiveShadow = true; g.add(nm);
   }
 }
@@ -418,7 +420,7 @@ function brokenFloor(mat) {
 // ambient, and the tube's light falling off with distance from the tube.
 function flickerTube(g, x, z) {
   const ceil = -1.9, a = new THREE.Vector3(x - 0.08, -2.3, z - 0.6), b = new THREE.Vector3(x + 0.08, -2.95, z + 0.6); // one end dropped
-  const uni = { tubeA: { value: a }, tubeB: { value: b }, tubeI: { value: 1 } };
+  const uni = stationUni; uni.tubeA.value.copy(a); uni.tubeB.value.copy(b); uni.tubeI.value = 1;
   const dark = new THREE.MeshBasicMaterial({ color: 0x0b0a09 }); dark.userData.lit = true;
   const chain = (p, len) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, len, 4), dark); m.position.set(p.x, p.y + len / 2, p.z); g.add(m); };
   chain(a, ceil - a.y);
@@ -451,6 +453,7 @@ function flickerTube(g, x, z) {
     }
     let k = state === 1 ? 0.92 + 0.08 * Math.sin(t * 100) : state === 2 ? (Math.random() < 0.5 ? 0.85 : 0.05) : 0.0;
     if (state === 1 && Math.random() < 0.02) k = 0.3;                                              // a dip now and then
+    if (window.__tube !== undefined) k = window.__tube; // debugging aid: held on (1) or off (0), to compare pictures
     uni.tubeI.value = k;
     tubeMat.color.setRGB(0.12 + 0.88 * k, 0.12 + 0.9 * k, 0.13 + 0.95 * k);
     haloMat.opacity = k;
@@ -459,26 +462,22 @@ function flickerTube(g, x, z) {
   return uni;
 }
 
-// the station in the dark: what its baked texture shows times a faint ambient, plus the tube's light
+// the station in the dark: what its baked texture shows, in the light that gets there (station_light.js)
 function darkStation(mat, uni) {
   mat.userData.lit = true;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDarkW;\nvoid main() {')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    if (!/vDarkW = /.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader.replace(/}\s*$/, '  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n}');
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vDarkW;\nvarying vec3 vDarkN;\nvoid main() {')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDarkN = mat3(modelMatrix) * normal;');
+    if (!/vDarkW = /.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader.replace(/}\s*$/, '  vDarkW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDarkN = mat3(modelMatrix) * normal;\n}');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vDarkW;
-uniform vec3 tubeA;
-uniform vec3 tubeB;
-uniform float tubeI;
-void main() {`).replace('#include <opaque_fragment>', `{ vec3 ab = tubeB - tubeA; float s = clamp(dot(vDarkW - tubeA, ab) / dot(ab, ab), 0.0, 1.0);
-    float d = length(vDarkW - (tubeA + ab * s));
-    float lit = tubeI * 2.2 / (1.0 + 0.55 * d * d) ;
-    float lum = dot(outgoingLight, vec3(0.3, 0.59, 0.11));
-    outgoingLight = mix(vec3(lum) * vec3(1.05, 0.98, 0.9), outgoingLight, 0.22) * 1.25; // the baked red horror light gone: old grey-brown concrete and tile
-    outgoingLight *= 0.055 + lit * vec3(0.9, 0.95, 1.05); }
+varying vec3 vDarkN;
+${STATION_GLSL}void main() {`).replace('#include <opaque_fragment>', `{ float lum = dot(outgoingLight, vec3(0.55, 0.35, 0.1)); // baked under a red lamp: the red channel is the one that shows how light a thing is
+    lum = 0.5 * lum + 0.24 * sqrt(max(lum, 0.0));   // (and its black corners opened a little)
+    outgoingLight = mix(vec3(lum) * vec3(1.13, 0.98, 0.8), outgoingLight, 0.06) * 1.25; // the baked red horror light gone: old grey-brown concrete and tile
+    outgoingLight *= stationLight(vDarkW, normalize(vDarkN)); }
 #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => prevKey + '_dark';
@@ -604,6 +603,7 @@ export function entranceWear(mat, type) {
     noiseLookup(sh);
   };
   mat.customProgramCacheKey = () => 'entrance_wear_' + type;
+  if (type === 'concrete') inWell(mat);
   if (type === 'cont_red' || type === 'rail' || type === 'pole') { mat.metalness = 0.05; mat.roughness = 0.95; }
   // real photo surfaces under the wear: broken, stained concrete; coarse rust on the steel
   if (type === 'concrete') { photoDetail(mat, 'concrete_floor_damaged_01', { scale: 0.55, amount: 0.95, tint: 0.35, only: 'up' }); photoDetail(mat, 'cracked_concrete_wall', { scale: 0.45, amount: 0.9, tint: 0.3, only: 'side' }); }

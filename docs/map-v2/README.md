@@ -747,6 +747,19 @@ fighter close by, two runs. `bench_match.mjs`: `PARTS=bands` checks colours, cha
   old and new alike, new shaders 0.
 - `PARTS=hold` of `bench_match.mjs` takes several guns in one go (`GUN=ar,smg,lmg`) and shows the left hand.
 
+### The light in the metro (2026-12-23)
+
+`public/js/station_light.js` holds the one light of everything underground, worked out in the shaders (`stationLight`):
+daylight coming in at the two mouths and gone about 10 m further in, the stuttering tube, and a faint rest. It is used by
+- the station (`darkStation` in `metro_decay.js`); what was left of its baked red is gone, its black corners are opened a little;
+- the two stairwells (`inWell`), darker the deeper one goes, so the mouth is no longer a black hole in a sunlit wall;
+- fighters and the guns they hold (`underground`, called in `fitFighter`). They were lit by the yard's sun down there and
+  glowed. They get a little more light than the walls, so an enemy is still seen with the tube out; the same on all levels.
+
+To compare pictures hold the tube still: `window.__tube = 1` (on) or `0` (off) in the console.
+Seen on Low, Medium, High and Ultra. Cost, old and new frame about on Medium: the platform about 2 ms dearer (1.7 to 2.8 in
+the last three runs, 32 -> 30 fps), the stairs level. In a match with bots about 38 fps down there, no shader built late.
+
 ### Soot and shell hits on the walls (2026-12-23)
 
 - Why they were black: soot, damp, dirt and shell hits were multiplied over each other, down to less than 1 % of the wall. Now the

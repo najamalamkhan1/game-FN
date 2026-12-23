@@ -27,6 +27,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js` |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
+| Light in the metro: daylight from the mouths, the tube, fighters down there | `public/js/station_light.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |

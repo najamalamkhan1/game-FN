@@ -7,6 +7,7 @@ import { wearSleeve } from './arms_finish.js';
 import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
+import { underground } from './station_light.js';
 import { Post } from './post.js';
 import { LiveShadows } from './live_shadows.js';
 import { createHurt } from './hurt.js';
@@ -80,7 +81,7 @@ const hurt = createHurt($('hurt'));
 const shadows = new LiveShadows(renderer, scene);
 canvas.addEventListener('webglcontextrestored', () => shadows.lost());
 let post = null;
-const fitFighter = (m) => { dressFor(m, LEVELS[graphics.level].pbr > 0); shadows.adopt(m); };
+const fitFighter = (m) => { dressFor(m, LEVELS[graphics.level].pbr > 0); underground(m); shadows.adopt(m); };
 function applyLevel() { // everything a level changes besides the resolution; before the map is in there is little to change
   const L = LEVELS[graphics.level];
   dressFor(scene, L.pbr === 2);
