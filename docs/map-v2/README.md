@@ -791,29 +791,30 @@ Now (`later.js`, top of `main.js`, `menuShowcase.js`), one thing at a time on th
 1. The chosen fighter and gun are asked for first. The stage says "Loading fighter…" until they stand there; no boxes.
 2. The map, everybody and every gun: all shaders are asked for together (`compileAsync`, built side by side). Nothing of the
    map is drawn in the lobby until then. Pictures painted in code (smoke, blood) are made meanwhile, with `later()`.
-3. `drawBit` draws everything once, a few meshes at a time, into one pixel. Then Play unlocks. The button counts in percent.
+3. Play unlocks (the user's choice: early, for a short pause if it is pressed at once). The button counts in percent.
+4. `drawBit` goes on in the lobby: it draws everything once, a few meshes at a time, into one pixel. A match stops it.
 
 Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old = `e99d2a3`:
 
 | | old | new |
 |---|---|---|
-| First load ever: Play | 31 and 55 s | 39 to 40 s, with everything ready (three more runs were cut off by their time limit before 45 s) |
-| First load ever: everything ready | 65 to 103 s | the same 39 to 40 s |
-| First load ever: Play pressed at once | stood still 8.9 s, then 12.7 s | no pause over 0.2 s |
-| Later loads: Play | 13 to 14 s | 15 to 21 s, with everything ready |
-| Later loads: everything ready | 21 to 22 s | the same 15 to 21 s |
-| Later loads: Play pressed at once | stood still 1.2 s, then 1.0 s | no pause over 0.2 s |
+| First load ever: Play | 31 and 54 s | 31 s (one run) |
+| First load ever: everything ready | 65 to 103 s | 39 to 40 s when left alone in the lobby (three more runs were cut off before 45 s) |
+| First load ever: Play pressed at once | stood still 8.9 s, then 12.7 s | 2.6 s, then 0.6 s |
+| Later loads: Play | 12 to 15 s | 11 to 13 s (four runs; a fifth, the first after the change, 30 s) |
+| Later loads: everything ready | 18 to 22 s | 15 to 21 s |
+| Later loads: Play pressed at once | four pauses, 3.2 to 4.0 s together | one of 1.8 s |
+| Later loads: Play pressed 2 s after it unlocks | not measured | 0.2 s |
 | Later loads: real fighter in the lobby | about 13 to 19 s (boxes before) | 6 to 8 s |
 
-- So Play itself unlocks a few seconds later on later loads. That is the price of a match that starts without freezing.
 - The laptop's speed changes a lot between runs: compare old and new in turn, never single runs.
 - Memory: Chrome's graphics process 2.2 GB and the page 1.1 GB; about 370 pictures, 1.2 GB, are on the card. Fewer or
   smaller pictures would be the next step for small computers. The files are 71 MB; `.glb` files shrink by a quarter with gzip.
-- In the app's own browser pane, a first load: fighter 6.4 s, Play 37.6 s.
+- In the app's own browser pane, a first load: fighter 6.4 s, shaders built (Play unlocks there now) 28.3 s, all done 37.6 s.
 - Another level picked while loading: its shaders are asked for together too (26 s instead of 67 s). An error while
   preparing only gives a warning; Play still unlocks. `breathe()` uses a message, not a timer, so a tab in the back
   loads on (tried with timers slowed to one a second and no frames: Play at 22 s).
-- High and Ultra start and play the same way (a first Ultra: Play at 42 s). Found on the way: Ultra's glow (`post.js`) read the
+- High and Ultra start and play the same way (a first Ultra: all done at 42 s). Found on the way: Ultra's glow (`post.js`) read the
   picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 

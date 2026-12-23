@@ -73,6 +73,7 @@ const cast=[]; // the fighters and guns of wholeCast, while they are in the scen
 const loadingText=()=>`Loading map… ${Math.round(share*100)}%`;
 const progress=(x)=>{if(x>share+.005){share=x;if(!G.mapReady)$('btnPlay').textContent=loadingText();}};
 THREE.DefaultLoadingManager.onProgress=(url,n,all)=>progress(all>80?.5*n/all:0); // (the list of files grows at first)
+let unlock; const playable=new Promise((r)=>{unlock=r;}); // Play unlocks once the shaders are built; the rest goes on in the lobby
 const mapReady=(async()=>{
   const mark=(n)=>performance.mark(n),temp=cast;
   await lobbyStands();mark('lobby stands');await world.ready;mark('map in');
@@ -80,7 +81,7 @@ const mapReady=(async()=>{
   await Promise.allSettled([arms,people,grenade]);mark('fighters in');applyLevel();
   const one=new THREE.Scene();one.environment=scene.environment;one.add(new THREE.Mesh(new THREE.PlaneGeometry(),new THREE.MeshStandardMaterial()));
   await renderer.compileAsync(one,camera);one.children[0].geometry.dispose();one.children[0].material.dispose();
-  const count=setInterval(()=>{const all=renderer.info.programs;progress(.5+.3*all.filter((q)=>q.isReady()).length/all.length);},250);
+  const count=setInterval(()=>{const all=renderer.info.programs;progress(.5+.5*all.filter((q)=>q.isReady()).length/all.length);},250);
   try{
     try{await wholeCast(temp);}catch(e){console.warn('shader warm-up skipped',e);}
     // (one thing after another, so the page stays alive; what holds a lamp of its own is left to drawBit)
@@ -95,8 +96,8 @@ const mapReady=(async()=>{
       const built=Promise.all(asked),hands=readyArms(built).catch((e)=>console.warn('arms',e));
       mark('asked for');await doLater();mark('pictures painted');await built;await hands;mark('built');
     }
-    clearInterval(count);
-    await drawBit(scene,camera,post?.main||null,scene.children,(x)=>progress(.8+.2*x));
+    clearInterval(count);unlock();
+    await drawBit(scene,camera,post?.main||null); // (stops when a match begins: what is missing then comes as it is seen)
     if(!G.inGame)shadows.frame(temp.filter((o)=>o.userData.fighter||o.userData.tp));
   }finally{
     clearInterval(count);for(const o of temp)scene.remove(o);
@@ -105,13 +106,14 @@ const mapReady=(async()=>{
     renderer.shadowMap.needsUpdate=true;
   }
   }catch(e){console.warn('warm-up cut short',e);}
-  mapShown=true;showcase.ready();window.__warmed=Math.round(performance.now());
+  unlock();mapShown=true;showcase.ready();window.__warmed=Math.round(performance.now());
 })();
-mapReady.then(()=>{
+mapReady.catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
+playable.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
   G.mapReady=true; renderParty();
   window.__mapReady=Math.round(performance.now()); // debugging aid: when the Play button unlocked
-}).catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
+});
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 const effects = new Effects(scene);
@@ -1470,7 +1472,7 @@ async function readyArms(after) { // after: something to wait for before they ar
 }
 // Everything there is (or: only), also what is hidden, behind the camera or down in the metro, a few meshes at a time: the
 // card gets every picture and finishes every shader now, not when the player first turns towards it, and the lobby stays alive.
-async function drawBit(sc, cam, target, only = sc.children, done = () => {}) {
+async function drawBit(sc, cam, target, only = sc.children) {
   const all = []; sc.traverse((o) => { if (!o.isLight && !o.isBone) all.push(o); });
   const mine = []; for (const top of only) top.traverse((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) mine.push(o); });
   for (let i = 0, n = 12; i < mine.length && !G.inGame;) {
@@ -1480,7 +1482,7 @@ async function drawBit(sc, cam, target, only = sc.children, done = () => {}) {
     renderer.shadowMap.needsUpdate = true; drawOnce(sc, cam, target);
     for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
     i += n; n = Math.min(120, Math.max(8, Math.round(n * Math.min(3, 120 / (performance.now() - t))))); // about 120 ms at a time
-    done(Math.min(1, i / mine.length)); await breathe();
+    await breathe();
   }
 }
 // draws one pixel of the screen (the next frame paints over it): puts textures and geometry on the card
