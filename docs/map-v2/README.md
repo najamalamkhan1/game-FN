@@ -827,7 +827,8 @@ JPG and PNG, no code that loads a picture has to know, and a new map gets it for
 - The look: 1.3 to 2 of 255 mean difference in most views, not visible in close-ups at twice the size. The frame rate is the same.
 - A picture that would lose too much (`LOSS`) stays unpacked: 109 of the 364 MB left on Medium, mostly normal maps.
 - Loading takes as long as before: nothing on the page waits for the card (about 0.4 s of work in all). Packing goes on for some
-  10 s behind the lobby; in a match it goes slowly, so changing the level there takes about a minute to be packed again.
+  10 s behind the lobby. It stops while the player is alive in a match (it cost up to 20 pauses of 0.1 to 0.2 s in the first 20 s on
+  Ultra) and goes on in the pause menu, after a death and in the lobby. Who presses Play at once has the full size until then.
 - Until a picture is packed it takes its full size, so the peak while loading is not lower.
 - Never call a function of `gl` there that asks the card for something (`getTexParameter`, `getParameter(COLOR_WRITEMASK)`, a
   read per picture): each waited 20 to 40 ms, 12 s in all.

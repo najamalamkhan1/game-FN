@@ -44,7 +44,7 @@ graphics.level = settings.gfx; // Low, Medium, High or Ultra (perf.js)
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: LEVELS[graphics.level].smooth, powerPreference: 'high-performance' });
-const pictures = packPictures(renderer, () => G.inGame); // before the first picture is sent (small_tex.js)
+const pictures = packPictures(renderer, () => G.inGame && G.alive && $('pause').classList.contains('hidden')); // before the first picture is sent (small_tex.js)
 const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the canvas is made
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,

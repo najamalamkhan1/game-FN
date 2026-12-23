@@ -42,7 +42,7 @@ void main() {
 
 const PROBE = 64, LOSS = 14, MANY = 48, AREA = 4 << 20; // samples each way; mean squared error (of 255) allowed, about 37 dB; pictures judged at a time; pixels packed at a time
 
-// playing: () => is a match on? Then little at a time, so no frame is held up.
+// playing: () => is the player in the middle of a fight? Then it waits: packing held up frames by 0.1 to 0.2 s.
 export function packPictures(renderer, playing = () => false) {
   const gl = renderer.getContext(), ext = gl.getExtension('EXT_texture_compression_bptc'); if (!ext) return null;
   const T = gl.TEXTURE_2D, { bindTexture, texStorage2D, texSubImage2D, generateMipmap, deleteTexture, colorMask, texParameteri, texParameterf } = gl, two = (n) => n >= 64 && !(n & (n - 1));
@@ -101,15 +101,16 @@ export function packPictures(renderer, playing = () => false) {
   async function work() {
     if (busy) return; busy = true; const side = gl.getExtension('KHR_parallel_shader_compile');
     for (await rest(200); waiting.length; await rest(100)) { // (a little later, so that many come together)
+      while (playing()) await rest(250);
       kit ||= tools(); while (side && kit && !kit.src && !gl.getProgramParameter(kit.prog, side.COMPLETION_STATUS_KHR)) await rest(50);
-      if (!kit || gl.isContextLost()) continue; const mine = life; let size = 0;
-      const jobs = waiting.splice(0, playing() ? MANY / 6 : MANY).filter((q) => { q.queued = false; q.judged = q.version; return live(q, q.version) && !q.packed; }).map((q) => { const n = Math.min(PROBE, q.w / 4, q.h / 4), at = size; size += n * n * 16; return { q, x: n, y: n, l: 0, probe: n, at }; }); if (!jobs.length) continue;
+      if (!kit || gl.isContextLost()) continue; if (!kit.src && !gl.getProgramParameter(kit.prog, gl.LINK_STATUS)) { console.warn('small_tex: the pictures stay as they are', gl.getProgramInfoLog(kit.prog)); return; } const mine = life; let size = 0;
+      const jobs = waiting.splice(0, MANY).filter((q) => { q.queued = false; q.judged = q.version; return live(q, q.version) && !q.packed; }).map((q) => { const n = Math.min(PROBE, q.w / 4, q.h / 4), at = size; size += n * n * 16; return { q, x: n, y: n, l: 0, probe: n, at }; }); if (!jobs.length) continue;
       const d = timed(() => draw(jobs, size, gl.STREAM_READ)); await done(d, mine, () => judge(d, size));
       if (mine !== life) continue; const good = []; for (const { q } of jobs) if (live(q, q.judged)) { if (q.loss <= LOSS) good.push(q); else stats.left += q.w * q.h * 16 / 3; }
       while (good.length && mine === life) { // some at a time, up to four of 1024x1024: about 20 ms for a laptop's graphics
-        const parts = []; let at = 0, area = 0; while (good.length && (!area || area + good[0].w * good[0].h <= (playing() ? AREA / 8 : AREA))) { const q = good.shift(); area += q.w * q.h; if (!live(q, q.judged)) continue;
+        const parts = []; let at = 0, area = 0; while (good.length && (!area || area + good[0].w * good[0].h <= AREA)) { const q = good.shift(); area += q.w * q.h; if (!live(q, q.judged)) continue;
           for (let l = 0; l < q.levels; l++) { const w = q.w >> l || 1, h = q.h >> l || 1, x = Math.ceil(w / 4), y = Math.ceil(h / 4); parts.push({ q, w, h, x, y, l, probe: 0, at }); at += x * y * 16; } }
-        if (!parts.length) continue; if (playing()) await rest(60); if (mine !== life) break; const k = timed(() => draw(parts, at, gl.STREAM_COPY)); await done(k, mine, () => { for (const q of new Set(parts.map((a) => a.q))) if (live(q, q.judged)) finish(q, k); }); }
+        if (!parts.length) continue; while (playing()) await rest(250); if (mine !== life) break; const k = timed(() => draw(parts, at, gl.STREAM_COPY)); await done(k, mine, () => { for (const q of new Set(parts.map((a) => a.q))) if (live(q, q.judged)) finish(q, k); }); }
     }
     busy = false;
   }
