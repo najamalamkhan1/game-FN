@@ -79,7 +79,7 @@ export class Post {
     this.mFinish.uniforms.uAoPx.value.set(1 / this.ao.width, 1 / this.ao.height); this.mFinish.uniforms.uTime.value = performance.now() % 997;
     r.setRenderTarget(this.main); r.clear(); r.render(scene, camera);
     this.pass(r, this.mAO, this.ao);
-    this.pass(r, this.mBright, this.g[1]); this.blur(r, this.g[1], this.g[0], this.g[1]); // glow close round the light
+    this.pass(r, this.mBright, this.g[0]); this.blur(r, this.g[0], this.g[0], this.g[1]); // glow close round the light
     this.blur(r, this.g[0], this.g[2], this.g[3]); // and a wide, faint one
     this.pass(r, this.mFinish, null);
   }

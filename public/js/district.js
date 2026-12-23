@@ -6,6 +6,7 @@ import {photo,photoSurfaces,BUILDING_PHOTOS,groundLayers} from './photo_tex.js';
 import {lightMaterials,nearestFirst,streetLid,smallPieces} from './perf.js';
 
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
+import {lobbyStands,breathe} from './later.js';
 import {addEquipment} from './yard.js';
 import { brokenStep, stairDecay, stationDecay, entranceWear } from './metro_decay.js';
 import { factoryV2, factoryDressing, factoryGapFill } from './factory_v2.js';
@@ -63,8 +64,8 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     sun.color.set(0xffe6c8);sun.intensity*=1.7;
     scene.traverse(o=>{if(o.isHemisphereLight){o.color.set(0xd6dbe0);o.groundColor.set(0x8a7c68);o.intensity*=1.2;}});
   }
-  const gltf=new GLTFLoader();
-  gltf.setMeshoptDecoder(MeshoptDecoder); // the district models ship meshopt-compressed
+  const files=new GLTFLoader(),gltf={loadAsync:async(u)=>{const g=await files.loadAsync(u);await lobbyStands();await breathe();return g;}};
+  files.setMeshoptDecoder(MeshoptDecoder); // the district models ship meshopt-compressed
   const lighting=new RGBELoader().loadAsync(base+'yard.hdr').then(tex=>{
     tex.mapping=THREE.EquirectangularReflectionMapping;
     scene.environment=tex;

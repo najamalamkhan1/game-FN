@@ -66,11 +66,13 @@ let loadPromise = null;
 
 export const fpsArmsReady = () => ready;
 
-export function loadFpsArms() {
+export const gunReady = (id) => packs.has(id);
+
+export function loadFpsArms(first = 'ar', onFirst = () => {}) { // first: the gun in the lobby, asked for before the others
   if (loadPromise) return loadPromise;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  loadPromise = Promise.all(Object.entries(FPS_PACKS).map(([id, cfg]) =>
+  loadPromise = Promise.all(Object.entries(FPS_PACKS).sort((a, b) => (b[0] === first) - (a[0] === first)).map(([id, cfg]) =>
     loader.loadAsync(`/models/fps/${cfg.file}.glb`).then(async (g) => {
       const byName = Object.fromEntries(g.animations.map((c) => [c.name, c]));
       const clips = {};
@@ -84,7 +86,7 @@ export function loadFpsArms() {
         o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       });
       maps.forEach(armsFinish); await Promise.all([...maps].map(gunFinish));
-      packs.set(id, { scene: g.scene, clips });
+      packs.set(id, { scene: g.scene, clips }); if (id === first) onFirst();
     }).catch((e) => console.warn('fps pack failed', id, e)),
   )).then(() => { ready = packs.size > 0; });
   return loadPromise;

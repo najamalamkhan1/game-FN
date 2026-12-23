@@ -2,11 +2,14 @@
 // here at start-up (no files). Additive ones (fire, sparks) and see-through ones (smoke, dust) share the pass:
 // colours are multiplied by their alpha, and a glowing quad simply writes no alpha.
 import * as THREE from 'three';
+import { later } from './later.js';
 
 const S = 256, N = 4; // cell size, cells per side
 export const CELL = { smoke: 0, smoke2: 1, dust: 2, dot: 3, flash: 4, flash2: 5, flash3: 6, flame: 7, fire: 8, mist: 9, drops: 10, chip: 11, streak: 12, ring: 13, chip2: 14, wisp: 15 };
 
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const known = new Float64Array(1 << 16).fill(-1); // the same few whole numbers come up a hundred thousand times over
+const hash = (x, y) => { const k = ((x & 255) << 8) | (y & 255), near = x > -128 && x < 128 && y > -128 && y < 128 && x === (x | 0) && y === (y | 0); if (near && known[k] >= 0) return known[k];
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453, r = s - Math.floor(s); if (near) known[k] = r; return r; };
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
   const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * f + (c - a + (a - b - c + d) * f) * g; };
 export const fbm = (x, y) => vn(x, y) * .53 + vn(x * 2.1 + 5, y * 2.1) * .27 + vn(x * 4.3, y * 4.3 + 9) * .13 + vn(x * 8.7 + 3, y * 8.7) * .07;
@@ -38,15 +41,15 @@ function paintSheet() {
   if (sheet) return sheet;
   const c = document.createElement('canvas'); c.width = c.height = S * N;
   const g = c.getContext('2d', { willReadFrequently: true });
-  PAINT.forEach((f, k) => {
+  PAINT.forEach((f, k) => later(() => {
     const im = g.createImageData(S / 2, S / 2), d = im.data, h = S / 2; // painted at half size: soft things need no more
     for (let j = 0; j < h; j++) for (let i = 0; i < h; i++) {
       const x = (i + .5) / h * 2 - 1, y = 1 - (j + .5) / h * 2, p = f(x, y), o = (j * h + i) * 4;
       d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = 255 * p[3] * sm(1, .94, Math.max(Math.abs(x), Math.abs(y)));
     }
     const t = document.createElement('canvas'); t.width = t.height = h; t.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0);
-    g.drawImage(t, (k % N) * S, Math.floor(k / N) * S, S, S);
-  });
+    g.drawImage(t, (k % N) * S, Math.floor(k / N) * S, S, S); if (k === PAINT.length - 1) sheet.needsUpdate = true;
+  }));
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 1;
   return sheet;
 }

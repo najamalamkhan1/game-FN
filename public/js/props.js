@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MAP_BOXES } from '/shared/map.js';
 import { containerPaint } from './daylight.js';
+import { lobbyStands } from './later.js';
 import { trailerFrame, vehiclePaint, wreckedCab, wreckedTanker } from './vehicles_v2.js';
 
 const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
@@ -51,6 +52,7 @@ export async function addRealProps(scene) {
       T[f] = { scene: g.scene, box: visibleBox(g.scene) };
     } catch (e) { console.warn('prop failed', f, e); }
   }));
+  await lobbyStands();
   const root = new THREE.Group(); root.name = 'realProps'; scene.add(root);
   const tinted = new Map();
 

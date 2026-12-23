@@ -31,7 +31,7 @@ Every phase only replaces visuals, loads behind `?map=v2`, and is compared with 
 | models/district/yard.hdr | 1585 |
 | models/props/container.glb | 810 |
 
-**Load time** (local server, warm disk cache): map ready (Play unlocks) at 4.1 s, shader warm-up finished at 9.2 s.
+**Load time** (local server, warm disk cache): map ready (Play unlocks) at 4.1 s, shader warm-up finished at 9.2 s. (The baseline of that day; today: "Loading", 2026-12-23.)
 
 **FPS in the real game**, built-in browser pane, 704×674 at DPR 1.25, team match with bots, second of two runs (3 s average per point):
 
@@ -778,6 +778,40 @@ four runs, 32 -> 30 fps), the stairs level. In a match with bots about 40 fps do
   44.0/41.4, along the perimeter 29.1/29.6 and 28.1/28.6. The yard
   looking west: five pairs, -0.3 to +1.8 ms, on average about 1 ms dearer. Match with bots: new shaders 0. Collision unchanged.
 - Still very black: the burnt-out insides at the collapsed tops, and the city's burnt windows.
+
+### Loading (2026-12-23)
+
+Why it was slow (Intel UHD 620):
+- The lobby drew the unfinished map behind the menu. Each picture made the page wait for the shaders of whatever had just
+  arrived, one after the other: 28 of 48 s of a first load.
+- The lobby's fighter was asked for last, after the map's 60 MB, and a figure of boxes stood in for it.
+- Play unlocked before the fighters, guns and most of the map were on the card, so an early click froze the match.
+
+Now (`later.js`, top of `main.js`, `menuShowcase.js`), one thing at a time on the card:
+1. The chosen fighter and gun are asked for first. The stage says "Loading fighter…" until they stand there; no boxes.
+2. The map, everybody and every gun: all shaders are asked for together (`compileAsync`, built side by side). Nothing of the
+   map is drawn in the lobby until then. Pictures painted in code (smoke, blood) are made meanwhile, with `later()`.
+3. `drawBit` draws everything once, a few meshes at a time, into one pixel. Then Play unlocks. The button counts in percent.
+
+Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old = `e99d2a3`:
+
+| | old | new |
+|---|---|---|
+| First load ever: Play | 31 and 55 s | 39 to 40 s, with everything ready (three more runs were cut off by their time limit before 45 s) |
+| First load ever: everything ready | 65 to 103 s | the same 39 to 40 s |
+| First load ever: Play pressed at once | stood still 8.9 s, then 12.7 s | no pause over 0.2 s |
+| Later loads: Play | 13 to 14 s | 15 to 21 s, with everything ready |
+| Later loads: everything ready | 21 to 22 s | the same 15 to 21 s |
+| Later loads: Play pressed at once | stood still 1.2 s, then 1.0 s | no pause over 0.2 s |
+| Later loads: real fighter in the lobby | about 13 to 19 s (boxes before) | 6 to 8 s |
+
+- So Play itself unlocks a few seconds later on later loads. That is the price of a match that starts without freezing.
+- The laptop's speed changes a lot between runs: compare old and new in turn, never single runs.
+- Memory: Chrome's graphics process 2.2 GB and the page 1.1 GB; about 370 pictures, 1.2 GB, are on the card. Fewer or
+  smaller pictures would be the next step for small computers. The files are 71 MB; `.glb` files shrink by a quarter with gzip.
+- High and Ultra start and play the same way (a first Ultra: Play at 42 s). Found on the way: Ultra's glow (`post.js`) read the
+  picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
+- Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 

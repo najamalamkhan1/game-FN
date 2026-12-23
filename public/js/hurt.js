@@ -2,13 +2,14 @@
 // with the view), drops on the edges of sight, and the edges going dark red. The worse the wound the more of it;
 // near death it stays, beating slowly. Three pictures painted once; after that only their opacity and turn change.
 import { fbm } from './particles.js';
+import { later } from './later.js';
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function paint(w, h, f) {
+function paint(w, h, f, done) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'), im = g.createImageData(w, h);
+  later(() => { const g = c.getContext('2d'), im = g.createImageData(w, h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = f((i + .5) / w * 2 - 1, (j + .5) / h * 2 - 1), o = (j * w + i) * 4; im.data[o] = p[0]; im.data[o + 1] = p[1]; im.data[o + 2] = p[2]; im.data[o + 3] = 255 * Math.max(0, Math.min(1, p[3])); }
-  g.putImageData(im, 0, 0); return c;
+  g.putImageData(im, 0, 0); done?.(); }); return c;
 }
 
 export function createHurt(root) {
@@ -22,8 +23,8 @@ export function createHurt(root) {
     const thick = sm(.8, 1, big + in_ * .15); return [92 - 46 * thick, 5, 4, Math.max(a, s) * .9]; }), 'hurt-full');
   // the side the shot came from: up in the picture, then turned
   const smear = paint(256, 256, (x, y) => { const r = Math.hypot(x, y), t = Math.atan2(x, -y), n = fbm(x * 5 + 3, y * 5), m = fbm(t * 9, r * 2.5 + 4);
-    const w = .2 * (1 - Math.pow(Math.abs(t) / .72, 2)), k = w <= 0 ? 0 : sm(w, 0, Math.abs(r - .72 - (n - .5) * .1)); return [74 + 52 * n, 5, 4, k * (.2 + .85 * m) * sm(.72, .3, Math.abs(t)) * .9]; });
-  const marks = [0, 1, 2, 3].map((i) => { const c = i ? smear.cloneNode() : smear; if (i) c.getContext('2d').drawImage(smear, 0, 0); return Object.assign(el(c, 'hurt-dir'), { at: null, t: 0, k: 0 }); });
+    const w = .2 * (1 - Math.pow(Math.abs(t) / .72, 2)), k = w <= 0 ? 0 : sm(w, 0, Math.abs(r - .72 - (n - .5) * .1)); return [74 + 52 * n, 5, 4, k * (.2 + .85 * m) * sm(.72, .3, Math.abs(t)) * .9]; }, () => { for (const m of marks) if (m.c !== smear) m.c.getContext('2d').drawImage(smear, 0, 0); });
+  const marks = [0, 1, 2, 3].map((i) => { const c = i ? smear.cloneNode() : smear; return Object.assign(el(c, 'hurt-dir'), { at: null, t: 0, k: 0 }); });
   let pain = 0, wet = 0, next = 0, beat = 0;
   return {
     hit(amount, from) { // amount: health lost; from: [x, z] of the shooter or null

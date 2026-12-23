@@ -23,38 +23,43 @@ const skins=new Map();
 const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
 const clips = {};
-let loadPromise = null;
+let loadPromise = null, allClips = false;
+const arrived = new Set();
+export const fighterReady = (id) => arrived.has(id) && charactersReady(); // body, outfit and the first movements are in
 
-export function loadCharacters() {
+// first: the fighter standing in the lobby, asked for before the others; onFirst is called as soon as it can be shown
+export function loadCharacters(first = 'sarge', onFirst = () => {}) {
   if (loadPromise) return loadPromise;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const jobs = [...new Set(Object.values(outfits))].map(async name=>{
+  const own = [], early = (id, job) => { if (id === first) own.push(job); return job; }, order = (list, id) => [...list].sort((a, b) => (id(b) === first) - (id(a) === first));
+  const jobs = order(new Set(Object.values(outfits)), (n) => n.slice(3)).map((name) => early(name.slice(3), (async()=>{
     const gltf=await loader.loadAsync('/models/local/'+name+'.glb');
     await wornOutfit(gltf.scene,name.slice(3)).catch((e)=>console.warn('worn look failed',name,e)); // dust, grime, folds (cloth.js)
     skins.set(name,gltf.scene);
-  });
-  for (const [id, file] of Object.entries(CHARACTER_FILES)) {
-    jobs.push(loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
+  })()));
+  for (const [id, file] of order(Object.entries(CHARACTER_FILES), (e) => e[0])) {
+    jobs.push(early(id, loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
       const scene = g.scene;
       scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(scene, true);
       const h = box.max.y - box.min.y || 1;
       templates.set(id, { scene, scale: HEIGHT / h, offsetY: -box.min.y });
-    }).catch((e) => console.warn('character failed', id, e)));
+    }).catch((e) => console.warn('character failed', id, e))));
   }
   for (const a of ANIMS) {
-    jobs.push(loader.loadAsync(`/models/characters/anim_${a}.glb`).then((g) => {
+    jobs.push(early(a === 'idle' || a === 'run' ? first : '', loader.loadAsync(`/models/characters/anim_${a}.glb`).then((g) => {
       const clip = g.animations[0];
       if (!clip) return;
       clip.name = a;
       // the game moves the player; keep the hips in place (only death keeps its drop)
       if (a !== 'death') clip.tracks = clip.tracks.filter((t) => !/Hips\.position$/.test(t.name));
       clips[a] = clip;
-    }).catch((e) => console.warn('animation failed', a, e)));
+    }).catch((e) => console.warn('animation failed', a, e))));
   }
-  loadPromise = Promise.all(jobs);
+  Promise.all(own).then(() => { arrived.add(first); onFirst(); }).catch(() => {});
+  loadPromise = Promise.all(jobs).then(() => { allClips = true; for (const id of Object.keys(CHARACTER_FILES)) arrived.add(id); });
   return loadPromise;
 }
 
@@ -87,7 +92,7 @@ function clipsFor(fighter, inner) {
     out[name + ':lower'] = new THREE.AnimationClip(name + ':lower', clip.duration, lower);
     out[name + ':upper'] = new THREE.AnimationClip(name + ':upper', clip.duration, upper);
   }
-  retargeted.set(fighter, out);
+  if (allClips) retargeted.set(fighter, out); // (the lobby's fighter is made while most movements are still on their way)
   return out;
 }
 

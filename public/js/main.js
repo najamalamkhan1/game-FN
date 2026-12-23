@@ -22,9 +22,14 @@ import { setBand } from './armband.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
+import { doLater, breathe, lobbyComes, lobbyStands, lobbyDone } from './later.js';
 
 const $ = (id) => document.getElementById(id);
 const nowS = () => performance.now() / 1000;
+// The lobby's own fighter and gun are asked for first, before the map's 60 MB get in line.
+const LOBBY = PRIMARIES.includes(localStorage.getItem('fl_primary')) ? localStorage.getItem('fl_primary') : 'ar';
+lobbyComes();
+const people = loadCharacters(FIGHTERS[LOBBY].id, () => showcase.refresh()), arms = loadFpsArms(LOBBY, () => showcase.refresh()), grenade = loadWeaponModels();
 const GAME_NAME = 'FIRELINE';
 
 // ---------------- settings ----------------
@@ -58,8 +63,46 @@ camera.rotation.order = 'YXZ';
 const world = buildWorld(scene, renderer);
 const matchButtons=['btnCreate','btnJoin'].map($);
 matchButtons.forEach(el=>el.disabled=true);
-$('btnPlay').disabled=true; $('btnPlay').textContent='Loading map…';
-world.ready.then(()=>{
+$('btnPlay').disabled=true; $('btnPlay').textContent='Loading map… 0%';
+// In the lobby nothing of the map is drawn until its shaders are built. Drawing what had arrived so far made the page
+// wait for every shader, one after the other (28 of the 48 seconds of loading); compileAsync has them built side by side.
+// One thing at a time on the card: the lobby's fighter, the sky's light, then everything a match needs together. Whatever
+// comes while the card still has a queue waits for all of it.
+let mapShown=false, share=0;
+const cast=[]; // the fighters and guns of wholeCast, while they are in the scene
+const loadingText=()=>`Loading map… ${Math.round(share*100)}%`;
+const progress=(x)=>{if(x>share+.005){share=x;if(!G.mapReady)$('btnPlay').textContent=loadingText();}};
+THREE.DefaultLoadingManager.onProgress=(url,n,all)=>progress(all>80?.5*n/all:0); // (the list of files grows at first)
+const mapReady=(async()=>{
+  const mark=(n)=>performance.mark(n),temp=cast;
+  await lobbyStands();mark('lobby stands');await world.ready;mark('map in');
+  await Promise.allSettled([arms,people,grenade]);mark('fighters in');applyLevel();
+  const one=new THREE.Scene();one.environment=scene.environment;one.add(new THREE.Mesh(new THREE.PlaneGeometry(),new THREE.MeshStandardMaterial()));
+  await renderer.compileAsync(one,camera);one.children[0].geometry.dispose();one.children[0].material.dispose();
+  const count=setInterval(()=>{const all=renderer.info.programs;progress(.5+.3*all.filter((q)=>q.isReady()).length/all.length);},250);
+  try{
+    try{await wholeCast(temp);}catch(e){console.warn('shader warm-up skipped',e);}
+    // (one thing after another, so the page stays alive; what holds a lamp of its own is left to drawBit)
+    const asked=[],ask=(o)=>{
+      if(post)renderer.setRenderTarget(post.main); // the shaders of a picture that is finished later differ from those for the screen
+      asked.push(renderer.compileAsync(o,camera,scene));renderer.setRenderTarget(null);
+    };
+    const things=scene.children.filter((o)=>!o.isLight),lamp=(o)=>{let y=false;o.traverse((q)=>{y||=q.isLight;});return y;};
+    for(const top of things)for(const o of top.children.length>1&&top.isGroup?[...top.children]:[top]){if(!lamp(o)){ask(o);await breathe();}}
+    const built=Promise.all(asked);
+    const hands=readyArms(built).catch((e)=>console.warn('arms',e));
+    mark('asked for');await doLater();mark('pictures painted');await built;await hands;mark('built');clearInterval(count);
+    await drawBit(scene,camera,post?.main||null,scene.children,(x)=>progress(.8+.2*x));
+    if(!G.inGame)shadows.frame(temp.filter((o)=>o.userData.fighter||o.userData.tp));
+  }finally{
+    clearInterval(count);for(const o of temp)scene.remove(o);
+    cast.length=0;
+    for(const h of Object.values(effects.holes))h.count=Math.min(h.count,h.userData.next);
+    renderer.shadowMap.needsUpdate=true;
+  }
+  mapShown=true;showcase.ready();window.__warmed=Math.round(performance.now());
+})();
+mapReady.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
   G.mapReady=true; renderParty();
   window.__mapReady=Math.round(performance.now()); // debugging aid: when the Play button unlocked
@@ -796,6 +839,8 @@ function frame() {
   edgeLook(dt);
   document.body.classList.toggle('hide-cursor', G.inGame && locked()); // the crosshair is the only pointer in play
   if (G.inGame) updateGame(dt); else menuCamera(tNow / 1000);
+  if (!G.inGame && !mapShown) return; // (the last picture stays)
+  if (!mapShown) for (const o of cast) o.visible = false; // the party's leader started while this page was still loading
   effects.update(dt);
   world.update(camera.position);
   gunFx.update(dt);
@@ -1214,7 +1259,7 @@ document.querySelectorAll('#settingsModal, #customModal').forEach((m) => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !G.inGame) closeModals(); });
 
 // ---- fighter roster + 3D stage ----
-const showcase = createShowcase($('fighterView'));
+const showcase = createShowcase($('fighterView')); showcase.first.then(lobbyDone);
 // camo skins (shared/skins.js): one choice kept per fighter
 function skinFor(primary) { const f = fighterOf(primary); return validSkin(f, localStorage.getItem('fl_skin_' + f) || 'default'); }
 function skinSwatch(id) {
@@ -1281,7 +1326,7 @@ function renderParty() {
   $('btnLeaveParty').classList.toggle('hidden', !p || members.length < 2);
   const waiting = p && !iLead;
   $('btnPlay').disabled = waiting || !G.mapReady;
-  $('btnPlay').textContent = !G.mapReady ? 'Loading map…' : waiting ? 'Waiting for leader' : 'Play';
+  $('btnPlay').textContent = !G.mapReady ? loadingText() : waiting ? 'Waiting for leader' : 'Play';
   $('playHint').textContent = waiting ? 'Your party leader starts the match' : members.length > 1 ? `Public match · your party of ${members.length} plays on one team` : 'Public match · empty spots are filled with bots';
   if (G.wantCopy && p) { G.wantCopy = false; copyPartyLink(); }
 }
@@ -1377,50 +1422,32 @@ function panFor(p) {
   return right.dot(d.divideScalar(len)) * 0.8;
 }
 
-// Compile the shaders a match needs (skinned characters, first-person arms and gun, name tags) while the
-// player is still in the menu. Otherwise the first frame after Play compiles them all at once and freezes.
-let warmPending = 2;
-async function warmShaders() {
-  const temp = [];
-  try {
-    await world.ready; applyLevel();
-    if (G.inGame) return; // a match already started: nothing to gain
-    // every fighter with every gun a bot can carry, as seen in third person
-    const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
-    // in every kind of camo (bots wear them; skins of one pattern share a shader)
-    const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); }, fighters = [];
-    for (const w of PRIMARIES) {
-      const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-      for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m); at(m); fighters.push(m); }
-    }
-    // each third-person gun on its own (a character only holds one gun at a time)
-    for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
-      const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);
-      fitFighter(gun); at(gun); fighters.push(gun);
-    }
-    const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
-    // grenades in flight, and one bullet, hole and burst of everything, so their pictures are on the card too
-    for (const o of [...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)), weaponModel('grenade')]) if (o) at(o);
-    for (const h of Object.values(effects.holes)) { h.setMatrixAt(0, new THREE.Matrix4().makeTranslation(ahead)); h.count = 1; h.instanceMatrix.needsUpdate = true; }
-    effects.muzzle(ahead, new THREE.Vector3(0, 0, -1)); effects.fx.update(.001);
-    if (post) renderer.setRenderTarget(post.main); // the shaders of a picture that is finished later differ from those for the screen
-    const compiling = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
-    await compiling;
-    if (!G.inGame) { // all of the map at once, also what is behind the camera or down in the metro: the card gets every
-      // picture and finishes every shader now, not at the moment the player first turns towards it
-      const back = [];
-      for (const top of scene.children) if (!top.isLight && !temp.includes(top)) top.traverse((o) => { if (o.isLight) return; back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-      drawOnce(scene, camera, post?.main || null); shadows.frame(fighters);
-      for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
-    }
-    for (const h of Object.values(effects.holes)) h.count = Math.min(h.count, h.userData.next);
-    await readyArms();
-  } catch (e) { console.warn('shader warm-up skipped', e); }
-  finally { for (const o of temp) scene.remove(o); renderer.shadowMap.needsUpdate = true; window.__warmed = Math.round(performance.now()); }
+// Everybody and everything that can turn up in a match, stood before the lobby's camera while the shaders are built and
+// drawn once (never seen). Otherwise the first frame after Play builds them all at once and freezes.
+async function wholeCast(temp) {
+  if (G.inGame) return; // a match already started: nothing to gain
+  // every fighter with every gun a bot can carry, as seen in third person
+  const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
+  // in every kind of camo (bots wear them; skins of one pattern share a shader)
+  const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); };
+  for (const w of PRIMARIES) {
+    const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
+    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m); at(m); await breathe(); }
+  }
+  // each third-person gun on its own (a character only holds one gun at a time)
+  for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
+    const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);
+    fitFighter(gun); at(gun); await breathe();
+  }
+  const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
+  // grenades in flight, and one bullet, hole and burst of everything, so their pictures are on the card too
+  for (const o of [...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)), weaponModel('grenade')]) if (o) at(o);
+  for (const h of Object.values(effects.holes)) { h.setMatrixAt(0, new THREE.Matrix4().makeTranslation(ahead)); h.count = 1; h.instanceMatrix.needsUpdate = true; }
+  effects.muzzle(ahead, new THREE.Vector3(0, 0, -1)); effects.fx.update(.001);
 }
 // first-person arms and gun for every weapon, so neither Play nor taking a gun in hand has to build them:
 // each in the skin the player has chosen for it; the pistol goes with every one of those
-async function readyArms() {
+async function readyArms(after) { // after: something to wait for before they are drawn
   if (!fpsArmsReady() || G.inGame) return; // (never touch the viewmodel of a match that is already running)
   vmScene.environment = scene.environment;
   const wanted = new Map(PRIMARIES.flatMap((g) => [[g, skinFor(g)], ['pistol', skinFor(g)]]).map((w) => [w.join(':'), w]));
@@ -1428,7 +1455,7 @@ async function readyArms() {
   for (const [g, skin] of wanted.values()) { const fv = armsFor(g, skin); if (fv && !fv.drawn) { fv.holder.visible = false; vmScene.add(fv.holder); holders.push(fv); } } // hidden: a match may begin while they compile
   if (!holders.length) return;
   try {
-    await renderer.compileAsync(vmScene, vmCamera);
+    await renderer.compileAsync(vmScene, vmCamera); await after;
     if (!G.inGame) {
       gunFx.brass.visible = true; gunFx.fx.add(0, 0, -1, { cell: 0, size: .01, life: .01 }); gunFx.fx.update(0);
       for (const fv of holders) { fv.holder.visible = true; vmScene.add(fv.holder); }
@@ -1436,32 +1463,41 @@ async function readyArms() {
     }
   } finally { for (const fv of holders) { fv.holder.visible = true; if (fv.holder.parent === vmScene) vmScene.remove(fv.holder); } } // (a match that began meanwhile may hold one)
 }
+// Everything there is (or: only), also what is hidden, behind the camera or down in the metro, a few meshes at a time: the
+// card gets every picture and finishes every shader now, not when the player first turns towards it, and the lobby stays alive.
+async function drawBit(sc, cam, target, only = sc.children, done = () => {}) {
+  const all = []; sc.traverse((o) => { if (!o.isLight && !o.isBone) all.push(o); });
+  const mine = []; for (const top of only) top.traverse((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) mine.push(o); });
+  for (let i = 0, n = 12; i < mine.length && !G.inGame;) {
+    const t = performance.now(), now = new Set(mine.slice(i, i + n)); for (const o of [...now]) for (let q = o.parent; q; q = q.parent) now.add(q);
+    const back = all.map((o) => [o, o.visible, o.frustumCulled]);
+    for (const o of all) { o.visible = now.has(o); o.frustumCulled = false; }
+    renderer.shadowMap.needsUpdate = true; drawOnce(sc, cam, target);
+    for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
+    i += n; n = Math.min(120, Math.max(8, Math.round(n * Math.min(3, 120 / (performance.now() - t))))); // about 120 ms at a time
+    done(Math.min(1, i / mine.length)); await breathe();
+  }
+}
 // draws one pixel of the screen (the next frame paints over it): puts textures and geometry on the card
 function drawOnce(sc, cam, target) {
   renderer.setRenderTarget(target); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
   renderer.render(sc, cam);
   renderer.setScissorTest(false); renderer.setRenderTarget(null);
 }
-const warmDone = () => { if (--warmPending === 0) warmShaders(); };
-
 // swap in the real weapon models and rigged characters once they arrive
-loadFpsArms().then(() => {
+arms.then(() => {
   if (G.inGame && G.alive) buildViewmodel();
   for (const r of G.remotes.values()) r.model.userData.gunId = null; // characters take the same guns
-  showcase.refresh();
-}).finally(warmDone);
-loadWeaponModels().then(() => {
-  if (G.inGame && G.alive) buildViewmodel();
-  for (const r of G.remotes.values()) r.model.userData.gunId = null;
-}).then(() => loadCharacters()).then(() => {
+});
+Promise.all([grenade, people]).then(() => {
   for (const r of G.remotes.values()) { r.fighter = null; r.name = null; refreshRemoteTag(r); }
-  showcase.refresh();
   if (G.inGame && G.alive) buildViewmodel(); // switch to the character's own arms
-}).finally(warmDone);
+});
+Promise.allSettled([arms, people]).then(() => showcase.refresh(true)); // the other fighters can be chosen now
 document.title = GAME_NAME;
 window.__game = G; // debugging aid (read-only use)
 window.__vm = () => vm;
-window.__scene = scene; // debugging aid (level checks)
+window.__programs = () => renderer.info.programs; window.__scene = scene; // debugging aid (level checks)
 window.__hurt = hurt; // debugging aids (tools/mapv2/bench_match.mjs)
 window.__gun = chooseLoadout; window.__pistol = () => switchTo('pistol'); window.__hands = () => ({ weapon: G.weapon, skin: skinFor(G.primary), held: vmRoot.children.map((o) => o.visible), loose: vmScene.children.filter((o) => o !== vmRoot && [...fpsCache.values()].some((v) => v.holder === o)).length, ready: [...fpsCache].map(([k, v]) => k + (v.drawn ? '' : ' (not drawn)')) }); window.__shoot = tryFire;
 window.__effects = effects; // debugging aid (effects checks)
