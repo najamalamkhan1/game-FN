@@ -922,8 +922,27 @@ routes (this one); 2. models; 3. wear and damage; 4. frame rate; 5. party fix (s
   spawn to spawn, how much of a team one place can see, nobody gets out, two matches of bots. It takes any map's id.
 - Bash syntax above; in PowerShell on another port: `$env:FIRELINE_TEST_MAPS=1; $env:PORT=3177; npm start`.
 - `public/js/plain_map.js`: how plain maps are drawn (port, harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
-- The same check on the factory: its FFA spawn (-11, 23) lies in a pocket the bots' grid finds no way out of. Not changed yet. It also says team B has a
-  shorter way to most of the ground (52 m on average, team A 75 m). Neither has been looked at in a match.
+
+### Where players come back (2026-12-24)
+
+`server/spawns.js`, the same for every map (what it weighs is written at its top). Until the first kill of a match everyone starts at home
+(`SPAWNS`), and the two teams change ends from match to match; afterwards the place follows the fight, out of sight of every enemy.
+
+- The factory's own faults: its FFA spawn (-11, 23), in a pocket bots could not leave, is now (-1, 23). Its south row has the shorter way
+  to most of the ground (52 m on average, the north row 75 m), and `check_map.mjs factory` still calls that BAD: it lies in the walls, which
+  were not changed. Changing ends shares it out.
+- Bots that had fought in the station stayed in the parked train for the rest of their lives; they now leave by its nearer door
+  (`BOTS.tunnel.train`).
+- Ten bots, a clock of its own, old and new rules, factory (about 10 matches each; bots, not people):
+
+| | TDM old | TDM new | FFA old | FFA new |
+|---|---|---|---|---|
+| an enemy sees the newcomer | 7.8 % | 1.2 % | 64.7 % | 4.1 % |
+| dead within 3 s | 1.8 % | 1.5 % | 11.1 % | 3.7 % |
+| dead within 5 s | 5.6 % | 5.3 % | 24.7 % | 10.8 % |
+| first hit given or taken after (median) | 12.9 s | 8.3 s | 2.7 s | 6.6 s |
+
+- One choice costs the server about 3 ms, 9 ms at most in 99 of 100.
 
 ### Changing the graphics level (2026-12-24)
 

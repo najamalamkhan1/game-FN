@@ -117,7 +117,8 @@ for(const [x,z,dx,dz] of [[-35.9,-33,1,0],[-35.9,33,1,0],[-39.95,12,1,0],[-12.92
 // building now meets the wall (drawn by factoryGapFill in public/js/factory_v2.js).
 box(-44.93,-16.96,1.54,16.64,8);
 const team=s=>[-36,-29,-22,-14,-7,0,8,16,25,34].map(x=>[x,s*42]);
-export const SPAWNS={A:team(-1),B:team(1),FFA:[...team(-1),...team(1),[-37,21],[-27,1],[15,10],[37,-7],[37,7],[14,-25],[-11,23]]};
+export const SPAWNS={A:team(-1),B:team(1),FFA:[...team(-1),...team(1),[-37,21],[-27,1],[15,10],[37,-7],[37,7],[14,-25],[-1,23]]};
 // For the bots: they walk at street level, so the two stairwells are closed to them; some cross through the station instead,
 // from one mouth (z = +-in) to the other along x (server/room.js).
-export const BOTS={closed:[[4,-32,8,-22],[4,22,8,32]],side:20,tunnel:{x:5.65,in:33.7,out:33.6}};
+export const BOTS={closed:[[4,-32,8,-22],[4,22,8,32]],side:20,tunnel:{x:5.65,in:33.7,out:33.6,
+  train:{x:3.9,aisle:2.7,doors:[-16.85,19.55]}}}; // west of train.x one stands in the parked train, and gets out by the nearer door only

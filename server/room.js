@@ -3,6 +3,7 @@ import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, damageAtDistance } from
 import { SKINS, validSkin } from '../shared/skins.js';
 import { bodyCollides, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
 import { navOf } from './nav.js';
+import { prepareSpawns, chooseSpawn, lookFrom, homeSide } from './spawns.js';
 import { addStats } from './accounts.js';
 
 export const TICK = 20;
@@ -37,6 +38,7 @@ export class Room {
     this.rosterDirty = true;
     this.lastRosterAt = 0;
     this.botNameIdx = Math.floor(Math.random() * BOT_NAMES.length);
+    prepareSpawns(map, this.nav); this.flip = Math.random() < 0.5; this.fought = false; // which team has which end; the first kill has fallen
     this.at = now(); this.next();
   }
 
@@ -162,22 +164,9 @@ export class Room {
 
   // ---------- spawning ----------
   spawn(p) {
-    const list = this.mode === 'ffa' ? this.map.spawns.FFA : this.map.spawns[p.team];
-    let best = list[0], bestScore = -1;
-    for (const s of list) {
-      let minD = 1e9, crowded = false;
-      for (const q of this.players.values()) {
-        if (q === p || !q.alive) continue;
-        const d = Math.hypot(q.body.x - s[0], q.body.z - s[1]);
-        if (d < 3) crowded = true; // never spawn on top of anyone
-        if (this.mode === 'tdm' && q.team === p.team) continue;
-        minD = Math.min(minD, d);
-      }
-      const score = Math.min(minD, 200) + Math.random() * 6 - (crowded ? 1000 : 0);
-      if (score > bestScore) { bestScore = score; best = s; }
-    }
+    const best = chooseSpawn(this, p, now()); // server/spawns.js
     p.body = makeBody(best[0] + (Math.random() - 0.5), 0, best[1] + (Math.random() - 0.5));
-    p.yaw = this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
+    p.yaw = this.fought ? lookFrom(this.map, best) : this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
     p.pitch = 0;
     p.hp = PLAYER.maxHp; p.alive = true; p.spawnedAt = now(); p.lastDamage = 0;
     p.mags = { [p.primary]: WEAPONS[p.primary].mag, pistol: WEAPONS.pistol.mag };
@@ -387,6 +376,7 @@ export class Room {
     q.respawnAt = now() + (silent ? 0.5 : PLAYER.respawnTime);
     if (silent) { this.rosterDirty = true; return; }
     q.deaths++;
+    this.fought = true; q.diedAt = [q.body.x, q.body.z];
     const self = !attacker || attacker === q;
     if (!self) {
       attacker.kills++; attacker.score += 100 + (head ? 25 : 0);
@@ -567,7 +557,9 @@ export class Room {
         let goal;
         if (ai.lastSeen && Math.random() < 0.7) { goal = ai.lastSeen; ai.lastSeen = null; }
         else if (this.mode === 'tdm') {
-          const enemySide = p.team === 'A' ? 1 : -1;
+          let foes = 0, mates = 0, nf = 0, nm = 0; // the enemy's end is where the enemies are: they do not stay at theirs
+          for (const q of this.players.values()) if (q.alive) { if (q.team === p.team) { mates += q.body.z; nm++; } else { foes += q.body.z; nf++; } }
+          const enemySide = this.fought && nf ? Math.sign(foes / nf - mates / nm) || 1 : -homeSide(this, p.team);
           const half = this.map.half, deep = half - 6, side = this.map.bots.side ?? half * 0.43; // side: from there on it is the enemy's end
           const zMin = Math.random() < 0.6 ? -deep : enemySide * side, zMax = Math.random() < 0.6 ? deep : enemySide * (half - 3);
           goal = this.nav.randomOpenPoint(Math.random, [3 - half, Math.min(zMin, zMax), half - 3, Math.max(zMin, zMax)]);
@@ -577,7 +569,8 @@ export class Room {
           const end=ai.exitSide || 1;
           if(b.y<-.12){
             // Recover the route after a firefight in the station.
-            ai.path=[[tunnel.x,b.z],[tunnel.x,end*tunnel.out]];
+            const train=tunnel.train, door=train && b.x<train.x && train.doors.reduce((m,z)=>Math.abs(z-b.z)<Math.abs(m-b.z)?z:m);
+            ai.path=[...(door ? [[train.aisle,door],[tunnel.x,door]] : [[tunnel.x,b.z]]),[tunnel.x,end*tunnel.out]];
           }else{
             const entry=-end*tunnel.in;
             ai.path=this.nav.findPath(b.x,b.z,tunnel.x,entry);
@@ -633,6 +626,8 @@ export class Room {
     this.endsAt = now() + MATCH_TIME;
     this.teamScore = { A: 0, B: 0 };
     this.nades = []; this.smokes = [];
+    this.flip = !this.flip; this.fought = false; this.used = [];
+    for (const p of this.players.values()) { p.alive = false; p.diedAt = null; } // everyone starts anew: nobody keeps clear of where others stood
     for (const p of this.players.values()) {
       if (p.statsSaved) p.statsSaved = false;
       p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0;
