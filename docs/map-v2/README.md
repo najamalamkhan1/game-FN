@@ -828,7 +828,7 @@ JPG and PNG, no code that loads a picture has to know, and a new map gets it for
 - A picture that would lose too much (`LOSS`) stays unpacked: 109 of the 364 MB left on Medium, mostly normal maps.
 - Loading takes as long as before: nothing on the page waits for the card (about 0.4 s of work in all). Packing goes on for some
   10 s behind the lobby. It stops while a match is on (it cost up to 20 pauses of 0.1 to 0.2 s in the first 20 s on
-  Ultra) and goes on in the pause menu, when a match has ended and in the lobby. Who presses Play at once has the full size until then.
+  Ultra) and goes on in the pause menu, when a match has ended and in the lobby. Who presses Play at once (within 4 s on the port, 8 s in the factory) has the full size until then.
   Until 2026-12-24 it also went on while the player was dead: the first death of a match then ran at 10 frames a second for some 3 s, on every map.
   Smaller portions during the match were tried (512x512 pixels, 60 ms apart): still a frame of 60 to 90 ms about every second.
 - Until a picture is packed it takes its full size, so the peak while loading is not lower.
@@ -936,12 +936,14 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
 - Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
 - Frame time (2026-12-24), real page with bots at 1440x900, Intel UHD 620, no limit of 60, average over the places in ms, port / factory: Low 14 / 22,
-  Medium 17 / 23, High 24 / 29, Ultra 30 / 33. Single places differ by 10 ms from run to run, so this says that the port is not slower, no more.
+  Medium 17 / 23, High 24 / 29, Ultra 30 / 33. Single places differ by 10 ms from run to run, so this says that the port is not slower, no more. The work below
+  shows on Medium only when each frame is waited for; on High and Ultra no difference to before could be measured.
   No shader is built after Play.
 - The long frames of 100 to 500 ms had two causes: pictures packed on the graphics card when the player died ("Memory for pictures"; frames over 60 ms
-  at the first death on Medium: 18 to 22 before, 0 after, two loads), and the bench itself when it lifts the limit of 60 (see "A match with bots").
+  at the first death on Medium: port 18 to 22 before, 0 after, two loads; factory 25 and 2, one load each), and the bench itself when it lifts the limit of 60 (see "A match with bots").
   Left with the limit on: Medium 0 or 1 frame over 60 ms in 4 to 5 s, High 4 to 7 (worst 108 ms), Ultra 1 to 4 once its resolution has settled; its first
-  5 s after Play were slow (35 frames over 60 ms, one run).
+  5 s after Play were slow (35 frames over 60 ms, one run). **Open:** on High also when the camera only glides, 10 frames of 70 to 115 ms in 15 s
+  (factory: 20, worst 190; one run each). Cause not looked for.
 - What a frame goes to on Medium (things switched off in turn, each frame waited for): weeds 8 of 31 ms, ground 5.7, containers 4.3. So weeds share the
   corners of their blades, lie in squares of 16 m, and every other blade shrinks away between 13 and 24 m (`early`, `THIN` in `port_decay.js`): 3.8 ms.
   Heavy props are grouped per 24 m (`finishProps(g, { cell: 24 })`; the factory keeps them single). The map alone, each frame waited for, old and new
