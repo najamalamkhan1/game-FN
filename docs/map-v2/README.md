@@ -525,8 +525,8 @@ can crash. Mean brightness of the eight views is within about 2.5 of 255 of the 
 
 ### Graphics levels: Low, Medium, High, Ultra (2026-12-22)
 
-In Settings and in the pause menu; saved with the other settings (`fl_settings.gfx`), takes effect at once, except edge
-smoothing, which belongs to the canvas and needs one page refresh (the menu says so). `LEVELS` in `public/js/perf.js`:
+In Settings and in the pause menu; saved with the other settings (`fl_settings.gfx`), takes effect at once (edge
+smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
@@ -905,6 +905,36 @@ and then the browser stops for the whole queue.
   factory High 9 against 18, then 34 and 21 against 36, 36 and 38 while other programs were busy; port Ultra 10 against 15; Low 0 and 0 against 1 and 1;
   Medium in the factory 20 against 28. The gain is modest and the runs differ a lot. In the factory High stays too much for this card: that level is
   meant for a better one.
+
+### The factory's walls, and smooth edges (2026-12-24)
+
+Where a frame on High goes in the factory (Intel UHD 620, other programs busy, so only shares count): two thirds is shading pixels. Facing
+the factory its model alone was half the frame; hardly any of that was shaded twice. Edge smoothing (4 samples) was about a fifth in every view.
+
+- **Dirt from a picture.** Grime, soot, scorch and rain runs (`soiled()`, `runs()` in `factory_v2.js`) hang only on the place along a wall, its
+  height and which of four ways it faces. They are drawn once at load into one picture of 2048x2048 (two channels, about 11 MB on the card), and again
+  after a restart of the graphics driver (tested). Slanting walls and what lies above 15 m are still worked out per pixel. Change the pattern
+  there and the picture follows.
+- **Uncut walls have a shader without the cutting.** Looking up for every pixel whether the wall is broken off there, and being able to throw it
+  away, cost about 16 % facing the factory. `uncut()` finds the triangles nothing is cut from; they get their own mesh (12 more draw calls). It repeats
+  the rules of `clip()` and `CUT`: change them together.
+- **Smooth edges in a picture of our own** (`edges.js`), not the canvas's. Once High or Ultra has lowered its resolution they use 2 samples, not 4.
+  Its texture must be `RGBA8`, or the samples cannot be merged (GL error 1282, black screen).
+
+Same walk with bots, resolution held, old and new in turn (old, new, new, old), fps:
+
+| | old | new |
+|---|---|---|
+| High, full resolution (4 samples) | 22.6, 26.3 | 23.8, 25.3 |
+| High, resolution 0.85 (2 samples) | 26.2, 25.3 | 29.3, 33.7 |
+| High, resolution 0.7 (2 samples) | 27.6, 29.7 | 32.7, 37.7 |
+| Medium | 26.8, 28.7 | 27.3, 25.8 |
+| port, High 0.85 (one run each) | 45.2 | 45.4 |
+
+Map only on Medium (`bench.mjs`): facing the factory 11 and 13 % less time a frame, other views the same. So the gain is on High once it has
+stepped down, as it does on this laptop; **Medium did not gain on the walk, and the factory is still well short of 45 fps.** What is left when there are almost no pixels
+is 15 to 29 ms, half of it sending some 340 draw calls. The props are the largest part: 120 calls and half
+of the 1.3 million triangles from the south spawn. That is the next thing to make lighter.
 
 ### Adding a map (2026-12-24)
 

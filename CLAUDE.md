@@ -37,6 +37,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
+| Smooth edges on High and Ultra (README, "The factory's walls, and smooth edges") | `public/js/edges.js` |
 | Changing the graphics level in a match: its shaders are built beforehand (README, "Changing the graphics level") | `public/js/next_level.js`, `chooseLevel` in `main.js` |
 | What is not sent to the card because it cannot be seen (a mesh that moves: README, "What is not drawn") | `public/js/unseen.js` |
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |

@@ -99,8 +99,8 @@ export function nearestFirst(renderer) {
 // The graphics levels of the Settings screen. scale: share of the usual resolution; floor: how far the adaptive
 // resolution may go down; pieces: a crumb of rubble is drawn up to this many times its own radius away.
 // sharp: anisotropy of the map's textures; shadow: size of the sun's shadow map; light: explosions and muzzle flashes
-// light up the map; pbr: real reflections on 1 = fighters, 2 = the map too; smooth: edge smoothing (needs a page
-// reload, it belongs to the canvas); post: contact shading, glow, lens (post.js). No level hides anything one could
+// light up the map; pbr: real reflections on 1 = fighters, 2 = the map too; smooth: edge smoothing
+// (edges.js); post: contact shading, glow, lens (post.js). No level hides anything one could
 // be shot from, or shows a fighter another level does not.
 // Ultra may go down to Medium's resolution, and then smooths edges with 2 samples instead of 4 (post.js): on a slow card
 // that is a third of its frame time; a fast one never gets there.

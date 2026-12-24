@@ -104,7 +104,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
-    if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
+    if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST,renderer);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;stationDecay(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }

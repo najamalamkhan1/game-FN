@@ -75,7 +75,7 @@ export class Post {
   pass(r, mat, to) { this.quad.material = mat; r.setRenderTarget(to); r.render(this.scene, this.cam); }
   blur(r, src, a, b) { const u = this.mBlur.uniforms; // src -> a, blurred both ways
     u.tSrc.value = src.texture; u.uDir.value.set(1 / a.width, 0); this.pass(r, this.mBlur, b); u.tSrc.value = b.texture; u.uDir.value.set(0, 1 / a.height); this.pass(r, this.mBlur, a); }
-  render(r, scene, camera) {
+  render(r, scene, camera, to = null) { // to: where the finished picture goes, null: the screen
     const c = r.domElement; this.size(c.width, c.height);
     const t = Math.tan(camera.fov * Math.PI / 360);
     this.depth.uNF.value.set(camera.near, camera.far); this.depth.uTan.value.set(t * camera.aspect, t);
@@ -85,7 +85,7 @@ export class Post {
     this.pass(r, this.mAO, this.ao);
     this.pass(r, this.mBright, this.g[0]); this.blur(r, this.g[0], this.g[0], this.g[1]); // glow close round the light
     this.blur(r, this.g[0], this.g[2], this.g[3]); // and a wide, faint one
-    this.pass(r, this.mFinish, null);
+    this.pass(r, this.mFinish, to);
   }
   dispose() { for (const t of [this.main, this.ao, ...this.g]) t.dispose(); }
 }

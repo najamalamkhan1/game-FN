@@ -10,12 +10,13 @@
 import * as THREE from 'three';
 import { MAP_BOXES } from '/shared/map.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noiseLookup } from './noise_tex.js';
 import { dice, graffitiAtlas, plantAtlas, vineTexture, planes, tufts } from './metro_decay.js';
 
 // damp and moss: green-grey up from the ground and in runs below ledges
 const DAMP = `
   { float u = along(vFW, nW), dm = (1.0 - smoothstep(0.0, 2.2, vFW.y + fn(vFW.xz * 0.8 + u) * 1.0)) * 0.7
-      + smoothstep(0.6, 0.8, fn(vec2(u * 2.2, vFW.y * 0.15 + 3.0))) * 0.55;
+      + gRuns * 0.55;                                                                             // (from battle(), which comes first)
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.7, 0.48), clamp(dm, 0.0, 1.0) * (1.0 - abs(nW.y)));
     diffuseColor.rgb *= 0.72 + 0.28 * fn(vec2(u * 0.18, vFW.y * 0.12) + 9.0); } // decades of dirt, in big patches`;
 
@@ -51,20 +52,40 @@ const SHUTTER = `
   else if (fh(vec2(cell, 9.0)) < 0.75 && tear > -0.12) diffuseColor.rgb = vec3(0.4, 0.27, 0.16) * 0.8; // the curled bright edge
   diffuseColor.rgb *= 1.0 - battle(vFW, nW, 0.0) * 0.8;`;
 
+// Grime, soot, scorch and rain runs hang only on how far along a wall and how high one is, and are the same on every wall facing
+// one way. So they are drawn once into a picture, one strip for each of the four ways (62 m x 15.5 m, 3 cm a pixel): worked out for every
+// pixel of every frame they were a tenth to a fifth of the frame in front of the factory (README, "The factory's walls, and smooth edges").
+const WEAR_FROM = '#define WEAR_FROM(s) (s < 0.5 ? 46.0 : s < 1.5 ? -108.0 : s < 2.5 ? 127.0 : -189.0)'; // along() at the strip's left end
+const wear = { value: null };
+function wearPicture(renderer) {
+  const t = new THREE.WebGLRenderTarget(2048, 2048, { format: THREE.RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 2 });
+  const sh = { uniforms: { triMap: { value: null }, factMask: { value: null }, wearMap: { value: null } }, fragmentShader: `${DAMAGE}
+void main() { float s = floor(gl_FragCoord.y / 512.0), u = WEAR_FROM(s) + gl_FragCoord.x / 2048.0 * 62.0, y = (gl_FragCoord.y / 512.0 - s) * 15.5 - 0.5;
+  gl_FragColor = vec4(soiled(u, y), runs(u, y), 0.0, 1.0); }` };
+  noiseLookup(sh); // the same noise as on the walls
+  const mat = new THREE.ShaderMaterial({ ...sh, vertexShader: 'varying float vFTop; varying vec3 vFW, vFN; void main() { vFTop = 0.0; vFW = vFN = position; gl_Position = vec4(position.xy, 0.0, 1.0); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), scene = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; scene.add(quad);
+  const draw = () => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); renderer.render(scene, cam); renderer.setRenderTarget(was); };
+  draw(); renderer.domElement.addEventListener('webglcontextrestored', draw); // (the graphics driver restarted: the picture is gone)
+  wear.value = t.texture;
+}
+
 const DAMAGE = /* glsl */ `
+${WEAR_FROM}
 varying vec3 vFW;
 varying vec3 vFN;
 uniform sampler2D triMap;
 uniform sampler2D factMask;
+uniform sampler2D wearMap;
 varying float vFTop;
-float gCut;
+float gCut, gRuns = 0.0;
 float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no sin(): exact on every GPU
 float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
 // a coordinate running along the wall (metres), different for walls facing different ways
 float along(vec3 p, vec3 n) { vec2 t = normalize(vec2(-n.z, n.x) + 1e-4); return dot(p.xz, t) + floor(n.x * 2.0 + 0.5) * 37.0 + floor(n.z * 2.0 + 0.5) * 71.0; }
-float battle(vec3 p, vec3 n, float shots) {
-  float u = along(p, n), y = p.y, d = 0.0;
+float soiled(float u, float y) {
+  float d = 0.0;
   // grime splashed up the foot
   if (y < 3.0) d = (1.0 - smoothstep(0.0, 2.4, y + (fn(vec2(u * 1.5, 0.0)) - 0.5) * 1.0)) * (0.4 + 0.3 * fn(vec2(u * 2.0, y * 3.0)));
   // soot plumes: a fire at the foot, or a burnt-out window higher up
@@ -84,6 +105,15 @@ float battle(vec3 p, vec3 n, float shots) {
   // rain and rust running down
   float s = fn(vec2(u * 5.0, 0.5)) * fn(vec2(u * 1.3, y * 0.12));
   d = max(d, smoothstep(0.35, 0.6, s) * 0.55 * fn(vec2(u * 9.0, y * 0.6)));
+  return clamp(d, 0.0, 0.94);
+}
+float runs(float u, float y) { return smoothstep(0.6, 0.8, fn(vec2(u * 2.2, y * 0.15 + 3.0))); }
+// Both are read from a picture made once (wearPicture); worked out only for slanting walls and above 15 m.
+float battle(vec3 p, vec3 n, float shots) {
+  float u = along(p, n), y = p.y, s = abs(n.x) > abs(n.z) ? (n.x > 0.0 ? 0.0 : 1.0) : (n.z > 0.0 ? 2.0 : 3.0);
+  vec2 w = texture2D(wearMap, vec2((u - WEAR_FROM(s)) / 62.0, (s + clamp((y + 0.5) / 15.5, 0.004, 0.996)) * 0.25)).rg;
+  if (abs(n.y) > 0.8) w = vec2(0.0); else if (y > 15.0 || max(abs(n.x), abs(n.z)) < 0.99) w = vec2(soiled(u, y), runs(u, y));
+  float d = w.r; gRuns = w.g;
   // bullet impacts in clusters at body height: a dark hole and a chipped ring
   if (shots > 0.0 && y > 0.4 && y < 2.7) {
     vec2 g = vec2(u, y) / 0.3, gi = floor(g), gf = fract(g) - 0.5 - (vec2(fh(gi), fh(gi + 3.1)) - 0.5) * 0.6;
@@ -124,8 +154,32 @@ function footprintMask() {
   return t;
 }
 
+// Most of the model is never cut. Looking that up for every pixel, and a shader that may throw a pixel away at all, cost as much
+// again as the dirt: those triangles get a mesh and a shader without it. `plain`: is nothing cut from this triangle, or charred?
+// (the same rules as clip() and CUT, with a margin; a = its three corners, x y z and the top of what stands there)
+const hash = (x, y) => { const f = (v) => v - Math.floor(v); let a = f(x * 0.1031), b = f(y * 0.1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return f((a + b) * c); };
+function uncut(a, westFace, kerb) {
+  const lo = (k) => Math.min(a[k], a[k + 4], a[k + 8]), hi = (k) => Math.max(a[k], a[k + 4], a[k + 8]), x0 = lo(0), y0 = lo(1), z0 = lo(2), x1 = hi(0), y1 = hi(1), z1 = hi(2);
+  if (x0 < -45.6 || (x0 < westFace + 0.05 && y0 < 0.85 && (z0 < -30.9 || z1 > 30.9)) || (x0 < -44.2 && z1 > -26 && z0 < -8.5)) return false;
+  if (kerb && y0 < 0.65) return false;
+  if (hi(3) <= 9.99 || y1 < 6.1) return true; // never below 9 m, less 0.3 m of raggedness; charred 2.5 m further down
+  for (let i = Math.floor((x0 - 0.01) / 8); i <= Math.floor((x1 + 0.01) / 8); i++) for (let j = Math.floor((z0 - 0.01) / 8); j <= Math.floor((z1 + 0.01) / 8); j++) { const h = hash(i + 0.37, j + 0.37); if (h < 0.605 || h > 0.995) return false; }
+  return true;
+}
+function splitUncut(m, westFace, kerb) { // the uncut triangles go to a mesh of their own, returned; null: too few to be worth a draw
+  const g = m.geometry, p = g.attributes.position, top = g.attributes.aFTop, I = g.index?.array ?? Uint32Array.from({ length: p.count }, (_, i) => i), v = new THREE.Vector3(), W = new Float32Array(p.count * 4), a = new Float32Array(12), yes = [], no = [];
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).toArray(W, i * 4); W[i * 4 + 3] = top.getX(i); }
+  for (let t = 0; t < I.length; t += 3) { for (let k = 0; k < 3; k++) for (let e = 0; e < 4; e++) a[k * 4 + e] = W[I[t + k] * 4 + e]; (uncut(a, westFace, kerb) ? yes : no).push(I[t], I[t + 1], I[t + 2]); }
+  if (yes.length < 600) return null;
+  const part = (list) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(list); return q; };
+  const s = new THREE.Mesh(part(yes), m.material); s.name = m.name; s.castShadow = m.castShadow; s.receiveShadow = m.receiveShadow; s.renderOrder = m.renderOrder; s.matrix.copy(m.matrix); s.matrix.decompose(s.position, s.quaternion, s.scale); s.visible = m.visible;
+  if (no.length) m.geometry = part(no); else m.visible = false;
+  m.parent.add(s); return s;
+}
+
 const RELIEF = 0.6; // more and the bricks look like pillows
-export function factoryV2(root, westFace) {
+export function factoryV2(root, westFace, renderer) {
+  wearPicture(renderer);
   let gapTop = 0;
   const mask = footprintMask();
   // what the shaders cut away must not cast a shadow either (the shadow map draws with its own depth material)
@@ -173,13 +227,14 @@ export function factoryV2(root, westFace) {
   takeCones(root);
   const tri = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tri.wrapS = tri.wrapT = THREE.RepeatWrapping; tri.colorSpace = THREE.SRGBColorSpace; tri.anisotropy = 8;
-  const done = new Map();
+  const done = new Map(), whole = [];
   root.traverse((m) => {
     if (!m.isMesh) return;
     const name = m.material.name || '';
     if (/^(Road|Paving)_/.test(name)) { m.visible = false; return; } // the v2 ground runs under the factory
     m.customDepthMaterial = depthFor((m.material.name || '').startsWith('Concrete02'));
-    if (done.has(m.material)) { m.material = done.get(m.material); return; }
+    const known = done.get(m.material);
+    if (known) { if (known.whole && !m.isInstancedMesh) whole.push([m, known.whole, name.startsWith('Concrete02')]); m.material = known.cut; return; }
     const kind = /Windows/.test(name) ? 'glass'
       : /^Concrete/.test(name) ? 'concrete'
       : /^(Building|Brickwork)/.test(name) ? 'wall'
@@ -195,13 +250,13 @@ export function factoryV2(root, westFace) {
     }
     const kerb = name.startsWith('Concrete02');
     if (['concrete', 'wall', 'shutter', 'metal'].includes(kind)) c.side = THREE.DoubleSide; // where the top fell in, the inside shows
-    c.onBeforeCompile = (sh) => {
-      sh.uniforms.triMap = { value: tri };
+    const dress = (c, clipped) => { c.onBeforeCompile = (sh) => {
+      sh.uniforms.triMap = { value: tri }; sh.uniforms.wearMap = wear;
       sh.uniforms.factMask = { value: mask };
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aFTop;\nvarying float vFTop;\nvarying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {\n  vFTop = aFTop;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       let f = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {
-${clip(kerb)}`);
+${clipped ? clip(kerb) : ''}`);
       let body = '';
       const n = 'vec3 nW = normalize(vFN);';
       if (kind === 'concrete') body = `${n}
@@ -256,14 +311,17 @@ ${clip(kerb)}`);
     diffuseColor.rgb *= 0.3;
   } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
-      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
+      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  ${clipped ? '' : '// '}if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2g_${kind}${kerb ? '_k' : ''}`;
-    done.set(m.material, c);
+    c.customProgramCacheKey = () => `factoryv2h_${kind}${kerb ? '_k' : ''}${clipped ? '' : '_whole'}`; return c; };
+    const w = ['concrete', 'wall', 'shutter', 'metal', 'plain'].includes(kind) ? dress(c.clone(), false) : null;
+    if (w && !m.isInstancedMesh) whole.push([m, w, kerb]);
+    done.set(m.material, { cut: dress(c, true), whole: w });
     m.material = c;
   });
+  for (const [m, mat, kerb] of whole) { const s = splitUncut(m, westFace, kerb); if (s) s.material = mat; }
   return { gapTop };
 }
 
@@ -416,7 +474,7 @@ export function factoryGapFill(scene, top) {
   const tex = new THREE.TextureLoader().load('/models/mapv2/factory_concrete.jpg');
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const mat = new THREE.MeshLambertMaterial({ map: tex, color: 0xdcdad5 });
-  mat.onBeforeCompile = (sh) => {
+  mat.onBeforeCompile = (sh) => { sh.uniforms.wearMap = wear;
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vFW;\nvarying vec3 vFN;\nvoid main() {')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n  { vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz, an = abs(normal);\n    vMapUv = (an.y > 0.5 ? wp.xz : an.x > an.z ? wp.zy : wp.xy) * 0.3; }')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');

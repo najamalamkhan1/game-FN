@@ -9,6 +9,7 @@ import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/share
 import { LEVELS, graphics, dressFor, sharpen, frameQueue } from './perf.js';
 import { buildLevel } from './next_level.js';
 import { Post } from './post.js';
+import { Edges } from './edges.js';
 import { packPictures } from './small_tex.js';
 import { letGo } from './picture_files.js';
 import { heard, seen as seenAt, where } from './others_motion.js';
@@ -42,11 +43,10 @@ graphics.level = settings.gfx; // Low, Medium, High or Ultra (perf.js)
 
 // ---------------- renderer / scenes ----------------
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: LEVELS[graphics.level].smooth, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const fighting = () => G.inGame && G.alive && $('pause').classList.contains('hidden');
 const inMatch = () => G.inGame && !G.matchEnded && $('pause').classList.contains('hidden'); // dead or alive
 const pictures = packPictures(renderer, inMatch); // before the first picture is sent (small_tex.js)
-const SMOOTH=LEVELS[graphics.level].smooth; // edge smoothing is fixed when the canvas is made
 let quality=1;
 // the adaptive resolution only moves after several steady seconds, and not while a match is still loading,
 // so the canvas is not rebuilt (flicker) every second
@@ -133,7 +133,7 @@ const hurt = createHurt($('hurt'));
 // ---------------- graphics level ----------------
 const shadows = new LiveShadows(renderer, scene);
 canvas.addEventListener('webglcontextrestored', () => { shadows.lost(); built.clear(); built.add(kindOf(graphics.level)); });
-let post = null;
+let post = null, edges = null;
 const fitFighter = (m, L = LEVELS[graphics.level]) => { dressFor(m, L.pbr > 0); WORLD.dressFighter?.(m); shadows.adopt(m); };
 // levels whose shaders are there; Low and Medium share theirs
 const built = new Set(), kindOf = (name) => { const L = LEVELS[name]; return [L.light, L.pbr, L.post].join(); };
@@ -162,12 +162,13 @@ function applyLevel(made) { // everything a level changes besides the resolution
   sharpen(scene, L.sharp, renderer);
   effects.useLight(L.light);
   if (!G.mapReady || shadows.light.shadow.mapSize.x !== L.shadow) shadows.redraw(L.shadow);
+  if (L.smooth) edges ||= new Edges(); else if (edges) { edges.dispose(); edges = null; }
   if (L.post && !post) post = made || new Post(); else if (!L.post && post) { post.dispose(); post = null; }
 }
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  graphics.reduced = quality < .8; // (post.js)
+  graphics.reduced = quality < .9; // edges are smoothed with fewer samples (edges.js, post.js)
   renderer.setPixelRatio(baseRatio()*quality);
   renderer.setSize(w, h, false);
   camera.aspect = vmCamera.aspect = w / h;
@@ -890,13 +891,15 @@ function frame(due) {
   gunFx.update(dt);
   shadows.frame(G.inGame ? [...G.remotes.values()].map((r) => r.model) : []);
   const cut = world.unseen; cut && cut.hide(camera, renderer.shadowMap.needsUpdate);
-  if (post) post.render(renderer, scene, camera);
-  else { renderer.clear(); renderer.render(scene, camera); }
+  const to = edges && edges.begin(renderer);
+  if (post) post.render(renderer, scene, camera, to);
+  else { renderer.setRenderTarget(to); renderer.clear(); renderer.render(scene, camera); }
   cut && cut.show();
   if (G.inGame && G.alive && vm && !window.__fly && !(weaponNow().scope && G.adsT > 0.9)) {
     renderer.clearDepth();
     vmScene.environment = scene.environment; gunLight.update(camera, dt); renderer.render(vmScene, vmCamera);
   }
+  if (to) edges.show(renderer);
   if (G.inGame) queue.sent();
 }
 
@@ -1403,7 +1406,7 @@ bindRange('fov', 'fov', (v) => v + '°');
 bindRange('vol', 'vol', (v) => Math.round(v * 100) + '%', (v) => A.setVolume(v));
 // graphics level: in Settings and in the pause menu; takes effect at once, or as soon as its shaders are built (chooseLevel)
 const GFX_NOTE = { low: 'Softer picture, best frame rate. For laptops.', medium: 'Balanced.', high: 'Full resolution, smooth edges, sharper ground, finer shadows. For a good graphics card.', ultra: 'High plus reflections, contact shadows and glow. For a strong gaming card.' };
-const gfxNote = () => gettingReady !== null ? `Getting ${settings.gfx[0].toUpperCase() + settings.gfx.slice(1)} ready… ${gettingReady}%. You can keep playing, it switches by itself.` : GFX_NOTE[settings.gfx] + (LEVELS[settings.gfx].smooth !== SMOOTH ? ' Refresh the page once for ' + (SMOOTH ? 'the full frame rate.' : 'the smooth edges.') : '');
+const gfxNote = () => gettingReady !== null ? `Getting ${settings.gfx[0].toUpperCase() + settings.gfx.slice(1)} ready… ${gettingReady}%. You can keep playing, it switches by itself.` : GFX_NOTE[settings.gfx];
 function showGraphics() {
   document.querySelectorAll('[data-gfx]').forEach((b) => { const on = b.dataset.gfx === settings.gfx; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.gfx-note').forEach((n) => { n.textContent = gfxNote(); });
