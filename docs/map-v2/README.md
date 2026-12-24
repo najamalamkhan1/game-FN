@@ -924,12 +924,15 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
 - Bash syntax above; in PowerShell on another port: `$env:FIRELINE_TEST_MAPS=1; $env:PORT=3177; npm start`.
 - The look: `portWorld.js` (sky, light, ground, props on their boxes), `port_build.js` (warehouse, wreck, crane, quay, racks, what stands beyond the
   walls: built in code onto the boxes, no Blender), `port_wear.js` (one shader for old steel, sheet iron and concrete; the sea), `port_shape.js`
-  (sheets missing from the warehouse roof). What looks closed is solid and the other way round; nothing sticks out of its box by more than a hand.
+  (sheets missing from the warehouse roof). What looks closed is solid, what looks open is open, but for the holes in the warehouse roof: grenades and shots
+  still stop there. Trim sticks out of its box by up to 0.25 m (columns, the jib's wheels), mostly by a few cm.
 - Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
 - Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
 - Frame time, real page at 1440x900, Intel UHD 620, port / factory: Medium 9 to 20 / 18 to 32 ms, Ultra 12 to 29 / 27 to 40 ms (six and five
-  places, once each, with the adaptive resolution on: a rough comparison).
+  places, once each, with the adaptive resolution on: rough, it says no more than that the port is not slower). No shader is built after Play.
+  Open: on High single frames of 100 to 300 ms in a match with bots, cause not looked for yet (stage 4).
+- Still simple: the ship's deckhouse, the crane's house and the halls beyond the walls are plain boxes under the rust shader, their windows flat panes.
 - `public/js/plain_map.js`: how plain maps are drawn (harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
 
 ### Where players come back (2026-12-24)

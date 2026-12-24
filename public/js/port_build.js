@@ -1,6 +1,6 @@
 // The big things of the Abandoned Port, built onto its collision boxes (shared/port.js says what is solid; here is only what one
 // sees): warehouse, wreck, fallen crane, quay, walls, racks, and what stands beyond the walls. World metres, no model files.
-// Nothing here sticks out of its box by more than a hand, and no box is drawn see-through: one can shoot through nothing that looks closed.
+// Nothing here sticks out of its box by more than 0.25 m, and no box is drawn see-through: one can shoot through nothing that looks closed.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAP_BOXES } from '/shared/port.js';
