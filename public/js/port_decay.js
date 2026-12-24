@@ -2,7 +2,7 @@
 // from the roof, scrap. Only to be seen: nothing here is solid, and nothing standing where one can walk is above 0.5 m.
 // Every mark has its cause in the map: roof holes (port_shape.js), walls, torn hull, drums, rails.
 import * as THREE from 'three';
-import { MAP_BOXES } from '/shared/port.js';
+import { MAP_BOXES, SPAWNS } from '/shared/port.js';
 import { intoTheGrain, multiply, potholes } from './ground_marks.js';
 import { dice, graffitiAtlas, planes, vineTexture } from './metro_decay.js';
 import { roofHoles } from './port_shape.js';
@@ -19,6 +19,7 @@ const blocked = (x, z, r) => SOLID.some((b) => x > b[0] - r && x < b[3] + r && z
 const hall = (x, z) => x > -46.9 && x < -22.5 && Math.abs(z) < 22.5, hold = (x, z) => x > 30.5 && x < 39 && Math.abs(z) < 21.5;
 const inside = (x, z) => x > -46.9 && x < 39.8 && Math.abs(z) < 46.9, open = (x, z) => inside(x, z) && !hall(x, z) && !hold(x, z) && !(x < -22 && Math.abs(z) < 23) && !(x > 30 && Math.abs(z) < 22);
 const RAILS = [20.4, 28.2], asphalt = (x, z) => open(x, z) && x < 18.8, quay = (x, z) => open(x, z) && x > 21.8 && x < 38.5 && Math.abs(x - 28.2) > 1.4;
+const home = [...SPAWNS.A, ...SPAWNS.B, ...SPAWNS.FFA], clear = (zone) => (x, z) => zone(x, z) && home.every((s) => Math.hypot(s[0] - x, s[1] - z) > 1.8); // nobody starts inside a drum
 const pick = (zone, n, r) => { const out = []; for (let k = 0; k < n; k++) for (let t = 0; t < 60; t++) { const x = range(-47, 40), z = range(-47, 47); if (zone(x, z) && !blocked(x, z, r)) { out.push([x, z]); break; } } return out; };
 // along the foot of everything standing: fn(x, z, normal x, normal z, box), about every `step` metres, `off` metres away from it
 const feet = (step, off, fn) => { for (const b of SOLID) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const [a0, a1] = nx ? [b[2], b[5]] : [b[0], b[3]];
@@ -35,7 +36,7 @@ export function footMap() {
 }
 
 // drums that have fallen over and leaked: [x, z, yaw] (the models are placed with the other props)
-export const DRUMS = [...pick(open, 7, 0.9), ...pick(hall, 3, 0.9), ...pick(hold, 1, 0.9)].map(([x, z]) => [x, z, rnd() * 6.3]);
+export const DRUMS = [...pick(clear(open), 7, 0.9), ...pick(clear(hall), 3, 0.9), ...pick(clear(hold), 1, 0.9)].map(([x, z]) => [x, z, rnd() * 6.3]);
 
 // ---------- pieces that go into the big merged meshes of port_build.js
 const lay = (P, mat, g, x, y, z, rx = 0, ry = 0, rz = 0) => P.put(mat, g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1))), x, z);
@@ -88,6 +89,9 @@ const rock = (g, amt) => { g = g.toNonIndexed(); const p = g.attributes.position
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = v.toArray().map((a) => a.toFixed(3)).join(); if (!seen.has(k)) seen.set(k, 1 + (rnd() - 0.5) * 2 * amt); v.multiplyScalar(seen.get(k)); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
 const quarter = (g, v) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (v % 2) / 2 + uv.getX(i) / 2, 0.5 - Math.floor(v / 2) / 2 + uv.getY(i) / 2); return g; }; // one of the four marks of a decal picture
 
+// Towards the distance from which they are left out, small things shrink to nothing: none is seen to appear.
+const sink = (sh, seen) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed *= 1.0 - smoothstep(${seen - 12}.0, ${seen}.0, distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition));`); };
 export function scatter(root) {
   const G = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), V = (...a) => new THREE.Vector3(...a), files = new THREE.TextureLoader(); G.name = 'port_scatter'; root.add(G);
   const decal = (n) => { const t = files.load(`/models/mapv2/decals/${n}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
@@ -124,6 +128,7 @@ export function scatter(root) {
   for (const [x, z] of [[-3, 0], [6, 0], [-10, 0]]) for (const s of [-1, 1]) heap(x, s * 2.6, 2.4, 30, 0.06);
   for (const [x0, z0, x1, z1] of roofHoles()) heap((x0 + x1) / 2, (z0 + z1) / 2, 1.8, 12, 0.05);
   const stone = wear(new THREE.MeshStandardMaterial({ color: 0xa8a49a, roughness: 1 }), { stone: true, run: 0 }), C = (r, g, b) => new THREE.Color(r, g, b); stone.name = 'rubble';
+  { const worn = stone.onBeforeCompile, key = stone.customProgramCacheKey(); stone.onBeforeCompile = (sh, r) => { worn.call(stone, sh, r); sink(sh, 38); }; stone.customProgramCacheKey = () => key + '_sink'; }
   const flake = (x, z) => x > 27 && Math.abs(z) < 25 && rnd() < 0.7;
   for (let v = 0; v < 2; v++) sow('port_rubble', rock(v ? new THREE.BoxGeometry(1.5, 1, 1.1) : new THREE.IcosahedronGeometry(1.15, 0), v ? 0.22 : 0.3), stone, chunks.filter((_, i) => i % 2 === v).map(([x, z, s]) => { const k = range(0.6, 1), f = flake(x, z), h = f ? 0.18 : range(0.4, 0.7);
     return [x, s * h * 0.55, z, [range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3)], [s * range(1, 1.7), s * h, s * range(0.8, 1.4)], f ? C(0.62 * k, 0.36 * k, 0.24 * k) : C(k, k * 0.98, k * 0.94)]; }), { seen: 38 });
@@ -139,7 +144,7 @@ export function scatter(root) {
   for (const [x, z] of pick(asphalt, 40, 0.5)) clump(x, z, range(0.25, 0.8), 9, 0.7, 0.6);
   for (const [x0, z0, x1, z1] of roofHoles()) clump((x0 + x1) / 2, (z0 + z1) / 2, 1.3, 10, 0.7, 0.2);
   const green = [0x4d5a2c, 0x5a6433, 0x444f2a, 0x6a6c3a].map((c) => new THREE.Color(c)), dry = [0x8b7b50, 0x9a8a60, 0x766844].map((c) => new THREE.Color(c)), leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); leaf.name = 'weeds';
-  leaf.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = nonPerturbedNormal = normalize(vNormal); // both sides of a blade are lit alike'); }; leaf.customProgramCacheKey = () => 'port_weeds';
+  leaf.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = nonPerturbedNormal = normalize(vNormal); // both sides of a blade are lit alike'); sink(sh, 42); }; leaf.customProgramCacheKey = () => 'port_weeds';
   const kinds = [blades(15, 0.09, 0.43, 0.023, 0.2), blades(18, 0.13, 0.3, 0.022, 0.19), blades(8, 0.03, 0.16, 0.07, 0.21)];
   kinds.forEach((g, v) => sow('port_weeds', g, leaf, weeds.filter((_, i) => [0, 1, 1, 2, 0, 1, 1][i % 7] === v).map(([x, z, s, d]) => { const c = d ? dry : green, k = Math.min(1.05, s * range(0.85, 1.15)); return [x, 0, z, [0, rnd() * 6.3, 0], [k, k, k], c[Math.floor(rnd() * c.length)]]; }), { seen: 42 }));
   G.userData.far = G.children.filter((m) => m.userData.seen); return G;

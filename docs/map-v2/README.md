@@ -928,7 +928,7 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
   still stop there. Trim sticks out of its box by up to 0.25 m (columns, the jib's wheels), mostly by a few cm.
 - Wear: `port_decay.js`. `footMap()` is a picture of how near things stand and where rain comes through the roof; `groundLayers({ foot })` lays mud, grit
   and puddles by it. `debris(P)`: fallen roof sheets, boards, torn plates, ropes. `scatter(root)`: holes, oil, rubble, weeds (real blades, no
-  picture), tags and creepers. Nothing of it is solid or above 0.5 m; stones and weeds are left out beyond 38 and 42 m (`far()`).
+  picture), tags and creepers. Nothing of it is solid or above 0.5 m; stones and weeds shrink to nothing over the last 12 m before 38 and 42 m and are left out beyond (`far()`).
   Holes and oil come from `ground_marks.js`, shared with the factory's `decay.js`.
 - Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
@@ -937,7 +937,9 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
   places, once each, with the adaptive resolution on: rough, it says no more than that the port is not slower). No shader is built after Play.
   Open: on High single frames of 100 to 300 ms in a match with bots, cause not looked for yet (stage 4).
   The wear costs 3 to 5 ms on Medium (committed and new code in turn, two runs each, six places: 9 to 23 before, 13 to 24 after) and 90 to 140 draw calls.
-  The long frames come on Medium too, also at the second look at a place, and were there before the wear.
+  On High, one run each: 11 to 16 ms before (one place 48, not repeated), 16 to 29 after. Ultra and Low not timed since the wear.
+  Single long frames (up to about 500 ms) come on Medium too, also at the second look at a place, and were there before the wear; the factory,
+  measured the same way, has them up to 220 ms. Cause not found; no shader is built after Play (95 programs before and after).
 - Still simple: the panes of the warehouse windows are flat; the hold's floor has no mud of its own.
 - `public/js/plain_map.js`: how plain maps are drawn (harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
 

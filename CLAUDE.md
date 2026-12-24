@@ -30,7 +30,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | List of maps; which one this page shows; what the factory gives the game (README, "Adding a map") | `shared/maps.js`, `public/js/maps.js`, `public/js/factoryWorld.js` |
 | Built models and decal textures (load at runtime) | `public/models/mapv2/` |
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
-| Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js` |
+| Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js`, `ground_marks.js` (holes, oil; the port's too) |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
 | Light in the metro: daylight from the mouths, the tube, fighters down there | `public/js/station_light.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
