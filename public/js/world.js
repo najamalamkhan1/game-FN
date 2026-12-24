@@ -91,7 +91,7 @@ export function buildWorld(scene, renderer) {
   const meshes = [];
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
   CUSTOM.add('boundary'); CUSTOM.add('warehouse'); // drawn by mapv2/ground.glb and mapv2/hall.glb
-  const modelled = new Set(hollowContainers().flatMap((s) => s.boxes)); // v2: container model (props.js)
+  const modelled = new Set(hollowContainers(MAP_BOXES).flatMap((s) => s.boxes)); // v2: container model (props.js)
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
   const props = addRealProps(scene).then((root) => { lightMaterials(root); renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   for (const [type, list] of Object.entries(groups)) {
@@ -122,4 +122,5 @@ import {district} from './district.js';
 import { entranceWear } from './metro_decay.js';
 import {lightMaterials} from './perf.js';
 import {unseen} from './unseen.js';
-import {addRealProps, isSolidContainer, hollowContainers} from './props.js';
+import {addRealProps} from './props.js';
+import {isSolidContainer, hollowContainers} from './prop_kit.js';

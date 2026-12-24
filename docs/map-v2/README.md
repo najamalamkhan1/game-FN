@@ -912,7 +912,8 @@ A new map needs:
 ### Abandoned Port, the second map (2026-12-24, being built)
 
 `shared/port.js`, `public/js/portWorld.js`; closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=port`. Stages: 1. plain boxes to try the
-routes (this one); 2. models; 3. wear and damage; 4. frame rate; 5. party fix (see above) and opening it. No models before the routes are agreed.
+routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage; 4. frame rate; 5. party fix
+(see above) and opening it.
 
 - 96 m, everything mirrored (z and -z), so both teams have the same way. Four routes, west to east: warehouse, container yard with the
   fallen crane in the middle, quay (the long line), the hold of a wreck aground on the quay. East of the fence is the sea.
@@ -921,7 +922,15 @@ routes (this one); 2. models; 3. wear and damage; 4. frame rate; 5. party fix (s
 - `node tools/check_map.mjs port` after every change of the boxes: spawns free and connected, no pockets for bots, equal ways, no view from
   spawn to spawn, how much of a team one place can see, nobody gets out, two matches of bots. It takes any map's id.
 - Bash syntax above; in PowerShell on another port: `$env:FIRELINE_TEST_MAPS=1; $env:PORT=3177; npm start`.
-- `public/js/plain_map.js`: how plain maps are drawn (port, harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
+- The look: `portWorld.js` (sky, light, ground, props on their boxes), `port_build.js` (warehouse, wreck, crane, quay, racks, what stands beyond the
+  walls: built in code onto the boxes, no Blender), `port_wear.js` (one shader for old steel, sheet iron and concrete; the sea), `port_shape.js`
+  (sheets missing from the warehouse roof). What looks closed is solid and the other way round; nothing sticks out of its box by more than a hand.
+- Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
+- Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
+- Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
+- Frame time, real page at 1440x900, Intel UHD 620, port / factory: Medium 9 to 20 / 18 to 32 ms, Ultra 12 to 29 / 27 to 40 ms (six and five
+  places, once each, with the adaptive resolution on: a rough comparison).
+- `public/js/plain_map.js`: how plain maps are drawn (harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
 
 ### Where players come back (2026-12-24)
 

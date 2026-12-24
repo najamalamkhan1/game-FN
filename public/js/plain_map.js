@@ -23,7 +23,7 @@ const STYLE = {
   pole: { map: () => T.metalSheet('#55595d'), tile: 1 },
 };
 
-function boxGeometry(list, tile, perBox) {
+export function boxGeometry(list, tile, perBox) {
   const pos = [], nor = [], uv = [], idx = [];
   let v = 0;
   for (const b of list) {

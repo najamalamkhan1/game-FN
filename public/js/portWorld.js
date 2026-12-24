@@ -1,46 +1,79 @@
-// How the Abandoned Port looks, for maps.js. Phase 1: plain boxes from shared/port.js, to try the routes; models come later.
+// How the Abandoned Port looks, for maps.js: sky, light, ground, sea and the props on the boxes of shared/port.js; the big things
+// (warehouse, wreck, crane, quay, what stands beyond the walls) are built by port_build.js.
 import * as THREE from 'three';
-import { MAP_BOXES, MAP_HALF } from '/shared/port.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { MAP_BOXES } from '/shared/port.js';
 import * as T from './textures.js';
-import { plainSky, plainBoxes } from './plain_map.js';
+import { lightMaterials } from './perf.js';
+import { dayMap } from './daylight.js';
+import { groundLayers } from './photo_tex.js';
+import { lobbyStands } from './later.js';
+import { along, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
+import { buildPort } from './port_build.js';
+import { sea, wear } from './port_wear.js';
 
 export const menuView = { round: 52, height: 22, at: [4, 2, 0] };
 export const hides = /^(cont_|warehouse|boundary|hull)/;
 
-const LOOK = {
-  hull: { map: () => T.metalSheet('#7a4a3a'), tile: 3 },
-  deck: { map: () => T.metalSheet('#6b5b50'), tile: 2 },
-  step: { map: () => T.metalSheet('#8d8a80'), tile: 1 },
-  crane: { map: () => T.metalSheet('#b8912c'), tile: 2 },
-  bin: { map: () => T.metalSheet('#3d5a44'), tile: 1.5 },
-};
+const PROPS = ['container', 'dumpster', 'concrete_road_barrier', 'Barrel_01', 'barrel_03', 'wooden_crate_01', 'old_military_crate', 'pallet', 'old_tyre'];
+const HAZE = 0xb4b2aa; // the sky's own colour over the horizon: far things and the sea go into it without an edge
+
+function ground(root) {
+  const tex = (name, colour) => { const t = new THREE.TextureLoader().load(`/models/port/${name}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const flat = (x0, z0, x1, z1, tile, mat, y = 0) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; root.add(m); };
+  const asphalt = new THREE.MeshStandardMaterial({ map: tex('asphalt', true), normalMap: tex('asphalt_nor'), roughness: 0.95 }); asphalt.name = 'v2_asphalt'; groundLayers(asphalt, { edge: 47, joints: false });
+  const slabs = new THREE.MeshStandardMaterial({ map: tex('slabs', true), normalMap: tex('slabs_nor'), color: 0xa7a7a2, roughness: 0.95 }); slabs.name = 'v2_slabs'; groundLayers(slabs, { edge: 47, joints: false });
+  const floor = wear(new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 0.9 }), { stone: true, run: 0 }); floor.name = 'hall_floor';
+  const iron = wear(new THREE.MeshStandardMaterial({ color: 0x4a3a30, roughness: 0.9 }), { rust: 0.85, run: 0, plates: [2.4, 1.5] }); iron.name = 'hold_iron';
+  const outside = new THREE.MeshStandardMaterial({ color: 0x5c5a55, roughness: 1 }); outside.name = 'exterior_ground';
+  flat(-47, -47, 19.6, -22.8, 3.5, asphalt); flat(-47, 22.8, 19.6, 47, 3.5, asphalt); flat(-22.2, -22.8, 19.6, 22.8, 3.5, asphalt);
+  flat(19.6, -47, 40, -21.8, 4, slabs); flat(19.6, 21.8, 40, 47, 4, slabs); flat(19.6, -21.8, 30.2, 21.8, 4, slabs);
+  flat(-47, -22.8, -22.2, 22.8, 1, floor); flat(30.2, -21.8, 39.3, 21.8, 1, iron);
+  flat(-420, -420, 40, 420, 1, outside, -0.05);
+}
+
+// wood that has stood in the open for twenty years is grey, not orange
+function grey(m) {
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.3) * vec3(1.12, 1.05, 0.95); }`); };
+  m.customProgramCacheKey = () => 'grey_wood';
+}
+
+async function props(root) {
+  const L = await loadProps(PROPS); await lobbyStands();
+  L.dumpster?.scene.traverse((o) => { if (o.isMesh) o.material.color.setRGB(2.6, 3, 2.7); }); // the file's own is all but black
+  for (const n of ['wooden_crate_01', 'old_military_crate']) L[n]?.scene.traverse((o) => { if (o.isMesh) grey(o.material); });
+  const g = new THREE.Group(), fit = fitter(L, g); g.name = 'realProps'; root.add(g);
+  placeBoxes(MAP_BOXES, L, fit, (b) => {
+    if (b[6] !== 'crate') return; const [x0, y0, z0, x1, y1, z1] = b, long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0);
+    along(b, Math.round(long / short), (...q) => fit(y1 - y0 < 1.05 ? 'old_military_crate' : 'wooden_crate_01', ...q));
+  });
+  // lying about, knee-high at most
+  for (const [x, z, n, a] of [[-26.5, 3.5, 3, 0.3], [-40, 19.6, 2, 1.2], [-34.5, -20.5, 3, 0.1], [-17, -6.5, 2, 0.8], [17, 24.5, 3, 0.2], [-24, -29, 2, 1.1], [24.5, -36, 3, 0.5], [-8.5, 24, 1, 0.9], [2.5, -4.5, 1, 0.4]]) for (let j = 0; j < n; j++) {
+    const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: a + (j - 1) * 0.16 }); if (h) h.userData.pallet = true; }
+  for (const [x, z] of [[29.4, -12.5], [29.35, 3.2], [29.4, 13.4], [38.6, 30.5], [38.7, -38], [-21.3, 21.6], [18.2, -17.5]]) { const h = fit('old_tyre', x - 0.35, 0, z - 0.35, x + 0.35, 0.7, z + 0.35, { uniform: true }); if (h) { h.rotation.x = Math.PI / 2; h.position.y = 0.12; h.position.z -= 0.35; } }
+  finishProps(g);
+}
 
 export function buildWorld(scene, renderer) {
-  scene.background = new THREE.Color(0xc4d6e2);
-  scene.fog = new THREE.Fog(0xc4d6e2, 60, 320);
-  const sun = plainSky(scene, renderer);
+  dayMap('/models/port/daylight.png', 96);
+  scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 45, 290);
+  const files = new THREE.TextureLoader(), sky = files.load('/models/district/sky.jpg'); sky.colorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450, 48, 32), new THREE.MeshBasicMaterial({ map: sky, color: 0xf6f3ec, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+  // the factory's sun and sky light: the gun in hand (gun_finish.js) and daylight.js count on this direction
+  scene.add(new THREE.HemisphereLight(0xd6dbe0, 0x8a7c68, 1.34));
+  const sun = new THREE.DirectionalLight(0xffe6c8, 4.76); sun.position.set(60, 86, 42); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 60, bottom: -60, near: 10, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; scene.add(sun, sun.target);
+  const light = new RGBELoader().loadAsync('/models/district/yard.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 
-  const flat = (x0, z0, x1, z1, y, mat) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
-    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); return m;
-  };
-  const tex = T.asphalt(); tex.repeat.set(24, 24);
-  flat(-MAP_HALF, -MAP_HALF, 40.4, MAP_HALF, 0, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
-  flat(-600, -600, 40.4, 600, -0.03, new THREE.MeshStandardMaterial({ color: 0x55606a, roughness: 1 }));
-  flat(40.4, -600, 640, 600, -1.6, new THREE.MeshStandardMaterial({ color: 0x3c5660, roughness: 0.25, metalness: 0.1 })); // the sea
-  const quay = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 1200), new THREE.MeshStandardMaterial({ color: 0x77766f, roughness: 1 }));
-  quay.position.set(40.3, -0.86, 0); scene.add(quay);
+  const root = new THREE.Group(); root.name = 'port'; scene.add(root);
+  ground(root); buildPort(root);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(460, 900).rotateX(-Math.PI / 2).translate(270, -1.7, 0), sea(scene.fog, sun)); water.name = 'sea'; scene.add(water);
+  for (const s of [-1, 1]) { const map = T.fence(); map.repeat.set(26, 3); // the wire is as solid as its box: shots stop there as before
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(24.8, 2.9), new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, color: 0x8a7d70, roughness: 0.8 })); m.material.name = 'fence_wire'; m.rotation.y = -Math.PI / 2; m.position.set(40.1, 1.5, s * 34.6); root.add(m); }
 
-  const meshes = plainBoxes(scene, MAP_BOXES.filter((b) => b[6] !== 'fence' && b[6] !== 'drum'), LOOK);
-  const drum = new THREE.CylinderGeometry(0.31, 0.31, 0.9, 16), rust = new THREE.MeshStandardMaterial({ color: 0x7a4326, roughness: 0.8 });
-  for (const b of MAP_BOXES) {
-    const cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2;
-    if (b[6] === 'drum') { const m = new THREE.Mesh(drum, rust); m.position.set(cx, b[1] + 0.45, cz); m.castShadow = m.receiveShadow = true; scene.add(m); meshes.push(m); }
-    if (b[6] === 'fence') {
-      const map = T.fence(); map.repeat.set((b[5] - b[2]) / 2.5, 1);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(b[5] - b[2], b[4]), new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.5 }));
-      m.rotation.y = -Math.PI / 2; m.position.set(cx, b[4] / 2, cz); scene.add(m);
-    }
-  }
-  return { sun, meshes, ready: Promise.resolve(), update() {} };
+  const ready = Promise.all([light, props(root)]).catch((e) => console.error('port failed', e)).then(() => { lightMaterials(root); renderer.shadowMap.needsUpdate = true; });
+  const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  return { sun, meshes, ready, update() { water.material.uniforms.time.value = performance.now() / 1000 % 1000; } };
 }

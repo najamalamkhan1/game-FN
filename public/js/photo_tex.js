@@ -116,7 +116,7 @@ export const BUILDING_PHOTOS = [
 // The yard's ground: patches of real ground photos over the asphalt, where twenty years of neglect put them.
 // Loose gravel and broken-up concrete in patches, mud washed into low spots, and mud with dead leaves blown
 // against the walls (the yard is inside |x|,|z| < edge). Soft, broken borders; the asphalt's own cracks show through.
-export function groundLayers(mat, { edge = 45.7, patches = true } = {}) {
+export function groundLayers(mat, { edge = 45.7, patches = true, joints = true } = {}) { // joints: the factory's paving, where it meets the asphalt
   const L = { gr: photo('gravel_concrete'), de: photo('concrete_debris'), mu: photo('brown_mud_rocks_01'), le: photo('dry_decay_leaves') };
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
@@ -125,6 +125,7 @@ export function groundLayers(mat, { edge = 45.7, patches = true } = {}) {
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vGlW;\nvoid main() {')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vGlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `#define GLAYER_PATCHES ${patches ? 1 : 0}
+#define GLAYER_JOINTS ${joints ? 1 : 0}
 varying vec3 vGlW;
 float gWet = 0., gFlat = 0.; // damp ground and standing water (daylight.js puts the sky in it); how far a layer hides the asphalt's bumps
 uniform sampler2D gLgr, gLde, gLmu, gLle; uniform vec3 gLgrM, gLdeM, gLmuM, gLleM;
@@ -163,9 +164,11 @@ void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
     m = glf(p * .07 + 41., can + .17) - .17;
     if (m > can) { vec3 t = glMud(p, k); float b = glB(m, t, k, lo, 0.); c = mix(c, t, b); gFlat = b * .8; }
 #endif
+#if GLAYER_JOINTS
     { float x = abs(p.x - 6.), z = abs(p.y), s = abs(min(min(43. - max(abs(p.x), z), x - 2.), min(max(x - 3., abs(z - 28.5) - 8.5), max(abs(p.x - 26.) - 7., z - 17.))));
       if (s < .7) { m = .62 - s * (.5 + 1.1 * gln(p * .8 + 3.)) - .2 * gln(p * 3.1);      // where asphalt meets paving: crumbs and dirt over the joint
         if (m > can) { vec3 t = glPh(gLde, gLdeM, p * .7 + .2, k * .62); t = mix(vec3(dot(t, vec3(.3,.59,.11))), t, .5); c = mix(c, t, glB(m, t, k, lo, 0.)); } } }
+#endif
     { float w = glf(p * .085 + 77., .38) + .1 * (1. - smoothstep(0., 9., d));                    // damp where the ground lies low and along the wall; the lowest spots hold water
       float damp = smoothstep(.56, .66, w + (lo - .5) * .12);
       if (damp > 0.) { float water = smoothstep(.655, .668, w + (lo - .5) * .16); c *= 1. - damp * .45 - water * .25; gWet = damp * .06 + water * .94; gFlat = max(gFlat, water); } }
@@ -182,7 +185,7 @@ void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
     }
     diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, gFlat));');
   };
-  mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}`;
+  mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}${joints ? '' : '_plain'}`;
   mat.needsUpdate = true;
   return mat;
 }

@@ -60,13 +60,15 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
 
 // ---- light: tools/mapv2/bake_light.mjs has worked out, for every 18 cm of the map, how much sky is seen from the
 // ground (r) and from 2.5 m up (g), and how much sunlit ground lies around (b). One texture read a pixel.
-const SPAN = 94; // metres across the picture
+// Another map has a picture of its own: call dayMap(address, metres across) before the first daylight().
+let picture = '/models/mapv2/daylight.png', SPAN = 94; // metres across the picture
+export const dayMap = (address, metres) => { picture = address; SPAN = metres; };
 let light;
 const gloss = (m) => (/glass|window/i.test(m.name) ? 'pane' : /corrugated|frame|front_doors|metal|iron|steel|barrel|drum|cladding|garage|pipe|tank/i.test(m.name) ? 0.8 : 0.45);
 // All in world space and mostly single numbers: this runs for every pixel of the map (Intel UHD 620: README, "Daylight").
 // The ground covers most of the screen and is level: only what it needs.
 const GROUND = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
-    vec3 d = texture2D(dayMap, (cameraPosition.xz - toEye.xz) * ${(1 / SPAN).toFixed(6)} + 0.5).rgb;
+    vec3 d = texture2D(dayMap, (cameraPosition.xz - toEye.xz) * PER_METRE + 0.5).rgb;
     if (d.r < 0.999 || d.b > 0.001) reflectedLight.indirectDiffuse *= mix(vec3(0.34), vec3(1.38, 1.54, 1.8), d.r); // the shade is lit by a blue sky
     float f = 1.0 - saturate(toEye.y * inversesqrt(dot(toEye, toEye))); f *= f * f;
     reflectedLight.directDiffuse += vec3(0.5, 0.54, 0.58) * (f * 0.13 * d.r * min(1.0, diffuseColor.g * 6.0));
@@ -77,7 +79,7 @@ const GROUND = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
 const FAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz;
     const float see = 1.0, open = 1.0; reflectedLight.indirectDiffuse *= vec3(1.38, 1.54, 1.8);`;
 const NEAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz, wP = cameraPosition - toEye;
-    vec3 d = texture2D(dayMap, (wP.xz + wN.xz * 0.35) * ${(1 / SPAN).toFixed(6)} + 0.5).rgb;
+    vec3 d = texture2D(dayMap, (wP.xz + wN.xz * 0.35) * PER_METRE + 0.5).rgb;
     float up = max(wN.y, 0.0), side = 1.0 - up, see = mix(mix(d.r, d.g, saturate(wP.y * 0.4)), 1.0, saturate(wP.y * 0.133 - 0.333));
     see = min(1.0, see * (1.0 + 0.9 * side)) * (1.0 - 0.28 * side * saturate(1.0 - 2.0 * wP.y));  // a wall itself hides half of the sky; dark where it meets the ground
     float open = wP.y < -0.2 || (d.r > 0.999 && d.b < 0.001) ? 0.0 : 1.0;                       // the stairs and the hall keep their own light
@@ -97,14 +99,14 @@ const PANE = EYE + `
     reflectedLight.directDiffuse += (mix(vec3(0.62, 0.66, 0.68), vec3(0.2, 0.33, 0.55), saturate(ry * 1.6)) * saturate(ry * 2.8 + 0.7) * (0.3 + 0.7 * f) + vec3(1.6, 1.35, 1.0) * s) * ((0.35 + 0.65 * one) * open);`;
 const lit = new WeakSet();
 export function daylight(root, others = (m) => [m]) {
-  if (!light) { const t = new THREE.TextureLoader().load('/models/mapv2/daylight.png'); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; light = { value: t }; }
+  if (!light) { const t = new THREE.TextureLoader().load(picture); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; light = { value: t }; }
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material).flatMap(others)) {
     if (lit.has(m) || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial)) continue; lit.add(m);
     const patch = m.onBeforeCompile, key = m.customProgramCacheKey(), far = /^(modular_|city_|exterior_)/.test(m.name); // far: the city ring, outside the map
     const g = /^v2_(asphalt|slabs)$/.test(m.name) ? 'ground' : gloss(m), body = g === 'ground' ? GROUND : (far ? FAR : NEAR) + (g === 'pane' ? PANE : m.isMeshStandardMaterial ? '' : SHEEN(g)) + '\n  }';
     m.onBeforeCompile = (sh, r) => {
       patch.call(m, sh, r); sh.uniforms.dayMap = light;
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + body);
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + body.replaceAll('PER_METRE', (1 / SPAN).toFixed(6)));
     };
     m.customProgramCacheKey = () => `day${g}${far}_` + key; m.needsUpdate = true;
   } });
