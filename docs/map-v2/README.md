@@ -913,7 +913,7 @@ the factory its model alone was half the frame; hardly any of that was shaded tw
 
 - **Dirt from a picture.** Grime, soot, scorch and rain runs (`soiled()`, `runs()` in `factory_v2.js`) hang only on the place along a wall, its
   height and which of four ways it faces. They are drawn once at load into one picture of 2048x2048 (two channels, about 11 MB on the card), and again
-  after a restart of the graphics driver (tested). Slanting walls and what lies above 15 m are still worked out per pixel. Change the pattern
+  after a restart of the graphics driver (tested: it comes back; one GL error 1282 right after the restart, none later, cause not looked for). Slanting walls and what lies above 15 m are still worked out per pixel. Change the pattern
   there and the picture follows.
 - **Uncut walls have a shader without the cutting.** Looking up for every pixel whether the wall is broken off there, and being able to throw it
   away, cost about 16 % facing the factory. `uncut()` finds the triangles nothing is cut from; they get their own mesh (12 more draw calls). It repeats
