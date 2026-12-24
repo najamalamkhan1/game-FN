@@ -909,10 +909,12 @@ A new map needs:
 - `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.
 - A room code or link of a room on another map takes the page there, and into the room.
 - Parties (`server/parties.js`): a member is a seat, which outlives its connection. When the page goes to another map the seat, its name and the
-  lead wait 60 s, after a reload, a login or a lost line 20 s; the page takes it back with a key it keeps in `sessionStorage`. So who closes the
+  lead wait 60 s, after a reload, a login or any other closed connection 20 s; the page takes it back with a key it keeps in `sessionStorage`. So who closes the
   game stays in the party ("Loading…") for 20 s, and if it was the leader, nobody can press Play that long.
   The leader chooses the map: friends' pages follow, those in a match once they leave it. If the leader presses Play while a friend's page is still
   on its way, the friend goes into that match, on the same team if there is room, on arriving. Check: `node tools/check_party.mjs` (25 s, no browser).
+  Not covered: a line that dies without the server noticing (the seat then counts as taken, and the page starts without a party); a login
+  inside a party was not tried; 20 s may be short for a reload over a slow line.
 - Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
 - The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
 
