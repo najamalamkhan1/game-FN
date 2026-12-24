@@ -64,6 +64,7 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
   }
+  parts() { return [this.mAO, this.mBright, this.mBlur, this.mFinish].map((m) => [this.quad, m, m === this.mFinish ? null : this.main, this.scene]); } // for next_level.js
   size(w, h) {
     const samples = graphics.reduced ? 2 : 4;
     if (this.main.width === w && this.main.height === h && this.main.samples === samples) return;

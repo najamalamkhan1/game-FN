@@ -7,6 +7,7 @@ import { wearSleeve } from './arms_finish.js';
 import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
+import { buildLevel } from './next_level.js';
 import { underground } from './station_light.js';
 import { Post } from './post.js';
 import { packPictures } from './small_tex.js';
@@ -116,7 +117,7 @@ const mapReady=(async()=>{
 mapReady.catch(()=>{ $('btnPlay').textContent='Map failed to load · Refresh'; });
 playable.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
-  G.mapReady=true; renderParty();
+  built.add(kindOf(graphics.level)); G.mapReady=true; renderParty();
   window.__mapReady=Math.round(performance.now()); // debugging aid: when the Play button unlocked
 });
 renderer.shadowMap.autoUpdate = false;
@@ -134,17 +135,37 @@ const hurt = createHurt($('hurt'));
 
 // ---------------- graphics level ----------------
 const shadows = new LiveShadows(renderer, scene);
-canvas.addEventListener('webglcontextrestored', () => shadows.lost());
+canvas.addEventListener('webglcontextrestored', () => { shadows.lost(); built.clear(); built.add(kindOf(graphics.level)); });
 let post = null;
-const fitFighter = (m) => { dressFor(m, LEVELS[graphics.level].pbr > 0); underground(m); shadows.adopt(m); };
-function applyLevel() { // everything a level changes besides the resolution; before the map is in there is little to change
+const fitFighter = (m, L = LEVELS[graphics.level]) => { dressFor(m, L.pbr > 0); underground(m); shadows.adopt(m); };
+// levels whose shaders are there; Low and Medium share theirs
+const built = new Set(), kindOf = (name) => { const L = LEVELS[name]; return [L.light, L.pbr, L.post].join(); };
+let choice = 0, gettingReady = null; // share of the next level that is built, null: nothing is
+async function chooseLevel(name) {
+  const mine = ++choice, gone = () => mine !== choice; let made = null; gettingReady = null;
+  if (G.mapReady && !built.has(kindOf(name))) { // the match goes on with the old level meanwhile (next_level.js)
+    const tell = (x) => { const was = gettingReady; gettingReady = Math.floor(x * 100); if (was !== gettingReady) showGraphics(); };
+    tell(0);
+    try {
+      if (LEVELS[name].post) made = new Post();
+      await buildLevel(name, { renderer, scene, camera, effects, target: made?.main || null, extra: made?.parts(),
+        skip: () => [...G.remotes.values()].map((r) => r.model).concat(cast), cast: (L) => everybody(L) }, gone, tell);
+    } catch (e) { console.warn('level built as it is seen', e); }
+    if (gone()) { made?.dispose(); return; }
+    gettingReady = null; built.add(kindOf(name));
+  }
+  graphics.level = name; applyLevel(made);
+  quality = 1; wentUp = stayDown = false; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); keepQuality(); // start again from this level's full resolution
+  showGraphics();
+}
+function applyLevel(made) { // everything a level changes besides the resolution; before the map is in there is little to change
   const L = LEVELS[graphics.level];
   dressFor(scene, L.pbr === 2);
   for (const r of G.remotes.values()) fitFighter(r.model);
   sharpen(scene, L.sharp, renderer);
   effects.useLight(L.light);
-  shadows.redraw(L.shadow);
-  if (L.post && !post) post = new Post(); else if (!L.post && post) { post.dispose(); post = null; }
+  if (!G.mapReady || shadows.light.shadow.mapSize.x !== L.shadow) shadows.redraw(L.shadow);
+  if (L.post && !post) post = made || new Post(); else if (!L.post && post) { post.dispose(); post = null; }
 }
 
 function resize() {
@@ -1357,9 +1378,9 @@ bindRange('sens', 'sens', (v) => v.toFixed(2));
 bindRange('adsSens', 'adsSens', (v) => v.toFixed(2));
 bindRange('fov', 'fov', (v) => v + '°');
 bindRange('vol', 'vol', (v) => Math.round(v * 100) + '%', (v) => A.setVolume(v));
-// graphics level: in Settings and in the pause menu; takes effect at once, nothing to reload
+// graphics level: in Settings and in the pause menu; takes effect at once, or as soon as its shaders are built (chooseLevel)
 const GFX_NOTE = { low: 'Softer picture, best frame rate. For laptops.', medium: 'Balanced.', high: 'Full resolution, smooth edges, sharper ground, finer shadows. For a good graphics card.', ultra: 'High plus reflections, contact shadows and glow. For a strong gaming card.' };
-const gfxNote = () => GFX_NOTE[settings.gfx] + (LEVELS[settings.gfx].smooth !== SMOOTH ? ' Refresh the page once for ' + (SMOOTH ? 'the full frame rate.' : 'the smooth edges.') : '');
+const gfxNote = () => gettingReady !== null ? `Getting ${settings.gfx[0].toUpperCase() + settings.gfx.slice(1)} ready… ${gettingReady}%. You can keep playing, it switches by itself.` : GFX_NOTE[settings.gfx] + (LEVELS[settings.gfx].smooth !== SMOOTH ? ' Refresh the page once for ' + (SMOOTH ? 'the full frame rate.' : 'the smooth edges.') : '');
 function showGraphics() {
   document.querySelectorAll('[data-gfx]').forEach((b) => { const on = b.dataset.gfx === settings.gfx; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('.gfx-note').forEach((n) => { n.textContent = gfxNote(); });
@@ -1372,8 +1393,7 @@ try {
   if (kept?.level === graphics.level && kept.quality >= LEVELS[graphics.level].floor && kept.quality < 1) { quality = kept.quality; resize(); }
 } catch { /* nothing kept, or not readable */ }
 document.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => {
-  settings.gfx = graphics.level = b.dataset.gfx; saveSettings(); applyLevel();
-  quality = 1; wentUp = stayDown = false; lowStreak = highStreak = 0; qualityHoldUntil = performance.now() + 4000; resize(); keepQuality(); // start again from this level's full resolution
+  settings.gfx = b.dataset.gfx; saveSettings(); chooseLevel(settings.gfx);
   showGraphics(); A.initAudio(); A.playUi();
 }; });
 showGraphics();
@@ -1437,24 +1457,29 @@ function panFor(p) {
 
 // Everybody and everything that can turn up in a match, stood before the lobby's camera while the shaders are built and
 // drawn once (never seen). Otherwise the first frame after Play builds them all at once and freezes.
-async function wholeCast(temp) {
-  if (G.inGame) return; // a match already started: nothing to gain
-  // every fighter with every gun a bot can carry, as seen in third person
-  const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
+// every fighter with every gun a bot can carry, as seen in third person, and each of those guns, dressed for a level
+function* everybody(L) {
   // in every kind of camo (bots wear them; skins of one pattern share a shader)
-  const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); };
   for (const w of PRIMARIES) {
     const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m); at(m); await breathe(); }
+    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m, L); yield m; }
   }
   // each third-person gun on its own (a character only holds one gun at a time)
   for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
     const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);
-    fitFighter(gun); at(gun); await breathe();
+    fitFighter(gun, L); yield gun;
   }
-  const tag = makeNameSprite('warm', '#ffffff'); tag.position.add(ahead); scene.add(tag); temp.push(tag);
-  // grenades in flight, and one bullet, hole and burst of everything, so their pictures are on the card too
-  for (const o of [...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)), weaponModel('grenade')]) if (o) at(o);
+  // a name over a head; grenades in flight (one is dressed like the map if the level changes just then)
+  yield makeNameSprite('warm', '#ffffff');
+  for (const o of [...Object.values(effects.nadeMats).map((mat) => new THREE.Mesh(effects.nadeGeo, mat)), weaponModel('grenade')]) if (o) yield o;
+  const flying = weaponModel('grenade'); if (flying) { dressFor(flying, L.pbr === 2); yield flying; }
+}
+async function wholeCast(temp) {
+  if (G.inGame) return; // a match already started: nothing to gain
+  const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6).add(camera.position);
+  const at = (o) => { o.position.copy(ahead); scene.add(o); temp.push(o); };
+  for (const o of everybody(LEVELS[graphics.level])) { at(o); await breathe(); }
+  // one bullet, hole and burst of everything, so their pictures are on the card too
   for (const h of Object.values(effects.holes)) { h.setMatrixAt(0, new THREE.Matrix4().makeTranslation(ahead)); h.count = 1; h.instanceMatrix.needsUpdate = true; }
   effects.muzzle(ahead, new THREE.Vector3(0, 0, -1)); effects.fx.update(.001);
 }

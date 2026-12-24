@@ -57,7 +57,8 @@ const cheap = (m) => {
 };
 const each = (root, f) => root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); });
 // put on the materials of a level: the map's, or a fighter's (High already gives those the PBR ones)
-export function dressFor(root, pbr) { each(root, pbr ? (m) => pbrOf.get(m) || m : cheap); }
+export const dressed = (m, pbr) => (pbr ? pbrOf.get(m) || m : cheap(m));
+export function dressFor(root, pbr) { each(root, (m) => dressed(m, pbr)); }
 export function lightMaterials(root) {
   each(root, cheap);
   // sharp-at-an-angle filtering is dear on laptop graphics: the ground keeps 4, the rest 2

@@ -840,8 +840,7 @@ JPG and PNG, no code that loads a picture has to know, and a new map gets it for
 - So nothing may send a picture again without need: `sharpen()` in `perf.js` changes the setting on the card instead of
   `needsUpdate`. A scene with a renderer of its own calls `unpacked(model)` before its first draw (as the lobby does), or the
   page stops while the pictures are unpacked.
-- Known, there before this: choosing High or Ultra during a match for the first time stops the picture for about 40 s
-  (test browser, Intel UHD 620); back to Medium takes 0.2 s (was 4.4 s).
+- Back to Medium takes 0.2 s (was 4.4 s).
 - Paint and creepers of the factory and the station came from one dice sequence, in the order in which the models arrived; each
   now starts at its own number (`dice` in `metro_decay.js`), so every load and every player sees the same walls.
 
@@ -886,6 +885,27 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
 - High and Ultra start and play the same way (a first Ultra: all done at 42 s). Found on the way: Ultra's glow (`post.js`) read the
   picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
+
+### Changing the graphics level (2026-12-24)
+
+`chooseLevel()` in `main.js`, `buildLevel()` in `public/js/next_level.js`. High and Ultra need about 150 shaders of their own. They were built
+in the one frame that first showed them. Now they are built three at a time while the match goes on with the old level; the
+menu counts in percent, and the level changes once all are there. Another choice meanwhile stops it.
+
+First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser profile that had only seen Medium; one run each):
+
+| | before | after |
+|---|---|---|
+| High | stood still 81 s, then 13 s | longest frame 0.45 s (at the change), High shown after 63 s |
+| Ultra | stood still 102 s, then 4 s and 3 s | longest frame 0.18 s, Ultra shown after 63 s |
+
+- A level seen before (this visit) comes at once, 0.1 to 0.2 s. Low and Medium share their shaders.
+- `buildLevel` gives each material on screen its old shader back after building the new one, and counts the lights on a stand-in
+  for the scene; otherwise the running match would look up all its shaders again each time.
+- Every shader depends on the number of lights in its scene, also those that use none (`post.js` brings its own scene along).
+- New things that appear only during a match (a gun, a tag, something thrown) belong in `everybody()` in `main.js`: loading and level
+  changes both take their list from there. Forgotten ones cost 0.1 to 1 s when first seen.
+- The sun's shadows are drawn anew only if their size changes.
 
 ### How other fighters move (2026-12-24)
 
