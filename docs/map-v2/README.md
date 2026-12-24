@@ -919,10 +919,11 @@ routes (this one); 2. models; 3. wear and damage; 4. frame rate; 5. party fix (s
 - Raised places, for people only (bots stay on the ground): the wreck's deck by a gangway, the warehouse's storage deck and the blue
   containers over crates. All can be shot at from below.
 - `node tools/check_map.mjs port` after every change of the boxes: spawns free and connected, no pockets for bots, equal ways, no view from
-  spawn to spawn, nobody gets out, two matches of bots. It takes any map's id. Now: spawn to spawn 92 to 128 m, half of all looks end
-  within 11 m, one in a hundred goes beyond 66 m.
+  spawn to spawn, how much of a team one place can see, nobody gets out, two matches of bots. It takes any map's id.
+- Bash syntax above; in PowerShell on another port: `$env:FIRELINE_TEST_MAPS=1; $env:PORT=3177; npm start`.
 - `public/js/plain_map.js`: how plain maps are drawn (port, harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
-- The same check on the factory: its FFA spawn (-11, 23) lies in a pocket the bots' grid finds no way out of. Not changed yet.
+- The same check on the factory: its FFA spawn (-11, 23) lies in a pocket the bots' grid finds no way out of. Not changed yet. It also says team B has a
+  shorter way to most of the ground (52 m on average, team A 75 m). Neither has been looked at in a match.
 
 ### Changing the graphics level (2026-12-24)
 

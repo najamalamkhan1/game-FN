@@ -22,7 +22,7 @@ add(-48, -23, -47, 23, 3, 'warehouse', 5);   // on top of the edge wall, up to t
 add(-47, -23, -22, 23, 0.3, 'roof', 8);
 for (const x of [-36.6, -28.6]) { both(x, 11.5, x + 1.2, 18.5, 2.6, 'shelf'); both(x, 4, x + 1.2, 8, 2.6, 'shelf'); }
 at(-32, 14, 2, 2, 1.75, 'crate'); at(-32, 12.4, 1, 1, 0.9, 'crate');
-add(-33.5, -1, -31, 1, 1.75, 'crate');
+add(-33.5, -1, -31, 1, 1.75, 'crate'); add(-42.2, -0.6, -37.2, 0.6, 2.6, 'shelf'); // the shelf: no view in at one big door and out at the other
 at(-23.3, 4.5, 1.6, 1.6, 1.1, 'crate'); at(-25, 16.5, 1.6, 3, 1.1, 'crate');
 // the storage deck along the back wall, up over two crates at either end
 add(-47, -9, -43.4, 9, 0.2, 'catwalk', 2.4); for (const z of [0, 8.7]) both(-43.7, z, -43.4, z + 0.3, 2.4, 'pole');
@@ -44,6 +44,7 @@ for (const [x, z] of [[9.6, 20], [10.3, 20], [9.9, 20.7]]) at(x, z, 0.62, 0.62, 
 // ---------- in front of the spawns: nobody shoots from one spawn into the other ----------
 cont(-32, 32, 12, 2.5, 'cont_blue'); cont(-13, 29.5, 12, 2.5, 'cont_green', 2); cont(4.5, 30.5, 12, 2.5, 'cont_red', 2); cont(22, 33, 12, 2.5, 'cont_orange', 2);
 at(-42.5, 29, 4, 0.6, 1.12, 'barrier'); at(36, 31, 4, 0.6, 1.12, 'barrier'); at(-20, 36.5, 2, 2, 1.75, 'crate'); at(14, 37, 2, 2, 1.75, 'crate');
+cont(-16, 44, 2.5, 6, 'cont_red'); cont(-1.5, 37.8, 2.5, 5.6, 'cont_blue'); cont(13, 44, 2.5, 6, 'cont_green'); // nobody sees a whole team along its row
 
 // ---------- quay: the long line, about 55 m, with low cover left and right in turn ----------
 add(23, -1.6, 25.6, 1.6, 1.45, 'bin');

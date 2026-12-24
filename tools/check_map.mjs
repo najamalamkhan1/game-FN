@@ -19,11 +19,16 @@ const off = all.filter(([x, z]) => !nav.findPath(x, z, ...A[0])); say(!off.lengt
 open.splice(0, open.length, ...open.filter((p) => seen.has(key(...p)))); // from here on only ground one can get to
 const ways = A.flatMap((a) => Bs.map((b) => len(nav.findPath(...a, ...b), a))).sort((a, b) => a - b); say(ways.at(-1) < Infinity, 'spawn to spawn', `${ways[0].toFixed(0)} to ${ways.at(-1).toFixed(0)} m`);
 const mid = open.filter((p, i) => i % 40 === 0), near = (S) => mid.map((m) => Math.min(...S.filter((p, i) => i % 3 === 0).map((s) => len(nav.findPath(...s, ...m), s)))), nA = near(A), nB = near(Bs), sum = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+const box = (b, s) => [b[0], b[1], s > 0 ? b[2] : -b[5], b[3], b[4], s > 0 ? b[5] : -b[2]].map((v) => Math.round(v * 1000) || 0).join() + b[6], had = new Set(B.map((b) => box(b, 1)));
+console.log('   boxes', B.length, '; without a mirror image on the other side', B.filter((b) => !had.has(box(b, -1))).length);
 say(Math.abs(sum(nA) - sum(nB)) < 5, 'both teams have as far to go', `${sum(nA).toFixed(1)} and ${sum(nB).toFixed(1)} m on average`);
 let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, L = [];
 for (let i = 0; i < 6000; i++) { const p = open[Math.floor(rnd() * open.length)], a = rnd() * 6.2832, h = raycastMap(B, p[0], 1.62, p[1], Math.sin(a), 0, Math.cos(a), 300); L.push([h ? h.t : 300, p, a]); }
 L.sort((a, b) => a[0] - b[0]); const far = L.at(-1); console.log(`   one sees ${L[3000][0].toFixed(1)} m (half of all looks), ${L[5400][0].toFixed(1)} m (one in ten), ${L[5940][0].toFixed(1)} m (one in a hundred), at most ${far[0].toFixed(0)} m from ${far[1]} towards ${(far[2] * 57.3).toFixed(0)} deg`);
 const view = A.flatMap((a) => Bs.map((b) => [a, b])).filter(([a, b]) => hasLineOfSight(B, a[0], 1.62, a[1], b[0], 1.4, b[1])); say(!view.length, 'no view from spawn to spawn', JSON.stringify(view.slice(0, 4)));
+// someone who comes in at the side: how many of a team's spawns does one place see at once?
+const most = [A, Bs].map((S) => open.reduce((m, p) => { const n = S.filter((q) => hasLineOfSight(B, p[0], 1.62, p[1], q[0], 1.4, q[1])).length; return n > m[0] ? [n, p] : m; }, [0]));
+console.log('   one place sees at most', most.map((m) => `${m[0]} of ${A.length} spawns (from ${m[1]})`).join(', '));
 // nobody gets out: people running and jumping about from everywhere
 let out = 0, top = 0; for (let k = 0; k < 160; k++) { const p = open[Math.floor(rnd() * open.length)], b = makeBody(p[0], 0, p[1]); let a = rnd() * 7; for (let i = 0; i < 900; i++) { if (i % 45 === 0) a = rnd() * 7; stepBody(b, { mx: Math.sin(a), mz: Math.cos(a), jump: true, speedMult: 1 }, 1 / 60, B); top = Math.max(top, b.onGround ? b.y : 0); } if (Math.abs(b.x) > H || Math.abs(b.z) > H || (map.bots.closed || []).some((c) => c[1] <= -H && c[3] >= H && b.x > c[0] && b.x < c[2])) out++; }
 say(!out, 'nobody jumps out', `highest place reached by chance ${top.toFixed(1)} m`);
