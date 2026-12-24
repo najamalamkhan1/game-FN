@@ -12,6 +12,7 @@ import { MAPS, FIRST_MAP, isMap, loadMap } from '/shared/maps.js';
 
 const LOOKS = {
   factory: () => import('./factoryWorld.js'),
+  port: () => import('./portWorld.js'),
   harbor: () => import('./harborWorld.js'),
 };
 const asked = new URLSearchParams(location.search).get('map');

@@ -6,6 +6,7 @@
 // open: players may choose it. A closed one is for trying out: only a server started with FIRELINE_TEST_MAPS=1 plays it.
 export const MAPS = {
   factory: { name: 'Abandoned Factory', open: true, load: () => import('./map.js') },
+  port: { name: 'Abandoned Port', open: false, load: () => import('./port.js') }, // being built: README, "Abandoned Port"
   harbor: { name: 'Harbor Yard', open: false, load: () => import('./harbor.js') }, // the first draft of 2026, plain boxes: for tests
 };
 export const FIRST_MAP = 'factory';

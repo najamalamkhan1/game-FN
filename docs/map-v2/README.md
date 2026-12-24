@@ -909,6 +909,21 @@ A new map needs:
 - Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
 - The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
 
+### Abandoned Port, the second map (2026-12-24, being built)
+
+`shared/port.js`, `public/js/portWorld.js`; closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=port`. Stages: 1. plain boxes to try the
+routes (this one); 2. models; 3. wear and damage; 4. frame rate; 5. party fix (see above) and opening it. No models before the routes are agreed.
+
+- 96 m, everything mirrored (z and -z), so both teams have the same way. Four routes, west to east: warehouse, container yard with the
+  fallen crane in the middle, quay (the long line), the hold of a wreck aground on the quay. East of the fence is the sea.
+- Raised places, for people only (bots stay on the ground): the wreck's deck by a gangway, the warehouse's storage deck and the blue
+  containers over crates. All can be shot at from below.
+- `node tools/check_map.mjs port` after every change of the boxes: spawns free and connected, no pockets for bots, equal ways, no view from
+  spawn to spawn, nobody gets out, two matches of bots. It takes any map's id. Now: spawn to spawn 92 to 128 m, half of all looks end
+  within 11 m, one in a hundred goes beyond 66 m.
+- `public/js/plain_map.js`: how plain maps are drawn (port, harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
+- The same check on the factory: its FFA spawn (-11, 23) lies in a pocket the bots' grid finds no way out of. Not changed yet.
+
 ### Changing the graphics level (2026-12-24)
 
 `chooseLevel()` in `main.js`, `buildLevel()` in `public/js/next_level.js`. High and Ultra need about 150 shaders of their own. They were built
