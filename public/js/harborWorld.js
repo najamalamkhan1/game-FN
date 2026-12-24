@@ -1,6 +1,6 @@
-// Builds the 3D scene for the map from shared/map.js boxes.
+// How the Harbor Yard looks, for maps.js: the first draft of the game, plain boxes from shared/harbor.js. For tests only.
 import * as THREE from 'three';
-import { MAP_BOXES, MAP_HALF, SKY_COLOR } from '/shared/map.js';
+import { MAP_BOXES, MAP_HALF, SKY_COLOR } from '/shared/harbor.js';
 import * as T from './textures.js';
 
 const STYLE = {
@@ -65,14 +65,17 @@ function boxGeometry(list, tile, perBox) {
   return g;
 }
 
+export const menuView = { round: 60, height: 20, at: [0, 3, 0] };
+export const hides = /^(cont_|warehouse|boundary)/;
+
 export function buildWorld(scene) {
   scene.background = new THREE.Color(SKY_COLOR);
   scene.fog = new THREE.Fog(0xc4d6e2, 120, 320);
   // sky dome with a hazy horizon, a sun and a few clouds
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.MeshBasicMaterial({ map: T.skyGradient(), side: THREE.BackSide, fog: false, depthWrite: false }));
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.MeshBasicMaterial({ map: T.skyGradient(), side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.renderOrder = -10; scene.add(sky);
   const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot('255,246,220'), fog: false, depthWrite: false, transparent: true }));
-  sunDisc.position.set(60, 110, 40).normalize().multiplyScalar(560); sunDisc.scale.setScalar(70); scene.add(sunDisc);
+  sunDisc.position.set(60, 110, 40).normalize().multiplyScalar(470); sunDisc.scale.setScalar(70); scene.add(sunDisc);
   const cloudTex = T.cloud();
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2, r = 300 + Math.random() * 200;
@@ -162,7 +165,7 @@ export function buildWorld(scene) {
   }
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) addDeco(s * (100 + (i % 2) * 15), 0, -70 + i * 35, 12, 10 + (i % 3) * 6, 20);
 
-  return { sun, meshes };
+  return { sun, meshes, ready: Promise.resolve(), update() {} };
 }
 
 // ---------------- props drawn with real shapes (their collision is the box in shared/map.js) ----------------

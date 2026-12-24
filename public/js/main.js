@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP_BOXES } from '/shared/map.js';
+import { MAP, WORLD, addressOf, choices, goToMap } from './maps.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
@@ -8,16 +8,12 @@ import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
 import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
 import { buildLevel } from './next_level.js';
-import { underground } from './station_light.js';
 import { Post } from './post.js';
 import { packPictures } from './small_tex.js';
 import { letGo } from './picture_files.js';
 import { heard, seen as seenAt, where } from './others_motion.js';
 import { LiveShadows } from './live_shadows.js';
 import { createHurt } from './hurt.js';
-import { buildWorld } from './world.js';
-import { MAP_NAME } from './district.js';
-document.getElementById('mapName')?.replaceChildren('Map: ', Object.assign(document.createElement('b'), { textContent: MAP_NAME }));
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
 import { Effects, GunFx, blastSize } from './effects.js';
 import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
@@ -29,6 +25,12 @@ import * as A from './audio.js';
 import { doLater, breathe, lobbyComes, lobbyStands, lobbyDone } from './later.js';
 
 const $ = (id) => document.getElementById(id);
+{ // the map's name in the lobby; with more than one to choose from, a list
+  const all = choices(), pick = document.createElement(all.length > 1 ? 'select' : 'b');
+  if (all.length > 1) { pick.setAttribute('aria-label', 'Map'); pick.append(...all.map((m) => new Option(m.name, m.id, false, m.id === MAP.id))); pick.onchange = () => goToMap(pick.value); }
+  else pick.textContent = MAP.name;
+  $('mapName').replaceChildren('Map: ', pick);
+}
 const nowS = () => performance.now() / 1000;
 // The lobby's own fighter and gun are asked for first, before the map's 60 MB get in line.
 const LOBBY = PRIMARIES.includes(localStorage.getItem('fl_primary')) ? localStorage.getItem('fl_primary') : 'ar';
@@ -66,7 +68,7 @@ renderer.localClippingEnabled = true; // first-person arms are cut by a clipping
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.14, 510);
 camera.rotation.order = 'YXZ';
-const world = buildWorld(scene, renderer);
+const world = WORLD.buildWorld(scene, renderer);
 const matchButtons=['btnCreate','btnJoin'].map($);
 matchButtons.forEach(el=>el.disabled=true);
 $('btnPlay').disabled=true; $('btnPlay').textContent='Loading map… 0%';
@@ -126,7 +128,7 @@ const effects = new Effects(scene);
 
 const vmScene = new THREE.Scene();
 const vmCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
-const gunLight = new GunLight(vmScene, MAP_BOXES);
+const gunLight = new GunLight(vmScene, MAP.boxes);
 const vmRoot = new THREE.Group(); vmScene.add(vmRoot);
 let vm = null; // { group, muzzle, id }
 const vmMuzzle = new THREE.Object3D(); // sits at the muzzle of the gun in hand
@@ -137,7 +139,7 @@ const hurt = createHurt($('hurt'));
 const shadows = new LiveShadows(renderer, scene);
 canvas.addEventListener('webglcontextrestored', () => { shadows.lost(); built.clear(); built.add(kindOf(graphics.level)); });
 let post = null;
-const fitFighter = (m, L = LEVELS[graphics.level]) => { dressFor(m, L.pbr > 0); underground(m); shadows.adopt(m); };
+const fitFighter = (m, L = LEVELS[graphics.level]) => { dressFor(m, L.pbr > 0); WORLD.dressFighter?.(m); shadows.adopt(m); };
 // levels whose shaders are there; Low and Medium share theirs
 const built = new Set(), kindOf = (name) => { const L = LEVELS[name]; return [L.light, L.pbr, L.post].join(); };
 let choice = 0, gettingReady = null; // share of the next level that is built, null: nothing is
@@ -182,7 +184,7 @@ resize();
 // ---------------- game state ----------------
 const G = {
   inGame: false, room: null, team: null, alive: false,
-  body: makeBody(0, 0, -42), yaw: 0, pitch: 0, camEye: PLAYER.eye,
+  body: makeBody(0, 0, 4 - MAP.half), yaw: 0, pitch: 0, camEye: PLAYER.eye,
   hp: 100, primary: 'ar', weapon: 'ar', mags: {}, reloadEnd: 0, switchUntil: 0, nextFire: 0,
   adsHeld: false, adsToggled: false, adsT: 0, frags: 2, smokes: 2, nextNade: 0,
   recoil: 0, recoilYaw: 0, kick: 0, throwAnim: 0,
@@ -201,7 +203,7 @@ let ws = null;
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => send({ t: 'hello', token: localStorage.getItem('fl_token') });
+  ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token') });
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
     if (G.inGame) exitGame();
@@ -220,13 +222,14 @@ function onMsg(m) {
       renderParty();
       const qs = new URLSearchParams(location.search);
       const code = qs.get('room'), party = qs.get('party');
-      if ((code || party) && !G.inGame) history.replaceState(null, '', '/');
+      if ((code || party) && !G.inGame) history.replaceState(null, '', addressOf(MAP.id));
       if (party && !G.inGame) send({ t: 'partyJoin', code: party });
-      else if (code && !G.inGame) send({ t: 'joinCode', code });
+      else if (code && !G.inGame) send({ t: 'joinCode', map: MAP.id, code });
       break;
     }
     case 'party': G.party = m.code ? m : null; renderParty(); break;
     case 'joined': enterGame(m.room, m.you); break;
+    case 'otherMap': if (!goToMap(m.map, m.code)) $('menuError').textContent = 'That room plays a map this page does not have. Refresh the page.'; break;
     case 'left': exitGame(); break;
     case 'error': $('menuError').textContent = m.text; break;
     case 'roomInfo': G.room = m.room; updatePauseMenu(); updateRoomBadge(); break;
@@ -264,7 +267,7 @@ function enterGame(room, you) {
   $('menuError').textContent = '';
   closeModals(); showcase.setActive(false); document.body.classList.remove('in-menu');
   $('matchEnd').classList.add('hidden');
-  $('modeLabel').textContent = (room.mode === 'tdm' ? 'Team deathmatch' : 'Free for all') + ' · ' + MAP_NAME;
+  $('modeLabel').textContent = (room.mode === 'tdm' ? 'Team deathmatch' : 'Free for all') + ' · ' + MAP.name;
   updateRoomBadge(); updatePauseMenu();
   buildViewmodel();
   const saved = localStorage.getItem('fl_primary');
@@ -349,7 +352,7 @@ function refreshRemoteTag(r) {
 
 // Only reject a fighter when a single solid occluder covers the entire
 // projected character envelope. Keep the safety margin for arms and motion.
-const occluders=MAP_BOXES.filter(b=>b[1]===0&&b[4]>=2.5&&/^(cont_|warehouse|boundary)/.test(b[6]));
+const occluders=MAP.boxes.filter(b=>b[1]===0&&b[4]>=2.5&&WORLD.hides.test(b[6]));
 function occluded(x,y,z){
   const a=camera.position;
   if(a.y<0||y<0)return false;
@@ -594,7 +597,7 @@ function tryFire() {
   if (scoped || !vm) muzzleWorld.copy(o).addScaledVector(tmpV.set(...dirs[0]), 1.2).y -= .06;
   G.shotN = (G.shotN | 0) + 1;
   dirs.forEach((d, i) => {
-    const hit = raycastMap(MAP_BOXES, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
+    const hit = raycastMap(MAP.boxes, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
     const dist = hit ? hit.t : w.range;
     effects.bullet(muzzleWorld, tmpV.set(o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist), w.pellets > 1 ? i % 3 === 0 : G.shotN % 3 === 0 || w.scope);
   });
@@ -889,8 +892,9 @@ function frame(due) {
 
 function menuCamera(t) {
   const a = .28 + Math.sin(t * .07) * .38;
-  camera.position.set(Math.sin(a) * 38, 13, Math.cos(a) * 38);
-  camera.lookAt(-7, 3, -6);
+  const v = WORLD.menuView;
+  camera.position.set(Math.sin(a) * v.round, v.height, Math.cos(a) * v.round);
+  camera.lookAt(...v.at);
   camera.fov = 70; camera.updateProjectionMatrix();
 }
 
@@ -912,7 +916,7 @@ function updateGame(dt) {
     G.slideQueued = false;
     const wasGround = G.body.onGround;
     let rem = dt;
-    while (rem > 0) { const s = Math.min(rem, 1 / 60); stepBody(G.body, input, s, MAP_BOXES); input.slide = false; rem -= s; }
+    while (rem > 0) { const s = Math.min(rem, 1 / 60); stepBody(G.body, input, s, MAP.boxes); input.slide = false; rem -= s; }
     if (!wasGround && G.body.onGround) { A.playStep(0.3); G.kick += 0.02; }
     const sp = Math.hypot(G.body.vx, G.body.vz);
     if (G.body.onGround && sp > 2 && G.body.slideT <= 0) {
@@ -1278,9 +1282,9 @@ document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.mode === settings.mode);
   b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b)); A.initAudio(); A.playUi(); };
 });
-$('btnPlay').onclick = () => { A.initAudio(); send({ t: 'quick', mode: settings.mode }); };
-$('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', mode: settings.mode, bots: +$('botCount').value }); };
-$('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', code: c }); };
+$('btnPlay').onclick = () => { A.initAudio(); send({ t: 'quick', map: MAP.id, mode: settings.mode }); };
+$('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', map: MAP.id, mode: settings.mode, bots: +$('botCount').value }); };
+$('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', map: MAP.id, code: c }); };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
 
 // ---- modals: settings and custom room ----

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makePlayer, setPlayerGun, posePlayer, TEAM_COLORS } from './models.js';
 import { fighterReady } from './characterModels.js';
-import { underground } from './station_light.js';
+import { WORLD } from './maps.js';
 import { gunReady } from './fpsArms.js';
 import { packPictures } from './small_tex.js';
 import { unpacked } from './picture_files.js';
@@ -40,7 +40,7 @@ export function createShowcase(canvas) {
     const mine = ++turn;
     if (!settled && !(fighterReady(FIGHTERS[primary].id) && gunReady(primary))) { if (model) scene.remove(model); model = null; canvas.parentElement.classList.add('waiting'); renderer.clear(); return; }
     const m = makePlayer(TEAM_COLORS.A, FIGHTERS[primary].id, skin);
-    setPlayerGun(m, primary); underground(m); // (it shares its materials with the match, which adds this: once for all)
+    setPlayerGun(m, primary); WORLD.dressFighter?.(m); // (it shares its materials with the match, which adds this: once for all)
     await renderer.compileAsync(m, camera, scene).catch(() => {});
     const packAgain = await unpacked(m);
     if (mine !== turn) { packAgain(); return; } // another one was chosen meanwhile

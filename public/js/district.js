@@ -14,7 +14,6 @@ import { raiseWall, cityDamage } from './outskirts_v2.js';
 import { WALL_EXTRA } from './decay.js';
 const base='/models/district/';
 // The map: Abandoned Factory (the realistic rebuild, docs/map-v2). The old map was removed on 2026-12-21.
-export const MAP_NAME='Abandoned Factory'; // shown in the menu and the HUD
 export function district(scene,renderer,sun,meshes,boxGeometry){
   const loader=new THREE.TextureLoader();
   function batch(list,material,tile=1){

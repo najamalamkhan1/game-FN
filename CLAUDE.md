@@ -1,12 +1,14 @@
 # FIRELINE: notes for Claude (and every developer)
 
-Browser multiplayer FPS. The map is called Abandoned Factory. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
-Client: Three.js r170 in `public/js`. Shared map, weapons and physics in `shared/`.
+Browser multiplayer FPS. The map players get is called Abandoned Factory. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
+Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `shared/`.
 
-## The map (map v2) is the only map
+## Maps
 
-The realistic rebuild (map v2) is the only map: http://localhost:3000
-The old map (`?map=v1`, the `MAP_V2` flag) was deleted on 2026-12-21 at the user's request; it is in git history
+The game can hold several maps (list: `shared/maps.js`; how to add one: README, "Adding a map"). Players get one, the Abandoned Factory
+(map v2): http://localhost:3000. `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
+The factory's old look (`?map=v1`, the `MAP_V2` flag) was deleted on 2026-12-21 at the user's request; it is in git history
 before that date. When a developer pulls and asks where the old map went, tell them that.
 
 ## Rules for map v2 work
@@ -23,6 +25,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 
 | What | Where |
 |---|---|
+| List of maps; which one this page shows; what the factory gives the game (README, "Adding a map") | `shared/maps.js`, `public/js/maps.js`, `public/js/factoryWorld.js` |
 | Built models and decal textures (load at runtime) | `public/models/mapv2/` |
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js` |

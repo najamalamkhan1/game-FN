@@ -889,6 +889,26 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
   model the game loads holds more than 0.3 MB of PNG.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 
+### Adding a map (2026-12-24)
+
+The list of maps is `shared/maps.js`. The server plays each room on one map; a page shows one map for its whole life
+(`public/js/maps.js`, address `/?map=<id>`). Another map is another page load, so nothing of the old one stays in memory or on the card.
+
+A new map needs:
+
+1. `shared/<id>.js`: `MAP_BOXES`, `MAP_HALF`, `SPAWNS` { A, B, FFA }, `PLATFORM` (the height nobody falls below; 0 if nothing lies under
+   the street), and if useful `BOTS`: `closed` (areas bots keep out of), `side` (where the enemy's end begins), `tunnel` (a way below).
+2. `public/js/<id>World.js`: `buildWorld`, `menuView`, `hides`, and `dressFighter` if the map has light of its own. What each must do is
+   written at the top of `public/js/maps.js`. Its modules may not import `maps.js` or `effects.js` (they would wait for each other for ever).
+3. One line in `MAPS` (`shared/maps.js`) and one in `LOOKS` (`public/js/maps.js`), with `open: false` until it is ready.
+
+- A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. With one open map the lobby shows its name, with several a list.
+- `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.
+- A room code or link of a room on another map takes the page there, and into the room.
+- Known, to be solved before a second map is opened: changing the map loads the page anew, which leaves the party.
+- Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
+- The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
+
 ### Changing the graphics level (2026-12-24)
 
 `chooseLevel()` in `main.js`, `buildLevel()` in `public/js/next_level.js`. High and Ultra need about 150 shaders of their own. They were built

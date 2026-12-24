@@ -1,7 +1,7 @@
 // Visual effects: bullets, impacts, bullet holes, blood, explosions, smoke clouds, grenades in flight, and what the
 // player's own gun throws out (flash, light, smoke, brass). Everything short-lived is one pooled draw (particles.js).
 import * as THREE from 'three';
-import { MAP_BOXES } from '/shared/map.js';
+import { MAP } from './maps.js';
 import { smokePuff } from './textures.js';
 import { weaponModel } from './weaponModels.js';
 import { Particles, CELL, fbm } from './particles.js';
@@ -12,7 +12,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quatern
 // what a bullet hit: the box of the map the point lies on tells the material
 const METAL = /^(cont_|drum|pole|rail|bin|truck|wreck|roof|catwalk)/;
 export function surfaceAt(x, y, z) {
-  for (const b of MAP_BOXES) if (x > b[0] - .03 && x < b[3] + .03 && y > b[1] - .03 && y < b[4] + .03 && z > b[2] - .03 && z < b[5] + .03)
+  for (const b of MAP.boxes) if (x > b[0] - .03 && x < b[3] + .03 && y > b[1] - .03 && y < b[4] + .03 && z > b[2] - .03 && z < b[5] + .03)
     return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : b[6] === 'crate' ? 'wood' : b[6] === 'paving' ? 'ground' : 'concrete';
   return 'ground';
 }
