@@ -72,13 +72,13 @@ export function buildWorld(scene) {
   scene.background = new THREE.Color(SKY_COLOR);
   scene.fog = new THREE.Fog(0xc4d6e2, 120, 320);
   // sky dome with a hazy horizon, a sun and a few clouds
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.MeshBasicMaterial({ map: T.skyGradient(), side: THREE.BackSide, fog: false, depthWrite: false }));
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.MeshBasicMaterial({ map: T.skyGradient(), side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.renderOrder = -10; scene.add(sky);
   const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot('255,246,220'), fog: false, depthWrite: false, transparent: true }));
-  sunDisc.position.set(60, 110, 40).normalize().multiplyScalar(470); sunDisc.scale.setScalar(70); scene.add(sunDisc);
+  sunDisc.position.set(60, 110, 40).normalize().multiplyScalar(390); sunDisc.scale.setScalar(70); scene.add(sunDisc);
   const cloudTex = T.cloud();
   for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2, r = 300 + Math.random() * 200;
+    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2, r = 250 + Math.random() * 120;
     const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: 0.55 + Math.random() * 0.35 }));
     c.position.set(Math.cos(a) * r, 70 + Math.random() * 90, Math.sin(a) * r);
     c.scale.set(140 + Math.random() * 120, 50 + Math.random() * 30, 1);
