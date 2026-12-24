@@ -912,7 +912,7 @@ A new map needs:
 ### Abandoned Port, the second map (2026-12-24, being built)
 
 `shared/port.js`, `public/js/portWorld.js`; closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=port`. Stages: 1. plain boxes to try the
-routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage; 4. frame rate; 5. party fix
+routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage (done); 4. frame rate; 5. party fix
 (see above) and opening it.
 
 - 96 m, everything mirrored (z and -z), so both teams have the same way. Four routes, west to east: warehouse, container yard with the
@@ -926,13 +926,19 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
   walls: built in code onto the boxes, no Blender), `port_wear.js` (one shader for old steel, sheet iron and concrete; the sea), `port_shape.js`
   (sheets missing from the warehouse roof). What looks closed is solid, what looks open is open, but for the holes in the warehouse roof: grenades and shots
   still stop there. Trim sticks out of its box by up to 0.25 m (columns, the jib's wheels), mostly by a few cm.
+- Wear: `port_decay.js`. `footMap()` is a picture of how near things stand and where rain comes through the roof; `groundLayers({ foot })` lays mud, grit
+  and puddles by it. `debris(P)`: fallen roof sheets, boards, torn plates, ropes. `scatter(root)`: holes, oil, rubble, weeds (real blades, no
+  picture), tags and creepers. Nothing of it is solid or above 0.5 m; stones and weeds are left out beyond 38 and 42 m (`far()`).
+  Holes and oil come from `ground_marks.js`, shared with the factory's `decay.js`.
 - Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
 - Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
 - Frame time, real page at 1440x900, Intel UHD 620, port / factory: Medium 9 to 20 / 18 to 32 ms, Ultra 12 to 29 / 27 to 40 ms (six and five
   places, once each, with the adaptive resolution on: rough, it says no more than that the port is not slower). No shader is built after Play.
   Open: on High single frames of 100 to 300 ms in a match with bots, cause not looked for yet (stage 4).
-- Still simple: the ship's deckhouse, the crane's house and the halls beyond the walls are plain boxes under the rust shader, their windows flat panes.
+  The wear costs 3 to 5 ms on Medium (committed and new code in turn, two runs each, six places: 9 to 23 before, 13 to 24 after) and 90 to 140 draw calls.
+  The long frames come on Medium too, also at the second look at a place, and were there before the wear.
+- Still simple: the panes of the warehouse windows are flat; the hold's floor has no mud of its own.
 - `public/js/plain_map.js`: how plain maps are drawn (harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
 
 ### Where players come back (2026-12-24)

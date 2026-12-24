@@ -116,17 +116,18 @@ export const BUILDING_PHOTOS = [
 // The yard's ground: patches of real ground photos over the asphalt, where twenty years of neglect put them.
 // Loose gravel and broken-up concrete in patches, mud washed into low spots, and mud with dead leaves blown
 // against the walls (the yard is inside |x|,|z| < edge). Soft, broken borders; the asphalt's own cracks show through.
-export function groundLayers(mat, { edge = 45.7, patches = true, joints = true } = {}) { // joints: the factory's paving, where it meets the asphalt
+export function groundLayers(mat, { edge = 45.7, patches = true, joints = true, foot = null } = {}) { // joints: the factory's paving, where it meets the asphalt; foot: { map, span }, a picture of the map: red near something standing, green rained on
   const L = { gr: photo('gravel_concrete'), de: photo('concrete_debris'), mu: photo('brown_mud_rocks_01'), le: photo('dry_decay_leaves') };
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     for (const [k, p] of Object.entries(L)) { sh.uniforms[`gL${k}`] = { value: p.map }; sh.uniforms[`gL${k}M`] = p.mean; }
+    if (foot) sh.uniforms.gFoot = { value: foot.map };
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vGlW;\nvoid main() {')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vGlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `#define GLAYER_PATCHES ${patches ? 1 : 0}
 #define GLAYER_JOINTS ${joints ? 1 : 0}
-varying vec3 vGlW;
+varying vec3 vGlW;${foot ? ' uniform sampler2D gFoot;' : ''}
 float gWet = 0., gFlat = 0.; // damp ground and standing water (daylight.js puts the sky in it); how far a layer hides the asphalt's bumps
 uniform sampler2D gLgr, gLde, gLmu, gLle; uniform vec3 gLgrM, gLdeM, gLmuM, gLleM;
 float glh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -183,9 +184,14 @@ void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
         c = mix(c, t, glB(m, t, k, lo, -.05));
       }
     }
-    diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, gFlat));');
+${foot ? `    { vec2 ft = texture2D(gFoot, p * ${(1 / foot.span).toFixed(6)} + .5).rg;              // mud and grit against whatever stands there; puddles under holes in a roof
+      if (ft.r > .2) { float a = ft.r - .3 * gln(p * .55 + 2.) - .14 * gln(p * 3.7);
+        m = a * 1.05; if (m > can) { vec3 t = glMud(p, k); float b = glB(m, t, k, lo, 0.) * .92; c = mix(c, t, b); gFlat = max(gFlat, b * .8); }
+        m = a * smoothstep(.35, .65, glf(p * .5 + 5.)); if (m > can) { vec3 t = glPh(gLde, gLdeM, p * .7 + .2, k * .62); t = mix(vec3(dot(t, vec3(.3,.59,.11))), t, .5); c = mix(c, t, glB(m, t, k, lo, 0.)); } }
+      if (ft.g > .1) { float w = ft.g * (.5 + .9 * gln(p * .8 + 31.)) + (lo - .5) * .15, damp = smoothstep(.22, .5, w), water = smoothstep(.56, .6, w); c *= 1. - damp * .45 - water * .25; gWet = max(gWet, damp * .06 + water * .6); gFlat = max(gFlat, water); } }
+` : ''}    diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mix(normal, nonPerturbedNormal, gFlat));');
   };
-  mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}${joints ? '' : '_plain'}`;
+  mat.customProgramCacheKey = () => `${prevKey}_groundLayers_${patches}${joints ? '' : '_plain'}${foot ? '_foot' : ''}`;
   mat.needsUpdate = true;
   return mat;
 }

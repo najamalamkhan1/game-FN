@@ -8,6 +8,7 @@ import * as T from './textures.js';
 import { boxGeometry } from './plain_map.js';
 import { entranceWear } from './metro_decay.js';
 import { photoDetail } from './photo_tex.js';
+import { debris } from './port_decay.js';
 import { ROOF, roofSheets } from './port_shape.js';
 import { wear } from './port_wear.js';
 
@@ -26,12 +27,14 @@ function materials() {
     door_iron: wear(std({ color: 0x4d5f63 }), { rust: 0.6, run: 0.9, plates: [1.25, 2.0] }),
     hull_iron: wear(std({ color: 0x2c343c }), { rust: 0.62, run: 1, plates: [4.2, 1.45], low: [1.7, 0x5c2a21], high: [3.95, 0x9c9a90], inner: [...HOLD, 0x4a3a30] }),
     rib_iron: wear(std({ color: 0x4b3b31 }), { rust: 0.9, run: 0.6 }),
+    scrap: wear(std({ color: 0x4b3b31 }), { rust: 0.9, run: 0.6 }), // the same lying flat, without steel's shine
     exterior_deck: wear(std({ color: 0x5b3a31 }), { rust: 0.6, run: 0, plates: [5.6, 1.9] }),
     house_iron: wear(std({ color: 0xa5a297 }), { rust: 0.45, run: 1, plates: [2.8, 2.6] }),
     crane_iron: wear(std({ color: 0x9a7a2c }), { rust: 0.55, run: 0.9, plates: [2.2, 1.8] }),
     rack_iron: wear(std({ color: 0x3f5a72 }), { rust: 0.6, run: 0.4 }),
     dark: std({ color: 0x14130f, roughness: 1 }),
     port_window: std({ color: 0x20272a, roughness: 0.3 }),
+    hemp: std({ color: 0x5d5443, roughness: 1 }),
     pane_light: new THREE.MeshBasicMaterial({ color: 0x8e9a9c }),
     crate: std({ map: T.wood(), color: 0xfff2dc }),
   };
@@ -132,10 +135,19 @@ function wreck(P) {
   for (const [x0, y0, z0, x1, y1, z1] of of('step')) { P.box('door_iron', x0, y0, z0, x1, y1 - 0.04, z1); P.box('old_steel', x0 - 0.02, y1 - 0.04, z0, x1, y1, z1); }
   // the ship's other half, over the water: deckhouse, bridge, funnel, mast
   P.box('hull_iron', 39.5, -1.7, -22, 47, 3.6, 22); P.box('exterior_deck', 39.5, 3.6, -22, 47, 3.65, 22);
+  const frame = (x, y0, z0, y1, z1, d) => { for (const [a, b, c, e] of [[y0 - 0.06, z0 - 0.06, y0, z1 + 0.06], [y1, z0 - 0.06, y1 + 0.06, z1 + 0.06], [y0, z0 - 0.06, y1, z0], [y0, z1, y1, z1 + 0.06]]) P.box('old_steel', x - d, a, b, x + 0.01, c, e); };
+  const shards = (x, y0, z0, y1, z1, n) => { for (let i = 0; i < 6; i++) { const low = i % 2, a = z0 + (z1 - z0) * rnd(n + i), w = 0.1 + 0.16 * rnd(n * 3 + i), h = (0.12 + 0.3 * rnd(n * 7 + i)) * (low ? 1 : -1), y = low ? y0 : y1, b = Math.min(z1, a + w), g = new THREE.BufferGeometry(); // what is left of the glass
+    g.setAttribute('position', new THREE.Float32BufferAttribute(low ? [x, y, a, x, y, b, x, y + h, a + w * 0.3] : [x, y, b, x, y, a, x, y + h, a + w * 0.3], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([-1, 0, 0, -1, 0, 0, -1, 0, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)); g.setIndex([0, 1, 2]); P.put('port_window', g, x, a); } };
   const deck = (x0, z, x1, y0, y1) => { P.box('house_iron', x0, y0, -z, x1, y1, z); P.box('old_steel', x0 - 0.35, y1, -z - 0.35, x1 + 0.35, y1 + 0.1, z + 0.35);
-    for (let q = -z + 1; q < z - 0.6; q += 1.7) P.box(rnd(q * 3 + y0) < 0.35 ? 'dark' : 'port_window', x0 - 0.03, y1 - 1.55, q - 0.35, x0 + 0.02, y1 - 0.8, q + 0.35); };
+    for (let q = -z + 1, i = 0; q < z - 0.6; q += 1.7, i++) { const r = rnd(q * 3 + y0), Y = y1 - 1.6;
+      if (i % 5 === 3) { const open = r < 0.5 ? 0.85 : 0; P.box('dark', x0 - 0.02, y0 + 0.12, q - 0.42, x0 + 0.02, y0 + 2.1, q + 0.42); frame(x0, y0 + 0.1, q - 0.45, y0 + 2.14, q + 0.45, 0.07); // a door, hanging open or shut
+        const g = new THREE.BoxGeometry(0.05, 1.96, 0.82).translate(0, 0, 0.41).applyMatrix4(new THREE.Matrix4().makeRotationY(-open * 1.9).setPosition(x0 - 0.05, y0 + 1.12, q - 0.41)); P.put('door_iron', g, x0, q); continue; }
+      P.box(r < 0.55 ? 'dark' : 'port_window', x0 - 0.02, Y, q - 0.35, x0 + 0.02, Y + 0.8, q + 0.35); frame(x0, Y, q - 0.35, Y + 0.8, q + 0.35, 0.09); if (r < 0.4) shards(x0 - 0.03, Y, q - 0.35, Y + 0.8, q + 0.35, q + y0);
+    }
+    for (let q = -z - 0.2, i = 0; q < z + 0.2; q += 1.25, i++) { const gone = rnd(q * 1.9 + y1) < 0.3, lean = (rnd(q + y1 * 3) - 0.5) * (gone ? 0.9 : 0.12); // the rail on its roof: bent, pieces missing
+      P.beam('old_steel', [x0 - 0.28, y1 + 0.1, q], [x0 - 0.28 + lean, y1 + (gone ? 0.6 : 1.05), q + lean * 0.6], 0.045); if (!gone && q + 1.25 < z + 0.2 && rnd((q + 1.25) * 1.9 + y1) >= 0.3) for (const h of [0.6, 1.02]) P.beam('old_steel', [x0 - 0.28, y1 + h, q], [x0 - 0.28, y1 + h - 0.05 * rnd(q), q + 1.25], 0.035); } };
   deck(39.7, 13, 46.4, 3.65, 6.9); deck(39.9, 11, 46, 7, 9.6); deck(40.4, 9.5, 45, 9.7, 12.3);
-  for (let q = -9; q < 9; q += 1.2) P.box(rnd(q) < 0.3 ? 'dark' : 'port_window', 40.36, 11, q + 0.08, 40.42, 12, q + 1.1);
+  for (let q = -9; q < 9; q += 1.2) { const r = rnd(q); P.box(r < 0.6 ? 'dark' : 'port_window', 40.38, 11, q + 0.08, 40.42, 12, q + 1.1); frame(40.4, 11, q + 0.08, 12, q + 1.1, 0.1); if (r < 0.45) shards(40.37, 11, q + 0.08, 12, q + 1.1, q); }
   P.tube('crane_iron', 43.6, 12.4, 16.6, 5, 1.25, 18, 1.05); P.tube('dark', 43.6, 16.6, 16.9, 5, 1.07, 18);
   P.tube('old_steel', 42, 12.4, 20, -3, 0.16, 8, 0.07); P.beam('old_steel', [42, 17.5, -5.2], [42, 17.5, -0.8], 0.09); P.beam('old_steel', [42, 19, -3], [46.6, 3.7, -15], 0.03); P.beam('old_steel', [42, 19, -3], [46.6, 3.7, 15], 0.03);
   for (const [z, l] of [[-15.6, 1], [15.6, -1]]) { P.box('old_steel', 41, 3.65, z - 0.3, 41.6, 7.5, z + 0.3); P.beam('old_steel', [41.3, 7.3, z], [42.5, 9.6, z - l * 5], 0.22); }
@@ -149,7 +161,10 @@ function crane(P) {
     P.box('crane_iron', x0, y0, z0, x1, y1, z1);
     for (const y of [0.1, 1.9, 3.7, 5.38]) P.box('crane_iron', x0 - 0.05, y, z0 - 0.05, x1 + 0.05, y + 0.12, z1 + 0.05);
     for (let x = x0; x < x1 + 0.1; x += (x1 - x0) / 4) for (const z of [z0 - 0.045, z1 - 0.005]) P.box('crane_iron', x - 0.05, 0, z, x + 0.05, y1, z + 0.05);
-    for (const [z, o] of [[z0, -1], [z1, 1]]) { for (let i = 0; i < 2; i++) { const x = x0 + 1.55 + i * 1.4; P.box(i ? 'dark' : 'port_window', x, 2.25, z + o * 0.02 - 0.01, x + 1.05, 3.4, z + o * 0.02 + 0.01); }
+    for (const [z, o] of [[z0, -1], [z1, 1]]) { for (let i = 0; i < 2; i++) { const x = x0 + 1.55 + i * 1.4; P.box(i ? 'dark' : 'port_window', x, 2.25, z + o * 0.02 - 0.01, x + 1.05, 3.4, z + o * 0.02 + 0.01);
+        for (const [a, b, c, d] of [[-0.06, 2.19, 1.11, 2.25], [-0.06, 3.4, 1.11, 3.46], [-0.06, 2.25, 0, 3.4], [1.05, 2.25, 1.11, 3.4]]) P.box('old_steel', x + a, b, Math.min(z, z + o * 0.09), x + c, d, Math.max(z, z + o * 0.09)); if (i) for (let k = 1; k < 5; k++) P.beam('old_steel', [x + k * 0.21, 2.25, z + o * 0.06], [x + k * 0.21 + (k === 3 ? 0.16 : 0), 3.4, z + o * (k === 3 ? 0.13 : 0.06)], 0.025); }
+      P.box('door_iron', x0 + 3.95, 0.35, Math.min(z, z + o * 0.05), x0 + 4.8, 2.3, Math.max(z, z + o * 0.05)); for (const h of [0.6, 1.95]) P.box('old_steel', x0 + 3.88, h, Math.min(z, z + o * 0.09), x0 + 4.1, h + 0.12, Math.max(z, z + o * 0.09));
+      P.rope('dark', [[x0 + 0.4, 5.55, z + o * 0.05], [x0 + 0.6, 4.4, z + o * 0.12], [x0 + 0.45, 3, z + o * 0.1], [x0 + 0.7, 1.4, z + o * 0.14]], 0.02); P.rope('dark', [[x0 + 2.6, 5.55, z + o * 0.05], [x0 + 3.1, 4.9, z + o * 0.12], [x0 + 3.7, 4.7, z + o * 0.12], [x0 + 4.6, 5.5, z + o * 0.05]], 0.02);
       for (let i = 0; i < 6; i++) P.box('old_steel', x0 + 0.2, 4 + i * 0.2, z + o * 0.03 - 0.02, x0 + 1.2, 4.1 + i * 0.2, z + o * 0.03 + 0.02); }
     P.tube('old_steel', (x0 + x1) / 2, y1, y1 + 0.35, 0, 1.7, 24); P.box('old_steel', x0 + 0.6, y1, -0.4, x0 + 1.4, y1 + 1.1, 0.4);
   }
@@ -195,7 +210,10 @@ function beyond(P) {
     const x = -44 + (i % 13) * 4.6, z = s * (55 + Math.floor(i / 13) * 14), n = 1 + Math.floor(rnd(i * 3.7 + s) * 4); if (n < 2) continue;
     for (let k = 0; k < n; k++) B(`far_box${Math.floor(rnd(i * 7.1 + k * 3.3 + s) * 3)}`, x, k * 2.6, z - 6, x + 2.44, k * 2.6 + 2.58, z + 6);
   }
-  for (const [x, z, w, d, h] of [[-78, -30, 34, 40, 11], [-82, 18, 30, 44, 14], [-70, 70, 40, 26, 10], [-66, -78, 44, 24, 12], [-126, 0, 30, 90, 19], [-110, 84, 40, 40, 16], [-112, -92, 44, 40, 22]]) { B('far_hall', x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2); B('far_dark', x - w / 2 - 0.3, h, z - d / 2 - 0.3, x + w / 2 + 0.3, h + 0.5, z + d / 2 + 0.3); }
+  for (const [x, z, w, d, h] of [[-78, -30, 34, 40, 11], [-82, 18, 30, 44, 14], [-70, 70, 40, 26, 10], [-66, -78, 44, 24, 12], [-126, 0, 30, 90, 19], [-110, 84, 40, 40, 16], [-112, -92, 44, 40, 22]]) { B('far_hall', x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2); const X = x + w / 2, n = Math.round(d / 5), s = d / n; // on the side one sees: windows, sheets gone from the top, bare ribs
+    for (let i = 0; i < n; i++) { const a = z - d / 2 + i * s, r = rnd(x + i * 3.7), up = r < 0.35 ? 0 : 1.6 + 1.2 * rnd(i + z); P.beam('far_crane', [X, h - 0.2, a], [X - 1, h + 3, a], 0.22); P.beam('far_crane', [X - 1, h + 3, a], [X - w * 0.4, h + 4.2, a], 0.22);
+      if (up) B('far_hall', X - 0.25, h, a, X, h + up, a + s); B('far_dark', X, h - 3.4, a + 0.7, X + 0.08, h - 1.6, a + s - (r > 0.7 ? 2 : 0.7)); if (r > 0.8) B('far_dark', X, 1.5, a + 0.4, X + 0.1, h * 0.55, a + s * 0.8); }
+    P.beam('far_crane', [X - 1, h + 3, z - d / 2], [X - 1, h + 3, z + d / 2 - s * 1.5], 0.2); }
   for (let i = 0; i < 6; i++) { const x = -98 + (i % 2) * 11, z = 38 + Math.floor(i / 2) * 11 - 60; P.tube('far_silo', x, 0, 27, z, 5.2, 20); P.tube('far_silo', x, 27, 29, z, 5.2, 20, 1.4); }
   for (const [x, z, h] of [[-92, 52, 48], [-120, -48, 58]]) P.tube('far_silo', x, 0, h, z, 2.4, 14, 1.5);
   // the wreck's bow, broken off and sunk by the head; a ship at anchor
@@ -214,7 +232,7 @@ function farMaterials() {
 
 export function buildPort(root) {
   const M = materials(), P = new Pieces(), far = new Pieces();
-  warehouse(P); racks(P); wreck(P); crane(P); edges(P); P.add(root, M);
+  warehouse(P); racks(P); wreck(P); crane(P); edges(P); debris(P); P.add(root, M);
   beyond(far); far.add(root, farMaterials(), { shadow: false });
   return M;
 }
