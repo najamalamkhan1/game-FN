@@ -827,8 +827,10 @@ JPG and PNG, no code that loads a picture has to know, and a new map gets it for
 - The look: 1.3 to 2 of 255 mean difference in most views, not visible in close-ups at twice the size. The frame rate is the same.
 - A picture that would lose too much (`LOSS`) stays unpacked: 109 of the 364 MB left on Medium, mostly normal maps.
 - Loading takes as long as before: nothing on the page waits for the card (about 0.4 s of work in all). Packing goes on for some
-  10 s behind the lobby. It stops while the player is alive in a match (it cost up to 20 pauses of 0.1 to 0.2 s in the first 20 s on
-  Ultra) and goes on in the pause menu, after a death and in the lobby. Who presses Play at once has the full size until then.
+  10 s behind the lobby. It stops while a match is on (it cost up to 20 pauses of 0.1 to 0.2 s in the first 20 s on
+  Ultra) and goes on in the pause menu, when a match has ended and in the lobby. Who presses Play at once has the full size until then.
+  Until 2026-12-24 it also went on while the player was dead: the first death of a match then ran at 10 frames a second for some 3 s, on every map.
+  Smaller portions during the match were tried (512x512 pixels, 60 ms apart): still a frame of 60 to 90 ms about every second.
 - Until a picture is packed it takes its full size, so the peak while loading is not lower.
 - Never call a function of `gl` there that asks the card for something (`getTexParameter`, `getParameter(COLOR_WRITEMASK)`, a
   read per picture): each waited 20 to 40 ms, 12 s in all.
@@ -912,7 +914,7 @@ A new map needs:
 ### Abandoned Port, the second map (2026-12-24, being built)
 
 `shared/port.js`, `public/js/portWorld.js`; closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=port`. Stages: 1. plain boxes to try the
-routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage (done); 4. frame rate; 5. party fix
+routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage (done); 4. frame rate (done); 5. party fix
 (see above) and opening it.
 
 - 96 m, everything mirrored (z and -z), so both teams have the same way. Four routes, west to east: warehouse, container yard with the
@@ -933,13 +935,17 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
 - Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
 - Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
-- Frame time, real page at 1440x900, Intel UHD 620, port / factory: Medium 9 to 20 / 18 to 32 ms, Ultra 12 to 29 / 27 to 40 ms (six and five
-  places, once each, with the adaptive resolution on: rough, it says no more than that the port is not slower). No shader is built after Play.
-  Open: on High single frames of 100 to 300 ms in a match with bots, cause not looked for yet (stage 4).
-  The wear costs 3 to 5 ms on Medium (committed and new code in turn, two runs each, six places: 9 to 23 before, 13 to 24 after) and 90 to 140 draw calls.
-  On High, one run each: 11 to 16 ms before (one place 48, not repeated), 16 to 29 after. Ultra and Low not timed since the wear.
-  Single long frames (up to about 500 ms) come on Medium too, also at the second look at a place, and were there before the wear; the factory,
-  measured the same way, has them up to 220 ms. Cause not found; no shader is built after Play (95 programs before and after).
+- Frame time (2026-12-24), real page with bots at 1440x900, Intel UHD 620, no limit of 60, average over the places in ms, port / factory: Low 14 / 22,
+  Medium 17 / 23, High 24 / 29, Ultra 30 / 33. Single places differ by 10 ms from run to run, so this says that the port is not slower, no more.
+  No shader is built after Play.
+- The long frames of 100 to 500 ms had two causes: pictures packed on the graphics card when the player died ("Memory for pictures"; frames over 60 ms
+  at the first death on Medium: 18 to 22 before, 0 after, two loads), and the bench itself when it lifts the limit of 60 (see "A match with bots").
+  Left with the limit on: Medium 0 or 1 frame over 60 ms in 4 to 5 s, High 4 to 7 (worst 108 ms), Ultra 1 to 4 once its resolution has settled; its first
+  5 s after Play were slow (35 frames over 60 ms, one run).
+- What a frame goes to on Medium (things switched off in turn, each frame waited for): weeds 8 of 31 ms, ground 5.7, containers 4.3. So weeds share the
+  corners of their blades, lie in squares of 16 m, and every other blade shrinks away between 13 and 24 m (`early`, `THIN` in `port_decay.js`): 3.8 ms.
+  Heavy props are grouped per 24 m (`finishProps(g, { cell: 24 })`; the factory keeps them single). The map alone, each frame waited for, old and new
+  in turn, two loads each, six places: 24.7 to 20.9 ms on average, less at every place; draw calls 243 to 318 before, 214 to 253 after.
 - Still simple: the panes of the warehouse windows are flat; the hold's floor has no mud of its own.
 - `public/js/plain_map.js`: how plain maps are drawn (harbor): a drawn texture per box type, sky, sun, light on the gun in hand.
 

@@ -42,7 +42,8 @@ void main() {
 
 const PROBE = 64, LOSS = 14, MANY = 48, AREA = 4 << 20; // samples each way; mean squared error (of 255) allowed, about 37 dB; pictures judged at a time; pixels packed at a time
 
-// playing: () => is the player in the middle of a fight? Then it waits: packing held up frames by 0.1 to 0.2 s.
+// playing: () => is a match on? Then it waits, also while the player is dead: packing holds frames up by 0.1 to 0.2 s, and all of it at the first
+// death was 3 s at 10 frames a second. (In portions of 512x512 pixels it still cost a frame of 60 to 90 ms every second.)
 export function packPictures(renderer, playing = () => false) {
   const gl = renderer.getContext(), ext = gl.getExtension('EXT_texture_compression_bptc'); if (!ext) return null;
   const T = gl.TEXTURE_2D, { bindTexture, texStorage2D, texSubImage2D, generateMipmap, deleteTexture, colorMask, texParameteri, texParameterf } = gl, two = (n) => n >= 64 && !(n & (n - 1));

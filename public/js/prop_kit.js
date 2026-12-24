@@ -117,7 +117,8 @@ export function placeBoxes(boxes, T, fit, other = () => {}) {
   }
 }
 
-export function finishProps(root) { lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root); }
+// cell: metres; heavy models then go together per square of that size, instead of one by one
+export function finishProps(root, { cell = 0 } = {}) { lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root, cell); }
 
 // Phase 8 (performance): the props' PBR materials (environment map, roughness, metalness) cost half the frame
 // rate, measured in the browser: 24 -> 51 fps at the factory front, 28 -> 55 in the train. They become Lambert,
@@ -279,7 +280,7 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
 
 // Every copy of a template shares its geometry and material: draw each such pair once as an
 // InstancedMesh instead of once per copy (hundreds of draw calls fewer, same picture).
-function instanceAll(root) {
+function instanceAll(root, cell) {
   root.updateMatrixWorld(true);
   const sets = new Map();
   root.traverse((o) => {
@@ -291,10 +292,12 @@ function instanceAll(root) {
   });
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const out = [];
+  const heavy = (list) => (list[0].geometry.index ? list[0].geometry.index.count : list[0].geometry.attributes.position.count) / 3 * list.length > 40000, at = new THREE.Vector3();
+  if (cell) for (const [key, list] of [...sets]) if (list.length > 1 && heavy(list)) { sets.delete(key);
+    for (const o of list) { at.setFromMatrixPosition(o.matrixWorld); const k = `${key}|${Math.floor(at.x / cell)}|${Math.floor(at.z / cell)}`; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); } }
   for (const list of sets.values()) {
     // heavy meshes keep one object per copy, so copies off screen are still culled one by one
-    const tris = (list[0].geometry.index ? list[0].geometry.index.count : list[0].geometry.attributes.position.count) / 3;
-    if (list.length < 2 || tris * list.length > 40000) {
+    if (list.length < 2 || (!cell && heavy(list))) {
       for (const o of list) { o.updateWorldMatrix(true, false); o.matrix.multiplyMatrices(inv, o.matrixWorld); o.matrix.decompose(o.position, o.quaternion, o.scale); out.push(o); }
       continue;
     }
