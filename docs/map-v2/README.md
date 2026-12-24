@@ -891,6 +891,21 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
   model the game loads holds more than 0.3 MB of PNG.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 
+### Long frames on High (2026-12-24)
+
+Walking on High gave some 10 frames of 70 to 115 ms in 15 s on the port, 20 in the factory (Intel UHD 620, 1440x900). The page's own work in them is
+2 to 4 ms. They come at other places on every round, and go when the picture is made small (0 of 660) or the camera stands still (0 of 655); whether
+the pictures were packed by then makes no difference. So nothing hidden runs: the card needs 22 to 37 ms a frame, frames queue up before it, and now
+and then the browser stops for the whole queue.
+
+- No frame is begun while the third one back is unfinished (`frameQueue` in `perf.js`, every level). Port, resolution fixed at 1, frames over 65 ms in
+  11 s: 5.4 on average without (8 runs), 2.3 with (4 runs), the same frame rate. A limit of two costs 5 to 10 % of the frame rate, of one half.
+- On High the resolution may go down to 0.7 (was 0.84) when the card manages less than 34 frames a second. Beside each other hardly to be told apart.
+- The game as it is, new against committed code, frames over 65 ms in 14 to 16 s once the resolution has settled: port High 3 and 2 against 3 and 6;
+  factory High 9 against 18, then 34 and 21 against 36, 36 and 38 while other programs were busy; port Ultra 10 against 15; Low 0 and 0 against 1 and 1;
+  Medium in the factory 20 against 28. The gain is modest and the runs differ a lot. In the factory High stays too much for this card: that level is
+  meant for a better one.
+
 ### Adding a map (2026-12-24)
 
 The list of maps is `shared/maps.js`. The server plays each room on one map; a page shows one map for its whole life
@@ -949,8 +964,8 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
 - The long frames of 100 to 500 ms had two causes: pictures packed on the graphics card when the player died ("Memory for pictures"; frames over 60 ms
   at the first death on Medium: port 18 to 22 before, 0 after, two loads; factory 25 and 2, one load each), and the bench itself when it lifts the limit of 60 (see "A match with bots").
   Left with the limit on: Medium 0 or 1 frame over 60 ms in 4 to 5 s, High 4 to 7 (worst 108 ms), Ultra 1 to 4 once its resolution has settled; its first
-  5 s after Play were slow (35 frames over 60 ms, one run). **Open:** on High also when the camera only glides, 10 frames of 70 to 115 ms in 15 s
-  (factory: 20, worst 190; one run each). Cause not looked for.
+  5 s after Play were slow (35 frames over 60 ms, one run). On High also while
+  the camera only glides: "Long frames on High".
 - What a frame goes to on Medium (things switched off in turn, each frame waited for): weeds 8 of 31 ms, ground 5.7, containers 4.3. So weeds share the
   corners of their blades, lie in squares of 16 m, and every other blade shrinks away between 13 and 24 m (`early`, `THIN` in `port_decay.js`): 3.8 ms.
   Heavy props are grouped per 24 m (`finishProps(g, { cell: 24 })`; the factory keeps them single). The map alone, each frame waited for, old and new

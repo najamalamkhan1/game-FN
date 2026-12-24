@@ -107,10 +107,25 @@ export function nearestFirst(renderer) {
 export const LEVELS = {
   low: { scale: 0.7, floor: 0.8, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
   medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
-  high: { scale: 1.34, floor: 0.84, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
+  high: { scale: 1.34, floor: 0.7, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
   ultra: { scale: 1.34, floor: 0.75, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
 };
 export const graphics = { level: 'medium' };
+
+// A card that is slower than the screen gets a queue of frames, and now and then the browser stops for all of it: 70 to 120 ms.
+// So no frame is begun while the third one back is unfinished. (BEHIND, ms: on a fast screen three frames are over sooner than the
+// card can say so. An answer that never comes, STUCK, holds nothing up.) README, "Long frames on High"
+const AHEAD = 3, BEHIND = 40, STUCK = 500;
+export function frameQueue(gl) {
+  let queue = []; gl.canvas.addEventListener('webglcontextlost', () => { queue = []; });
+  return {
+    full() {
+      while (queue.length && (gl.getSyncParameter(queue[0].sync, gl.SYNC_STATUS) === gl.SIGNALED || performance.now() - queue[0].at > STUCK)) gl.deleteSync(queue.shift().sync);
+      return queue.length >= AHEAD && performance.now() - queue[0].at > BEHIND;
+    },
+    sent() { const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (sync) queue.push({ sync, at: performance.now() }); gl.flush(); },
+  };
+}
 
 // textures sharper at an angle: a setting of the texture on the card. (three.js would send every picture again for it.)
 export function sharpen(root, n, renderer) {

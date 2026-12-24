@@ -6,7 +6,7 @@ import { applyGunSkin } from './skins.js';
 import { wearSleeve } from './arms_finish.js';
 import { GunLight } from './gun_finish.js';
 import { makeBody, stepBody, eyeHeight, raycastMap, dirFromAngles } from '/shared/physics.js';
-import { LEVELS, graphics, dressFor, sharpen } from './perf.js';
+import { LEVELS, graphics, dressFor, sharpen, frameQueue } from './perf.js';
 import { buildLevel } from './next_level.js';
 import { Post } from './post.js';
 import { packPictures } from './small_tex.js';
@@ -852,8 +852,10 @@ meter.style.cssText='position:fixed;top:44px;left:16px;opacity:.55;z-index:99;co
 document.body.append(meter);
 let frames=0,since=performance.now();
 let last = performance.now();
+const queue = frameQueue(renderer.getContext());
 function frame(due) {
   requestAnimationFrame(frame);
+  if (G.inGame && queue.full()) return; // the card is behind: this refresh of the screen is left out
   const tNow = performance.now(); G.frameAt = (due || tNow) / 1000; // (the browser's even beat, not when this line happens to run)
   const dt = Math.min(0.09, (tNow - last) / 1000);
   last = tNow;
@@ -895,6 +897,7 @@ function frame(due) {
     renderer.clearDepth();
     vmScene.environment = scene.environment; gunLight.update(camera, dt); renderer.render(vmScene, vmCamera);
   }
+  if (G.inGame) queue.sent();
 }
 
 function menuCamera(t) {
