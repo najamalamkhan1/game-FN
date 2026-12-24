@@ -884,6 +884,9 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
   loads on (tried with timers slowed to one a second and no frames: Play at 22 s).
 - High and Ultra start and play the same way (a first Ultra: all done at 42 s). Found on the way: Ultra's glow (`post.js`) read the
   picture it was drawing into, so half of its blur was dropped, in every frame. It now goes through a second picture.
+- `truck.glb` is 5.6 -> 1.7 MB (2026-12-24): its six pictures, all of the wheels, are WebP instead of PNG, same 1024 x 1024
+  (`node tools/mapv2/webp_pictures.mjs <file.glb>`; the geometry stays byte for byte). Wheels up close on Ultra look the same. No other
+  model the game loads holds more than 0.3 MB of PNG.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
 
 ### Changing the graphics level (2026-12-24)
