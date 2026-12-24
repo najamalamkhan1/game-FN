@@ -20,6 +20,6 @@ const id = isMap(asked) ? asked : FIRST_MAP;
 export const [MAP, WORLD] = await Promise.all([loadMap(id), LOOKS[id]()]);
 
 export const choices = () => Object.keys(MAPS).filter((k) => MAPS[k].open || k === id).map((k) => ({ id: k, name: MAPS[k].name }));
-export const addressOf = (map, room) => { const q = new URLSearchParams(); if (map !== FIRST_MAP) q.set('map', map); if (room) q.set('room', room); return '/' + (q.size ? '?' + q : ''); };
+export const addressOf = (map, room, party) => { const q = new URLSearchParams(); if (map !== FIRST_MAP) q.set('map', map); if (room) q.set('room', room); if (party) q.set('party', party); return '/' + (q.size ? '?' + q : ''); };
 // false: there is no such map, or this page was already meant to be it
 export function goToMap(map, room) { if (!isMap(map) || map === id) return false; location.href = addressOf(map, room); return true; }

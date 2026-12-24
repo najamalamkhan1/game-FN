@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
 import { MAPS, FIRST_MAP, isMap, loadMap } from '../shared/maps.js';
 import * as accounts from './accounts.js';
+import { createParties, MOVING } from './parties.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 3000;
@@ -82,34 +83,10 @@ function newCode() {
   for (;;) {
     let c = '';
     for (let i = 0; i < 5; i++) c += chars[Math.floor(Math.random() * chars.length)];
-    if (!rooms.has(c)) return c;
+    if (!rooms.has(c) && !parties.has(c)) return c;
   }
 }
-// ---------- parties: you + up to 2 friends, queue into matches together ----------
-const PARTY_MAX = 3;
-const parties = new Map(); // code -> { code, leaderId, members: [clientId] }
-function partyCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  for (;;) {
-    let c = '';
-    for (let i = 0; i < 5; i++) c += chars[Math.floor(Math.random() * chars.length)];
-    if (!parties.has(c) && !rooms.has(c)) return c;
-  }
-}
-function sendParty(party) {
-  const msg = { t: 'party', code: party.code, leaderId: party.leaderId, members: party.members.map((id) => ({ id, name: clients.get(id)?.name || '?' })) };
-  for (const id of party.members) clients.get(id)?.ws.send(JSON.stringify(msg));
-}
-function leaveParty(c) {
-  const party = c.party;
-  if (!party) return;
-  c.party = null;
-  party.members = party.members.filter((id) => id !== c.id);
-  if (c.ws.readyState === 1) c.ws.send(JSON.stringify({ t: 'party', code: null, leaderId: null, members: [] }));
-  if (!party.members.length) { parties.delete(party.code); return; }
-  if (party.leaderId === c.id) party.leaderId = party.members[0];
-  sendParty(party);
-}
+const parties = createParties({ newCode, isOpen: (id) => maps.has(id), freeGuest: (n) => usedGuestNumbers.delete(n) });
 // a public room with space for n humans together (on one team in TDM)
 function teamWithSpace(room, n) {
   if (room.mode === 'ffa') return 'F';
@@ -143,9 +120,14 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'hello') {
       mapFor(c, m);
       const u = accounts.userFromToken(m.token);
+      if (c.name) return; // once per connection
+      const seat = parties.held(m.seat); // its place in a party, from the page before this one
       if (u) { c.name = u.name; c.accountKey = u.key; }
-      else { const g = guestName(); c.name = g.name; c.guestN = g.n; }
+      else { const g = seat?.guestN ? { name: seat.name, n: seat.guestN } : guestName(); c.name = g.name; c.guestN = g.n; }
       ws.send(JSON.stringify({ t: 'welcome', id: c.id, name: c.name, account: !!u }));
+      if (!seat) return parties.none(c);
+      const due = parties.back(c, seat), room = due && rooms.get(due.code); // the party started while this page was on its way
+      if (room && due.leader.room === room && !room.isFullForHumans()) enter(room, [c], due.team);
       return;
     }
     if (!c.name) return;
@@ -154,57 +136,39 @@ wss.on('connection', (ws, req) => {
       const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
       // in a party only the leader starts, and the whole party goes in together
       if (c.party && c.party.leaderId !== c.id) return ws.send(JSON.stringify({ t: 'error', text: 'Your party leader starts the match.' }));
-      const group = (c.party ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
+      const { there: group, size } = parties.group(c);
       group.forEach(leaveRoom);
-      let room = findPublicRoomFor(map, mode, group.length);
+      let room = findPublicRoomFor(map, mode, size);
       if (!room) { room = new Room({ code: newCode(), map, mode, isPrivate: false }); rooms.set(room.code, room); }
-      const team = teamWithSpace(room, group.length);
-      enter(room, group, team === 'F' ? undefined : team);
+      const team = teamWithSpace(room, size);
+      enter(room, group, team === 'F' ? undefined : team); parties.going(c, room, team);
       return;
     }
-    if (m.t === 'partyCreate') {
-      if (!c.party) {
-        const party = { code: partyCode(), leaderId: c.id, members: [c.id] };
-        parties.set(party.code, party); c.party = party;
-      }
-      sendParty(c.party);
-      return;
-    }
-    if (m.t === 'partyJoin') {
-      const party = parties.get(String(m.code || '').toUpperCase().trim());
-      if (!party) return ws.send(JSON.stringify({ t: 'error', text: 'That party is gone. Ask for a new invite link.' }));
-      if (party === c.party) return sendParty(party);
-      if (party.members.length >= PARTY_MAX) return ws.send(JSON.stringify({ t: 'error', text: 'That party is full (3 players).' }));
-      leaveParty(c);
-      party.members.push(c.id); c.party = party;
-      sendParty(party);
-      return;
-    }
-    if (m.t === 'partyLeave') { leaveParty(c); return; }
-    if (m.t === 'partyKick') {
-      if (c.party && c.party.leaderId === c.id && m.id !== c.id) { const k = clients.get(m.id); if (k && k.party === c.party) leaveParty(k); }
-      return;
-    }
+    if (m.t === 'partyCreate') return parties.create(c);
+    if (m.t === 'partyJoin') { const no = parties.join(c, String(m.code || '').toUpperCase().trim()); if (no) ws.send(JSON.stringify({ t: 'error', text: no })); return; }
+    if (m.t === 'partyLeave') return parties.leave(c);
+    if (m.t === 'partyKick') return parties.kick(c, m.id);
     if (m.t === 'create') {
       const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
       leaveRoom(c);
       // custom room: no bots unless the host asks for them; the host's party comes along
       const room = new Room({ code: newCode(), map, mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
       rooms.set(room.code, room);
-      const group = (c.party && c.party.leaderId === c.id ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
+      const group = parties.group(c).there;
       group.forEach(leaveRoom);
-      enter(room, [c, ...group.filter((g) => g !== c)], 'A');
+      enter(room, [c, ...group.filter((g) => g !== c)], 'A'); parties.going(c, room, 'A');
       return;
     }
     if (m.t === 'joinCode') {
       const room = rooms.get(String(m.code || '').toUpperCase().trim());
       if (!room) return ws.send(JSON.stringify({ t: 'error', text: 'Room not found. Check the code.' }));
+      if (c.room === room) return; // is in already: came back into the party's match
       mapFor(c, m);
       if (c.map !== room.map.id) return ws.send(JSON.stringify({ t: 'otherMap', map: room.map.id, code: room.code }));
       if (room.isFullForHumans()) return ws.send(JSON.stringify({ t: 'error', text: 'That room is full (10 players).' }));
       leaveRoom(c);
       // friends joining a private room by code/link go to the host's team (if it has space)
-      const host = room.isPrivate ? room.players.get(room.hostId) : null;
+      const host = room.players.get(parties.mateIn(c, room)?.id) || (room.isPrivate ? room.players.get(room.hostId) : null); // a party mate's team first
       c.room = room; room.addHuman(c, m.team || (host ? host.team : undefined));
       return;
     }
@@ -214,10 +178,9 @@ wss.on('connection', (ws, req) => {
       if (p) c.room.handle(p, m);
     }
   });
-  ws.on('close', () => {
+  ws.on('close', (code) => {
     leaveRoom(c);
-    leaveParty(c);
-    if (c.guestN) usedGuestNumbers.delete(c.guestN);
+    if (!parties.away(c, code === MOVING) && c.guestN) usedGuestNumbers.delete(c.guestN);
     clients.delete(c.id);
   });
 });

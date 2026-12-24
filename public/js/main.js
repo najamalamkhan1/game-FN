@@ -25,12 +25,6 @@ import * as A from './audio.js';
 import { doLater, breathe, lobbyComes, lobbyStands, lobbyDone } from './later.js';
 
 const $ = (id) => document.getElementById(id);
-{ // the map's name in the lobby; with more than one to choose from, a list
-  const all = choices(), pick = document.createElement(all.length > 1 ? 'select' : 'b');
-  if (all.length > 1) { pick.setAttribute('aria-label', 'Map'); pick.append(...all.map((m) => new Option(m.name, m.id, false, m.id === MAP.id))); pick.onchange = () => goToMap(pick.value); }
-  else pick.textContent = MAP.name;
-  $('mapName').replaceChildren('Map: ', pick);
-}
 const nowS = () => performance.now() / 1000;
 // The lobby's own fighter and gun are asked for first, before the map's 60 MB get in line.
 const LOBBY = PRIMARIES.includes(localStorage.getItem('fl_primary')) ? localStorage.getItem('fl_primary') : 'ar';
@@ -204,15 +198,25 @@ let ws = null;
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token') });
+  ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
+    G.party = null; G.joining = false; // the server tells anew
     if (G.inGame) exitGame();
     $('loading').classList.remove('hidden');
     $('loading').querySelector('.hint').textContent = 'Connection lost, reconnecting';
     setTimeout(connect, 1500);
   };
 }
+
+// Another map is another page. The place in the party waits for it (server/parties.js; 4001: it is on its way).
+function changeMap(map, room) {
+  if (!goToMap(map, room)) return false;
+  ws.onclose = null; ws.close(4001); return true;
+}
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // back to a page whose connection has ended
+// the party plays the map its leader has; not out of a match, but after it (joining: on the way into a room by its code)
+function followLeader() { const p = G.party; if (p?.map && p.leaderId !== myId && !G.inGame && !G.joining) changeMap(p.map); }
 
 function onMsg(m) {
   switch (m.t) {
@@ -225,14 +229,16 @@ function onMsg(m) {
       const code = qs.get('room'), party = qs.get('party');
       if ((code || party) && !G.inGame) history.replaceState(null, '', addressOf(MAP.id));
       if (party && !G.inGame) send({ t: 'partyJoin', code: party });
-      else if (code && !G.inGame) send({ t: 'joinCode', map: MAP.id, code });
+      else if (code && !G.inGame) { G.joining = true; send({ t: 'joinCode', map: MAP.id, code }); }
       break;
     }
-    case 'party': G.party = m.code ? m : null; renderParty(); break;
-    case 'joined': enterGame(m.room, m.you); break;
-    case 'otherMap': if (!goToMap(m.map, m.code)) $('menuError').textContent = 'That room plays a map this page does not have. Refresh the page.'; break;
+    case 'party':
+      G.party = m.code ? m : null; if (m.code) sessionStorage.setItem('fl_seat', m.seat); else sessionStorage.removeItem('fl_seat');
+      renderParty(); followLeader(); break;
+    case 'joined': G.joining = false; enterGame(m.room, m.you); break;
+    case 'otherMap': if (!changeMap(m.map, m.code)) $('menuError').textContent = 'That room plays a map this page does not have. Refresh the page.'; break;
     case 'left': exitGame(); break;
-    case 'error': $('menuError').textContent = m.text; break;
+    case 'error': $('menuError').textContent = m.text; G.joining = false; followLeader(); break;
     case 'roomInfo': G.room = m.room; updatePauseMenu(); updateRoomBadge(); break;
     case 'snap': onSnap(m); break;
     case 'roster': onRoster(m); break;
@@ -286,7 +292,7 @@ function exitGame() {
   showcase.setActive(true); renderFighterList(); renderParty(); document.body.classList.add('in-menu');
   ['pause', 'loadout', 'death', 'board', 'matchEnd', 'scope'].forEach((id) => $(id).classList.add('hidden'));
   if (document.pointerLockElement) document.exitPointerLock();
-  fetchMe();
+  fetchMe(); followLeader();
 }
 function updateRoomBadge() {
   if (!G.room) return;
@@ -1335,11 +1341,19 @@ renderFighterList();
 document.body.classList.add('in-menu');
 
 // ---- party: you + 2 friends, the leader starts and everyone goes in together ----
-function partyLink() { return G.party ? `${location.origin}/?party=${G.party.code}` : ''; }
+function partyLink() { return G.party ? location.origin + addressOf(MAP.id, null, G.party.code) : ''; }
 async function copyPartyLink() {
   const link = partyLink();
   try { await navigator.clipboard.writeText(link); $('partyHint').textContent = 'Invite link copied. Send it to your friends.'; }
   catch { $('partyHint').textContent = 'Copy the link above and send it to your friends.'; }
+}
+// the maps to choose from; in a party the leader chooses
+function renderMaps(locked) {
+  const all = choices();
+  $('mapList').replaceChildren(...all.map((m) => { const b = document.createElement('button'); b.className = 'map-card' + (m.id === MAP.id ? ' on' : ''); b.dataset.map = m.id; b.setAttribute('aria-pressed', m.id === MAP.id);
+    b.style.backgroundImage = `url(/images/maps/${m.id}.webp)`; b.append(Object.assign(document.createElement('span'), { textContent: m.name })); b.disabled = !!locked && m.id !== MAP.id;
+    b.onclick = () => { A.initAudio(); A.playUi(); changeMap(m.id); }; return b; }));
+  $('mapList').title = locked ? 'Your party leader chooses the map' : '';
 }
 function renderParty() {
   const p = G.party;
@@ -1351,7 +1365,7 @@ function renderParty() {
     const m = members[i];
     if (m) {
       const me = m.id === myId;
-      slots.push(`<div class="slot ${me ? 'me' : ''}"><div class="av">${esc((m.name || '?')[0])}</div><span>${esc(m.name)}</span><small>${m.id === leader ? 'Leader' : me ? 'You' : ''}</small>${iLead && !me ? `<button class="btn small link kick" data-kick="${esc(m.id)}" aria-label="Remove from party">Remove</button>` : ''}</div>`);
+      slots.push(`<div class="slot ${me ? 'me' : ''}"><div class="av">${esc((m.name || '?')[0])}</div><span>${esc(m.name)}</span><small>${m.away ? 'Loading…' : m.id === leader ? 'Leader' : me ? 'You' : ''}</small>${iLead && !me ? `<button class="btn small link kick" data-kick="${esc(m.id)}" aria-label="Remove from party">Remove</button>` : ''}</div>`);
     } else slots.push('<div class="slot empty" data-invite role="button" tabindex="0">+ Invite a friend</div>');
   }
   $('partySlots').innerHTML = slots.join('');
@@ -1364,6 +1378,7 @@ function renderParty() {
   $('partyUrl').textContent = partyLink().replace(/^https?:\/\//, '');
   $('btnLeaveParty').classList.toggle('hidden', !p || members.length < 2);
   const waiting = p && !iLead;
+  renderMaps(waiting);
   $('btnPlay').disabled = waiting || !G.mapReady;
   $('btnPlay').textContent = !G.mapReady ? loadingText() : waiting ? 'Waiting for leader' : 'Play';
   $('playHint').textContent = waiting ? 'Your party leader starts the match' : members.length > 1 ? `Public match · your party of ${members.length} plays on one team` : 'Public match · empty spots are filled with bots';

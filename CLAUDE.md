@@ -1,14 +1,15 @@
 # FIRELINE: notes for Claude (and every developer)
 
-Browser multiplayer FPS. The map players get is called Abandoned Factory. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
+Browser multiplayer FPS. Two maps: Abandoned Factory and Abandoned Port. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
 Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `shared/`.
 
 ## Maps
 
-The game can hold several maps (list: `shared/maps.js`; how to add one: README, "Adding a map"). Players get one, the Abandoned Factory
-(map v2): http://localhost:3000. `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
-`port` (Abandoned Port, the second map) is being built, closed too: README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`
-and `node tools/bake_port_light.mjs`. Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
+List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
+Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port` and
+`node tools/bake_port_light.mjs`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
+Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
 Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
 The factory's old look (`?map=v1`, the `MAP_V2` flag) was deleted on 2026-12-21 at the user's request; it is in git history
 before that date. When a developer pulls and asks where the old map went, tell them that.

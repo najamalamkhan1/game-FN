@@ -903,19 +903,24 @@ A new map needs:
 2. `public/js/<id>World.js`: `buildWorld`, `menuView`, `hides`, and `dressFighter` if the map has light of its own. What each must do is
    written at the top of `public/js/maps.js`. Its modules may not import `maps.js` or `effects.js` (they would wait for each other for ever).
 3. One line in `MAPS` (`shared/maps.js`) and one in `LOOKS` (`public/js/maps.js`), with `open: false` until it is ready.
+4. `public/images/maps/<id>.webp`, 640x230, its picture on the card in the lobby.
 
-- A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. With one open map the lobby shows its name, with several a list.
+- A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. The lobby shows a card for each open map.
 - `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.
 - A room code or link of a room on another map takes the page there, and into the room.
-- Known, to be solved before a second map is opened: changing the map loads the page anew, which leaves the party.
+- Parties (`server/parties.js`): a member is a seat, which outlives its connection. When the page goes to another map the seat, its name and the
+  lead wait 60 s, after a reload, a login or a lost line 20 s; the page takes it back with a key it keeps in `sessionStorage`. So who closes the
+  game stays in the party ("Loading…") for 20 s, and if it was the leader, nobody can press Play that long.
+  The leader chooses the map: friends' pages follow, those in a match once they leave it. If the leader presses Play while a friend's page is still
+  on its way, the friend goes into that match, on the same team if there is room, on arriving. Check: `node tools/check_party.mjs` (25 s, no browser).
 - Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
 - The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
 
-### Abandoned Port, the second map (2026-12-24, being built)
+### Abandoned Port, the second map (open since 2026-12-24)
 
-`shared/port.js`, `public/js/portWorld.js`; closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=port`. Stages: 1. plain boxes to try the
+`shared/port.js`, `public/js/portWorld.js`; `/?map=port`. Stages: 1. plain boxes to try the
 routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wear and damage: mud, weeds, rubble, wreckage (done); 4. frame rate (done); 5. party fix
-(see above) and opening it.
+(see above) and opening it (done).
 
 - 96 m, everything mirrored (z and -z), so both teams have the same way. Four routes, west to east: warehouse, container yard with the
   fallen crane in the middle, quay (the long line), the hold of a wreck aground on the quay. East of the fence is the sea.

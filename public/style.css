@@ -309,5 +309,10 @@ tr.me td { background: rgba(227,181,33,.1); }
 .ws-row u { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width 300ms var(--ease); }
 .ws-meta { display: flex; justify-content: space-between; font: 400 12px var(--mono); color: var(--text-3); margin-top: 4px; }
 
-.map-name{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;margin-bottom:6px}
-.map-name b{opacity:1;color:#fff;font-weight:700}
+.map-list { display: flex; gap: 8px; }
+.map-card { flex: 1; min-width: 0; height: 68px; padding: 0; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: var(--bg-deep) center / cover; display: flex; align-items: flex-end; cursor: pointer; opacity: .62; transition: opacity 150ms var(--ease), border-color 150ms var(--ease); }
+.map-card span { flex: 1; padding: 14px 10px 6px; text-align: left; font: 600 13px var(--font); color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.8)); }
+.map-card:hover:not(:disabled) { opacity: .9; }
+.map-card.on { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); cursor: default; }
+.map-card:disabled { opacity: .3; cursor: default; }
+.map-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
