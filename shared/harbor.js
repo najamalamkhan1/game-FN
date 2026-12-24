@@ -2,7 +2,7 @@
 // Box format: [minX, minY, minZ, maxX, maxY, maxZ, type]
 // Ground is the plane y = 0. Arena is 150 x 150 m.
 
-export const MAP_HALF = 75;
+export const MAP_HALF = 75, PLATFORM = 0;
 const boxes = [];
 
 function add(x0, y0, z0, x1, y1, z1, t) {

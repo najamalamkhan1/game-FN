@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
+import { MAPS, FIRST_MAP, isMap, loadMap } from '../shared/maps.js';
 import * as accounts from './accounts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,6 +50,20 @@ app.get('/api/check-name', (req, res) => {
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
+// --- maps ---
+// Each page shows one map and says which (hello, quick, create, joinCode); it only ever plays in rooms on that map.
+const maps = new Map(); // id -> loadMap's answer, for the maps this server plays
+for (const [id, m] of Object.entries(MAPS)) if (m.open || process.env.FIRELINE_TEST_MAPS === '1') maps.set(id, await loadMap(id));
+const mapFor = (c, m) => { if (isMap(m.map)) c.map = m.map; return maps.get(c.map); }; // (nothing: that map is not played here)
+const NOT_OPEN = JSON.stringify({ t: 'error', text: 'That map is not open yet.' });
+// everyone of a group goes into the room; whoever has another map on the page is sent to the right one first (main.js: otherMap)
+function enter(room, group, team) {
+  for (const g of group) {
+    if (g.map === room.map.id) { g.room = room; room.addHuman(g, team); }
+    else g.ws.send(JSON.stringify({ t: 'otherMap', map: room.map.id, code: room.code }));
+  }
+}
+
 // --- rooms ---
 const rooms = new Map(); // code -> Room
 const clients = new Map(); // id -> client
@@ -69,14 +84,6 @@ function newCode() {
     for (let i = 0; i < 5; i++) c += chars[Math.floor(Math.random() * chars.length)];
     if (!rooms.has(c)) return c;
   }
-}
-function findPublicRoom(mode) {
-  let best = null;
-  for (const r of rooms.values()) {
-    if (r.mode !== mode || !r.openToPublic || r.isFullForHumans() || r.state !== 'playing') continue;
-    if (!best || r.humanCount() > best.humanCount()) best = r;
-  }
-  return best;
 }
 // ---------- parties: you + up to 2 friends, queue into matches together ----------
 const PARTY_MAX = 3;
@@ -110,10 +117,10 @@ function teamWithSpace(room, n) {
   if (a < n && b < n) return null;
   return a >= b ? 'A' : 'B';
 }
-function findPublicRoomFor(mode, n) {
+function findPublicRoomFor(map, mode, n) {
   let best = null;
   for (const r of rooms.values()) {
-    if (r.mode !== mode || !r.openToPublic || r.state !== 'playing') continue;
+    if (r.map !== map || r.mode !== mode || !r.openToPublic || r.state !== 'playing') continue;
     if (r.humanCount() + n > 10 || !teamWithSpace(r, n)) continue;
     if (!best || r.humanCount() > best.humanCount()) best = r;
   }
@@ -127,13 +134,14 @@ function leaveRoom(c) {
 }
 
 wss.on('connection', (ws, req) => {
-  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null };
+  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
   clients.set(c.id, c);
   ws.on('message', (data) => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'hello') {
+      mapFor(c, m);
       const u = accounts.userFromToken(m.token);
       if (u) { c.name = u.name; c.accountKey = u.key; }
       else { const g = guestName(); c.name = g.name; c.guestN = g.n; }
@@ -143,14 +151,15 @@ wss.on('connection', (ws, req) => {
     if (!c.name) return;
     if (m.t === 'quick') {
       const mode = m.mode === 'ffa' ? 'ffa' : 'tdm';
+      const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
       // in a party only the leader starts, and the whole party goes in together
       if (c.party && c.party.leaderId !== c.id) return ws.send(JSON.stringify({ t: 'error', text: 'Your party leader starts the match.' }));
       const group = (c.party ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
       group.forEach(leaveRoom);
-      let room = findPublicRoomFor(mode, group.length);
-      if (!room) { room = new Room({ code: newCode(), mode, isPrivate: false }); rooms.set(room.code, room); }
+      let room = findPublicRoomFor(map, mode, group.length);
+      if (!room) { room = new Room({ code: newCode(), map, mode, isPrivate: false }); rooms.set(room.code, room); }
       const team = teamWithSpace(room, group.length);
-      for (const g of group) { g.room = room; room.addHuman(g, team === 'F' ? undefined : team); }
+      enter(room, group, team === 'F' ? undefined : team);
       return;
     }
     if (m.t === 'partyCreate') {
@@ -177,19 +186,21 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (m.t === 'create') {
+      const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
       leaveRoom(c);
       // custom room: no bots unless the host asks for them; the host's party comes along
-      const room = new Room({ code: newCode(), mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
+      const room = new Room({ code: newCode(), map, mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
       rooms.set(room.code, room);
       const group = (c.party && c.party.leaderId === c.id ? c.party.members : [c.id]).map((id) => clients.get(id)).filter(Boolean);
       group.forEach(leaveRoom);
-      c.room = room; room.addHuman(c, 'A');
-      for (const g of group) if (g !== c) { g.room = room; room.addHuman(g, 'A'); }
+      enter(room, [c, ...group.filter((g) => g !== c)], 'A');
       return;
     }
     if (m.t === 'joinCode') {
       const room = rooms.get(String(m.code || '').toUpperCase().trim());
       if (!room) return ws.send(JSON.stringify({ t: 'error', text: 'Room not found. Check the code.' }));
+      mapFor(c, m);
+      if (c.map !== room.map.id) return ws.send(JSON.stringify({ t: 'otherMap', map: room.map.id, code: room.code }));
       if (room.isFullForHumans()) return ws.send(JSON.stringify({ t: 'error', text: 'That room is full (10 players).' }));
       leaveRoom(c);
       // friends joining a private room by code/link go to the host's team (if it has space)
@@ -220,7 +231,7 @@ setInterval(() => {
 }, 5000);
 
 app.get('/api/status', (req, res) => {
-  res.json({ online: clients.size, rooms: [...rooms.values()].filter((r) => r.openToPublic).map((r) => ({ mode: r.mode, players: r.humanCount() })) });
+  res.json({ online: clients.size, rooms: [...rooms.values()].filter((r) => r.openToPublic).map((r) => ({ map: r.map.id, mode: r.mode, players: r.humanCount() })) });
 });
 
 server.listen(PORT, process.env.FIRELINE_HOST || undefined, () => console.log(`Game server running at http://localhost:${PORT}`));

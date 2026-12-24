@@ -1,5 +1,6 @@
 import {Room,TICK} from '../server/room.js';
 import {MAP_BOXES as boxes,SPAWNS} from '../shared/map.js';
+import {loadMap} from '../shared/maps.js';
 import {makeBody,stepBody,bodyCollides} from '../shared/physics.js';
 import assert from 'node:assert/strict';
 for(const z of [-16.85,19.55]){
@@ -9,7 +10,7 @@ for(const z of [-16.85,19.55]){
 for(const [x,z] of [[1,13],[10,4],[4.5,-8],[11,-16],[-6,2],[-5,26]])assert(!bodyCollides(boxes,x,.08,z,1.8));
 let ok=0;
 for(const [x,z] of [...SPAWNS.A,...SPAWNS.B]){
- const room=new Room({mode:'tdm'}),p=room.newPlayer({id:1,bot:true});room.players.set(1,p);p.team=z>0?'B':'A';room.spawn(p);p.body=makeBody(x,0,z);p.ai.crossing=true;p.ai.exitSide=-Math.sign(z);
+ const room=new Room({map:await loadMap('factory'),mode:'tdm'}),p=room.newPlayer({id:1,bot:true});room.players.set(1,p);p.team=z>0?'B':'A';room.spawn(p);p.body=makeBody(x,0,z);p.ai.crossing=true;p.ai.exitSide=-Math.sign(z);
  let low=0;
  for(let j=0;j<30*TICK;j++){
   room.botThink(p,100+j/TICK);low=Math.min(low,p.body.y);
@@ -36,7 +37,7 @@ for(const [x,z,axis] of [[1,13,'z'],[10,4,'x'],[4.5,-8,'z'],[11,-16,'x'],[-6,2,'
 
 // Replay rounded client updates through the authoritative server on both ramps.
 for(const sign of [-1,1]){
- const room=new Room({mode:'tdm'});
+ const room=new Room({map:await loadMap('factory'),mode:'tdm'});
  try {
   const player=room.newPlayer({id:2,bot:false});
   player.alive=true;

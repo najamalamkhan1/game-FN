@@ -1,6 +1,7 @@
 // Abandoned Factory (once called Industrial District). Ground elevation 0, station platform -5.
 export const MAP_HALF=46, SKY_COLOR=0xb8d4e2, PLATFORM=-5;
 export const MAP_BOXES=[];
+MAP_BOXES.floor=PLATFORM; // (as loadMap in maps.js does: the tools import this file directly)
 function box(x,z,w,d,h,type='proxy',y=0){
   MAP_BOXES.push([x-w/2,y,z-d/2,x+w/2,y+h,z+d/2,type]);
 }
@@ -117,5 +118,6 @@ for(const [x,z,dx,dz] of [[-35.9,-33,1,0],[-35.9,33,1,0],[-39.95,12,1,0],[-12.92
 box(-44.93,-16.96,1.54,16.64,8);
 const team=s=>[-36,-29,-22,-14,-7,0,8,16,25,34].map(x=>[x,s*42]);
 export const SPAWNS={A:team(-1),B:team(1),FFA:[...team(-1),...team(1),[-37,21],[-27,1],[15,10],[37,-7],[37,7],[14,-25],[-11,23]]};
-
-
+// For the bots: they walk at street level, so the two stairwells are closed to them; some cross through the station instead,
+// from one mouth (z = +-in) to the other along x (server/room.js).
+export const BOTS={closed:[[4,-32,8,-22],[4,22,8,32]],side:20,tunnel:{x:5.65,in:33.7,out:33.6}};

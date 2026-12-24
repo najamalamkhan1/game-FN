@@ -1,5 +1,5 @@
 // Movement, collision and raycasting shared by client prediction, server bots and server hit checks.
-import { PLATFORM } from './map.js';
+// `boxes` is a map's MAP_BOXES; boxes.floor is the height nobody falls below (loadMap in maps.js).
 import { PLAYER } from './weapons.js';
 
 const STEP = 0.5;
@@ -107,8 +107,8 @@ export function stepBody(b, input, dt, boxes) {
     const hit = overlapsAny(boxes, b.x - r, Math.min(ny, b.y - 0.002), b.z - r, b.x + r, b.y + 0.01, b.z + r);
     if (hit && hit[4] <= b.y + 0.01) {
       b.y = hit[4]; b.vy = 0; b.onGround = true;
-    } else if (ny <= PLATFORM) {
-      b.y = PLATFORM; b.vy = 0; b.onGround = true;
+    } else if (ny <= boxes.floor) {
+      b.y = boxes.floor; b.vy = 0; b.onGround = true;
     } else {
       b.y = ny; b.onGround = false;
     }
@@ -121,7 +121,7 @@ export function stepBody(b, input, dt, boxes) {
   // ground check when walking off edges
   if (b.onGround && b.vy === 0) {
     const below = overlapsAny(boxes, b.x - r, b.y - 0.06, b.z - r, b.x + r, b.y - 0.001, b.z + r);
-    if (!below && b.y > PLATFORM + EPS) b.onGround = false;
+    if (!below && b.y > boxes.floor + EPS) b.onGround = false;
   }
   void h0;
 }
@@ -172,7 +172,7 @@ export function raycastMap(boxes, ox, oy, oz, dx, dy, dz, maxT) {
   }
   // ground plane
   if (dy < 0) {
-    const tg = (PLATFORM - oy) / dy;
+    const tg = (boxes.floor - oy) / dy;
     if (tg >= 0 && tg < best) return { t: tg, box: null, normal: [0, 1, 0] };
   }
   if (!bestBox) return null;

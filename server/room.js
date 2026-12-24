@@ -1,9 +1,8 @@
-// One match room: players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
-import { MAP_BOXES, SPAWNS, PLATFORM, MAP_HALF } from '../shared/map.js';
+// One match room on one map (loadMap in shared/maps.js): players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
 import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, damageAtDistance } from '../shared/weapons.js';
 import { SKINS, validSkin } from '../shared/skins.js';
 import { bodyCollides, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
-import { findPath, randomOpenPoint } from './nav.js';
+import { navOf } from './nav.js';
 import { addStats } from './accounts.js';
 
 export const TICK = 20;
@@ -19,8 +18,9 @@ const r2 = (v) => Math.round(v * 100) / 100;
 let nextEntityId = 1;
 
 export class Room {
-  constructor({ code, mode, isPrivate, hostId, botCount }) {
+  constructor({ code, map, mode, isPrivate, hostId, botCount }) {
     this.code = code;
+    this.map = map; this.nav = navOf(map);
     this.mode = mode === 'ffa' ? 'ffa' : 'tdm';
     this.isPrivate = !!isPrivate;
     this.openToPublic = !isPrivate;
@@ -87,7 +87,7 @@ export class Room {
   }
 
   info() {
-    return { code: this.code, mode: this.mode, isPrivate: this.isPrivate, openToPublic: this.openToPublic, hostId: this.hostId, targetBots: this.targetBots, endsIn: Math.max(0, this.endsAt - now()), state: this.state };
+    return { code: this.code, map: this.map.id, mode: this.mode, isPrivate: this.isPrivate, openToPublic: this.openToPublic, hostId: this.hostId, targetBots: this.targetBots, endsIn: Math.max(0, this.endsAt - now()), state: this.state };
   }
   broadcastInfo() { this.broadcast({ t: 'roomInfo', room: this.info() }); }
 
@@ -162,7 +162,7 @@ export class Room {
 
   // ---------- spawning ----------
   spawn(p) {
-    const list = this.mode === 'ffa' ? SPAWNS.FFA : SPAWNS[p.team];
+    const list = this.mode === 'ffa' ? this.map.spawns.FFA : this.map.spawns[p.team];
     let best = list[0], bestScore = -1;
     for (const s of list) {
       let minD = 1e9, crowded = false;
@@ -250,8 +250,8 @@ export class Room {
     const horiz = Math.hypot(x - b.x, z - b.z);
     const maxMove = PLAYER.slideSpeed * 1.35 * dt + 0.6;
     // Allow rounding at stair edges, reject positions inside a solid wall.
-    const inside = bodyCollides(MAP_BOXES,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012);
-    if (inside || horiz > maxMove || y > 30 || y < PLATFORM - .1 || Math.abs(x) > MAP_HALF || Math.abs(z) > MAP_HALF) {
+    const inside = bodyCollides(this.map.boxes,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012);
+    if (inside || horiz > maxMove || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
       this.send(p, { t: 'correct', x: b.x, y: b.y, z: b.z });
       return;
     }
@@ -330,7 +330,7 @@ export class Room {
       const len = Math.hypot(dx, dy, dz);
       if (!Number.isFinite(len) || len < 0.5) continue;
       dx /= len; dy /= len; dz /= len;
-      const mh = raycastMap(MAP_BOXES, ox, oy, oz, dx, dy, dz, w.range);
+      const mh = raycastMap(this.map.boxes, ox, oy, oz, dx, dy, dz, w.range);
       let bestT = mh ? mh.t : w.range, bestP = null, head = false;
       for (const q of this.players.values()) {
         if (q === p || !q.alive) continue;
@@ -431,8 +431,8 @@ export class Room {
     const t = now();
     const sub = 4, dt = DT / sub;
     const solid = (x, y, z) => {
-      if (y < PLATFORM + 0.08) return true;
-      for (const b of MAP_BOXES) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
+      if (y < this.map.floor + 0.08) return true;
+      for (const b of this.map.boxes) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
       return false;
     };
     for (const n of this.nades) {
@@ -464,7 +464,7 @@ export class Room {
         const dist = Math.hypot(q.body.x - n.x, cy - n.y, q.body.z - n.z);
         if (dist > g.radius) continue;
         if (this.mode === 'tdm' && owner && q !== owner && q.team === owner.team) continue;
-        if (!hasLineOfSight(MAP_BOXES, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
+        if (!hasLineOfSight(this.map.boxes, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
         let dmg = g.damage * Math.pow(1 - dist / g.radius, 0.7);
         if (q === owner) dmg *= 0.6;
         this.damage(q, Math.round(dmg), owner || null, 'frag', false);
@@ -509,7 +509,7 @@ export class Room {
         const ang = Math.abs(angleDiff(Math.atan2(-dx, -dz), p.yaw));
         if (d > 18 && ang > 1.3) continue; // outside field of view
         const qy = q.body.y + (q.body.crouch ? 0.8 : 1.2);
-        if (!hasLineOfSight(MAP_BOXES, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
+        if (!hasLineOfSight(this.map.boxes, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
         if (this.smokeBlocks(b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
         best = q; bestD = d;
       }
@@ -568,24 +568,26 @@ export class Room {
         if (ai.lastSeen && Math.random() < 0.7) { goal = ai.lastSeen; ai.lastSeen = null; }
         else if (this.mode === 'tdm') {
           const enemySide = p.team === 'A' ? 1 : -1;
-          const zMin = Math.random() < 0.6 ? -40 : enemySide * 20, zMax = Math.random() < 0.6 ? 40 : enemySide * (MAP_HALF - 3);
-          goal = randomOpenPoint(Math.random, [3-MAP_HALF, Math.min(zMin, zMax), MAP_HALF-3, Math.max(zMin, zMax)]);
-        } else goal = randomOpenPoint();
-        if(b.y<-.12 || ai.crossing){
+          const half = this.map.half, deep = half - 6, side = this.map.bots.side ?? half * 0.43; // side: from there on it is the enemy's end
+          const zMin = Math.random() < 0.6 ? -deep : enemySide * side, zMax = Math.random() < 0.6 ? deep : enemySide * (half - 3);
+          goal = this.nav.randomOpenPoint(Math.random, [3 - half, Math.min(zMin, zMax), half - 3, Math.max(zMin, zMax)]);
+        } else goal = this.nav.randomOpenPoint();
+        const tunnel = this.map.bots.tunnel; // a way under the street, straight along z
+        if(tunnel && (b.y<-.12 || ai.crossing)){
           const end=ai.exitSide || 1;
           if(b.y<-.12){
             // Recover the route after a firefight in the station.
-            ai.path=[[5.65,b.z],[5.65,end*33.6]];
+            ai.path=[[tunnel.x,b.z],[tunnel.x,end*tunnel.out]];
           }else{
-            const entry=-end*33.7;
-            ai.path=findPath(b.x,b.z,5.65,entry);
-            if(ai.path)ai.path.push([5.65,entry],[5.65,end*33.6]);
+            const entry=-end*tunnel.in;
+            ai.path=this.nav.findPath(b.x,b.z,tunnel.x,entry);
+            if(ai.path)ai.path.push([tunnel.x,entry],[tunnel.x,end*tunnel.out]);
           }
           ai.crossing=false;
-        }else ai.path = findPath(b.x, b.z, goal[0], goal[1]);
+        }else ai.path = this.nav.findPath(b.x, b.z, goal[0], goal[1]);
         ai.pathIdx = 0;
         ai.goalAt = t + 25;
-        if (!ai.path) { ai.path = [randomOpenPoint()]; }
+        if (!ai.path) { ai.path = [this.nav.randomOpenPoint()]; }
       }
       const wp = ai.path[ai.pathIdx];
       const dx = wp[0] - b.x, dz = wp[1] - b.z;
@@ -603,7 +605,7 @@ export class Room {
       if (Math.hypot(b.x - ai.stuckX, b.z - ai.stuckZ) < 0.6 && (mx || mz)) { jump = true; ai.path = null; ai.strafe *= -1; }
       ai.stuckX = b.x; ai.stuckZ = b.z; ai.stuckT = t;
     }
-    stepBody(b, { mx, mz, jump, crouch, slide: false, speedMult: w.moveMult * 0.92 }, DT, MAP_BOXES);
+    stepBody(b, { mx, mz, jump, crouch, slide: false, speedMult: w.moveMult * 0.92 }, DT, this.map.boxes);
   }
 
   // ---------- match flow ----------
@@ -663,7 +665,7 @@ export class Room {
         p.hp = Math.min(PLAYER.maxHp, p.hp + PLAYER.regenRate * DT);
         if (!p.bot && Math.floor(p.hp) % 10 === 0) this.send(p, { t: 'hp', hp: Math.round(p.hp) });
       }
-      if (p.body.y < PLATFORM - 1) this.kill(p, null, 'fall', false);
+      if (p.body.y < this.map.floor - 1) this.kill(p, null, 'fall', false);
       p.history.push({ t: this.at - this.age(p), x: p.body.x, y: p.body.y, z: p.body.z, crouch: p.body.crouch });
       while (p.history.length && t - p.history[0].t > 1.2) p.history.shift();
     }
