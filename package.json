@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browser multiplayer FPS - 5v5 / FFA, one map, grenades, bots, private rooms",
+  "description": "Browser multiplayer FPS - 5v5 / FFA, two maps, grenades, bots, private rooms",
   "scripts": {
     "start": "node server/index.js"
   },

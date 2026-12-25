@@ -1,11 +1,17 @@
-# FIRELINE (working title)
+# FIRELINE
 
-Browser multiplayer FPS: 5v5 team deathmatch or free for all, one map (Industrial District), bots, private rooms, grenades and smoke.
+Browser mein chalne wala multiplayer FPS: Team 5v5 ya Free for all, 10 players tak, khaali jagah bots bharte hain. Private rooms, party, grenades
+aur smoke. Match 6 minute ka hota hai.
+
+Do maps hain, lobby mein chune jate hain:
+
+- **Abandoned Factory** (`/`)
+- **Abandoned Port** (`/?map=port`)
 
 ## Chalane ka tareeqa
 
 1. Node.js 20 ya naya install karein (https://nodejs.org).
-2. Is folder mein terminal kholein aur chalayein:
+2. Is folder mein terminal kholein aur chalayein (`npm install` sirf pehli dafa, us waqt internet chahiye):
 
 ```
 npm install
@@ -14,8 +20,32 @@ npm start
 
 3. Browser mein http://localhost:3000 kholein.
 
-**Naya map (map v2) ab default hai.** Purana map dekhna ho to link ke aakhir mein `?map=v1` lagayein:
-http://localhost:3000/?map=v1 . Tafseel: `docs/map-v2/README.md` aur `CLAUDE.md`.
+Agar port 3000 par koi aur program chal raha ho, to doosra port dein (PowerShell):
+
+```
+$env:PORT=3177; npm start
+```
+
+Phir http://localhost:3177 kholein. Pehli dafa load hone mein der lagti hai.
+
+## Controls
+
+| Key | Kaam | Key | Kaam |
+|---|---|---|---|
+| WASD | Chalna | Mouse left | Goli chalana |
+| Space | Jump | Mouse right | Aim |
+| Shift | Slide | C | Crouch |
+| R | Reload | Q | Pistol / bari gun |
+| G | Grenade | T | Smoke |
+| B | Gun badalna | Tab | Scoreboard |
+| Enter | Chat | Esc | Menu |
+
+Guns: assault rifle, SMG, machine gun, shotgun, sniper rifle, aur pistol hamesha saath.
+
+## Graphics
+
+Settings mein (ya match ke dauran Esc dabakar) Low, Medium, High ya Ultra. Shuru mein Medium hota hai. Level foran badalta hai, page refresh nahi
+karna parta. Laptop ke andar wale graphics (jaise Intel UHD) ke liye Low ya Medium behtar hai; High aur Ultra achhe card ke liye hain.
 
 ## Dosto ke saath khelna (public link)
 
@@ -26,13 +56,21 @@ winget install --id Cloudflare.cloudflared -e
 cloudflared tunnel --url http://localhost:3000
 ```
 
-Jo `https://....trycloudflare.com` link aaye, woh dosto ko bhej dein. Game aur tunnel dono chalte rehne chahiye.
+Jo `https://....trycloudflare.com` link aaye, woh dosto ko bhej dein. Port wahi likhein jis par game chal raha hai. Game aur tunnel dono chalte
+rehne chahiye; band karte hi link khatam ho jata hai.
 
 ## Folder
 
-- `server/` game server (rooms, bots, hits, accounts)
-- `shared/` map, weapons, physics (server aur browser dono use karte hain)
-- `public/` browser game: `js/main.js` (game), `js/fpsArms.js` (first-person haath aur guns), `js/world.js` (map ka look), `models/` (3D models)
-- `data/` accounts yahan bante hain (khud ban jata hai)
+- `server/` game server (rooms, bots, hits, parties, accounts)
+- `shared/` maps, weapons, physics (server aur browser dono use karte hain); maps ki list `maps.js` mein
+- `public/` browser game: `js/main.js` (game), `js/factoryWorld.js` aur `js/portWorld.js` (dono maps ka look), `models/` (3D models)
+- `tools/` jaanch aur 3D models banane ke scripts (khelne ke liye zaroori nahi)
+- `docs/` tafseel, FPS ke numbers aur tasveerein
+- `data/` accounts yahan bante hain (khud ban jata hai). Is mein players ka data hota hai: kisi ko na bhejein
 
-3D models ke credits: `public/credits.html`.
+## Developers ke liye
+
+- `CLAUDE.md`: kaunsi cheez kis file mein hai, aur kis tabdeeli ke baad kaunsi jaanch chalani hai.
+- `docs/map-v2/README.md`: dono maps ki poori tafseel, naya map kaise banta hai ("Adding a map"), kya abhi baqi hai.
+
+3D models ke credits: `public/credits.html` (game mein `/credits.html`). Yeh file game ke saath rehni chahiye.

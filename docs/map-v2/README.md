@@ -1,5 +1,19 @@
 # Map v2: realistic rebuild
 
+**Where things stand (2026-12-25).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
+diary: sections up to "Phase 8" tell how the factory was built, and what they say about `?map=v1` and `?map=v2` no longer works (the old map was
+deleted on 2026-12-21). For today's state read "Graphics levels", "What is not drawn", "Loading", "The factory's walls, and smooth edges",
+"Adding a map" and "Abandoned Port".
+
+Still open:
+
+- Frame rate in the factory: on an Intel UHD 620 short of 45 fps on Medium and High. Next: the props (draw calls and triangles).
+- Playing over the internet: the first download is large (about 61 MB), and slow connections need care (how far back a shot is judged, how long a party's seat waits).
+  There is no hosting yet, only a tunnel from a developer's computer.
+- Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
+  panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
+- About 2 s of pause after Play.
+
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`).
 Gameplay must stay exactly the same: `shared/map.js` (collision boxes, spawns) is not changed.
 Every phase only replaces visuals, loads behind `?map=v2`, and is compared with this baseline.
@@ -531,7 +545,7 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | share of the usual resolution | 0.7 | 1 | up to the screen's own | same |
-| edge smoothing (MSAA) | no | no | yes | yes |
+| edge smoothing (MSAA) | no | no | 4 samples, 2 once the resolution has gone down | same |
 | textures sharp at an angle | 2x | 2x | 8x | 16x |
 | sun's shadow map | 2048 | 2048 | 4096 | 4096 |
 | shots and explosions light up the map | no | no | yes | yes |
@@ -540,8 +554,8 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
 In a bot match at 1440x810 on the Intel UHD 620 (`PARTS=play`, three parts of a run, browser's normal limit of 60):
-Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down, for
-Medium, High and Ultra alike to 0.84 at the least: with a lower floor High ended up blurrier than Medium on this laptop.
+Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
+at the least to 0.8 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
 High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
 visible contact shadows and crisper surfaces.
 Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
@@ -1104,7 +1118,7 @@ palm is from its grip, where the barrel points, and where head and gun are. Look
 6. Factory exterior: model kept, battle-worn in its shaders (interior and collision unchanged) ✔
 7. Metro entrances; unified lighting and materials ✔ (see below)
 8. Performance pass, full checks, switch default (`?map=v1` kept for a week). The default was switched early,
-   on 2026-12-19, at the user's request: no flag shows v2, `?map=v1` the old map. Performance pass ✔ (see below)
+   on 2026-12-19, at the user's request: no flag showed v2, `?map=v1` the old map (deleted on 2026-12-21). Performance pass ✔ (see above)
 
 ### Phase 4 follow-up: the tankers as battlefield wrecks (user request)
 
