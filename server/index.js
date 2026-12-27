@@ -116,7 +116,7 @@ function leaveRoom(c) {
 
 wss.on('connection', (ws, req) => {
   const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
-  clients.set(c.id, c);
+  clients.set(c.id, c); c.heard = performance.now(); ws.on('pong', () => { c.heard = performance.now(); });
   ws.on('message', (data) => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
@@ -188,6 +188,13 @@ wss.on('connection', (ws, req) => {
     clients.delete(c.id);
   });
 });
+
+// A line that broke says nothing for minutes. Browsers answer a ping by themselves, even while the page is busy: who has not for
+// SILENT ms is gone. Their place in the match is free then and their seat in the party waits for them (main.js gives up a little later).
+const SILENT = 12e3;
+setInterval(() => {
+  for (const c of clients.values()) { if (performance.now() - c.heard > SILENT) c.ws.terminate(); else if (c.ws.readyState === 1) c.ws.ping(); }
+}, 4000);
 
 // clean up empty rooms
 setInterval(() => {

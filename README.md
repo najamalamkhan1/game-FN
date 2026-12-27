@@ -59,6 +59,9 @@ cloudflared tunnel --url http://localhost:3000
 Jo `https://....trycloudflare.com` link aaye, woh dosto ko bhej dein. Port wahi likhein jis par game chal raha hai. Game aur tunnel dono chalte
 rehne chahiye; band karte hi link khatam ho jata hai.
 
+Pehli dafa Factory taqreeban 39 MB aur Port 18 MB download karta hai (8 Mbit internet par koi ek minute); agli dafa bohat kam. Match ke beech internet
+toot jaye to player khud usi match aur team mein wapas aata hai, magar us ke kills aur deaths zero se shuru hote hain.
+
 ## Folder
 
 - `server/` game server (rooms, bots, hits, parties, accounts)

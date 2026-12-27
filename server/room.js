@@ -12,6 +12,9 @@ const MAX_PLAYERS = 10;
 const MATCH_TIME = 6 * 60;
 const SCORE_LIMIT = { tdm: 60, ffa: 30 };
 const INTERP_DELAY = 0.12; // as DELAY in public/js/others_motion.js
+const REWIND = 0.5; // seconds: a shot is judged by what the shooter saw, but never by something older. Enough for a ping of 350 ms
+const BUNCH = 0.2; // seconds: an uneven line brings shots in bunches. One may come this much too early; over time nobody shoots faster
+const BEHIND = 4096; // bytes that a line has not taken yet: positions are left out until it has, it would only bring old ones
 const BOT_NAMES = ['Hawk', 'Viper', 'Raven', 'Cobra', 'Falcon', 'Tiger', 'Wolf', 'Shadow', 'Blaze', 'Storm', 'Ghost', 'Ace', 'Rocket', 'Bolt', 'Nova', 'Fury', 'Titan', 'Jinx', 'Rex', 'Echo'];
 const now = () => performance.now() / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -224,7 +227,7 @@ export class Room {
         this.restartMatch();
         return;
       }
-      case 'pong': p.ping = Math.max(0, Math.min(999, Math.round(performance.now() - m.ts))); return;
+      case 'pong': if (m.ts === p.pingAt) { p.ping = Math.min(999, Math.round(performance.now() - p.pingAt)); p.pingAt = null; } return;
     }
   }
 
@@ -291,8 +294,8 @@ export class Room {
     if (!w || (m.weapon !== p.primary && m.weapon !== 'pistol')) return;
     if (p.weapon !== m.weapon) this.onSwitch(p, m.weapon);
     const t = now();
-    if (p.reloadUntil > t) return;
-    if (t < p.nextFireAt - Math.min(0.05, w.fireDelay * 0.5)) return;
+    if (p.reloadUntil > t + BUNCH || t < p.nextFireAt - BUNCH) return;
+    if (p.reloadUntil) { p.reloadUntil = t; this.finishReloads(); }
     if ((p.mags[m.weapon] | 0) <= 0) { this.send(p, { t: 'ammo', weapon: m.weapon, mag: 0 }); return; }
     const ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
     if (![ox, oy, oz].every(Number.isFinite)) return;
@@ -302,7 +305,7 @@ export class Room {
     if (!dirs.length) return;
     // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
     const guess = t - (p.ping / 2000) - INTERP_DELAY, seen = +m.seen;
-    this.fire(p, w, [ox, oy, oz], dirs, seen > 0 ? Math.max(t - p.ping / 1000 - INTERP_DELAY - 0.15, Math.min(t, seen)) : guess);
+    this.fire(p, w, [ox, oy, oz], dirs, Math.max(t - REWIND, seen > 0 ? Math.max(t - p.ping / 1000 - INTERP_DELAY - 0.15, Math.min(t, seen)) : guess));
   }
 
   // Shared by humans and bots. rewindTime: when the shooter saw the world.
@@ -681,12 +684,12 @@ export class Room {
       time: Math.max(0, Math.round(this.endsAt - t)), score: this.teamScore,
     };
     const json = JSON.stringify(snap);
-    for (const p of this.players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(json);
+    for (const p of this.players.values()) if (p.ws && p.ws.readyState === 1 && !(p.ws.bufferedAmount > BEHIND)) p.ws.send(json);
 
     if (this.rosterDirty || t - this.lastRosterAt > 2) {
       this.rosterDirty = false; this.lastRosterAt = t;
       this.broadcast({ t: 'roster', list: this.roster(), host: this.hostId });
-      for (const p of this.players.values()) if (p.ws) this.send(p, { t: 'ping', ts: performance.now() });
+      for (const p of this.players.values()) if (p.ws && !(p.pingAt > performance.now() - 5000)) { p.pingAt = performance.now(); this.send(p, { t: 'ping', ts: p.pingAt }); }
     }
   }
 

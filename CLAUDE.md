@@ -46,6 +46,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Fighters: seen is the outfit `hf_*.glb`; `models/characters/` holds only bones for the movements (`tools/mapv2/bones_only.mjs`) | `characterModels.js`, `retarget.js` in `public/js/` |
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |
+| What the page downloads: files sent packed, a broken download asked for again, photos as WebP (README, "Over the internet") | `server/files.js`, `public/js/again.js`, `tools/mapv2/webp_photos.mjs` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |
@@ -66,6 +67,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - Headless screenshots: `node tools/mapv2/shots.mjs <label>` writes `docs/map-v2/shots/<label>/`.
 - Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
 - Match with bots, freezes, shaders built too late: `node tools/mapv2/bench_match.mjs` (README, "A match with bots").
+- After a change of shots, ping or messages (`server/room.js`): `node tools/check_line.mjs` (shots over good and bad lines, 10 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
 - Look at the result in the real game, and check the browser console for errors.
 

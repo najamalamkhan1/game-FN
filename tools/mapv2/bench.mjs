@@ -7,7 +7,7 @@
 //   HEAVY=1 lists the meshes with the most triangles in each view
 //   ONLY=regex limits the views
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { chromium } from '../../../Industrial-District/test/node_modules/playwright-core/index.mjs';
 
 const POSES = [
@@ -36,6 +36,10 @@ try {
   if (old) await p.route(/\/(js|shared)\/[^?]*\.js/, (route) => { // that commit's code, today's models
     const f = new URL(route.request().url()).pathname, r = spawnSync('git', ['show', `${old}:${f.startsWith('/shared') ? '' : 'public'}${f}`.replace(':/', ':')], { encoding: 'utf8', maxBuffer: 1e8 });
     return r.status ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ contentType: 'application/javascript', body: r.stdout });
+  });
+  if (old) await p.route(/\/models\/[^?]*\.(jpg|png)/, (route) => { // pictures that have another name by now (.webp since 2026-12-28)
+    const f = new URL(route.request().url()).pathname, r = existsSync(`public${f}`) ? null : spawnSync('git', ['show', `${old}:public${f}`], { maxBuffer: 1e8 });
+    return !r || r.status ? route.continue() : route.fulfill({ contentType: f.endsWith('png') ? 'image/png' : 'image/jpeg', body: r.stdout });
   });
   await p.route('**/js/main.js', (route) => route.fulfill({ contentType: 'application/javascript', body: `
 import * as THREE from 'three';

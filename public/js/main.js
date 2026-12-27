@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './again.js'; // before whatever loads something
 import { MAP, WORLD, addressOf, choices, goToMap } from './maps.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
@@ -195,13 +196,14 @@ let myId = null, myName = null, myAccount = false;
 const keys = {};
 
 // ---------------- networking ----------------
-let ws = null;
+let ws = null, heardAt = 0, backTo = null; // when the server was last heard; the match a broken line threw the player out of
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  heardAt = performance.now(); ws.onmessage = (e) => { heardAt = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
+    if (G.inGame) backTo = { code: G.room.code, team: G.team, until: performance.now() + 40e3 };
     G.party = null; G.joining = false; // the server tells anew
     if (G.inGame) exitGame();
     $('loading').classList.remove('hidden');
@@ -209,6 +211,13 @@ function connect() {
     setTimeout(connect, 1500);
   };
 }
+
+// In a match the server is heard 20 times a second. A line that broke does not say so: after a while of silence a new one is made.
+setInterval(() => {
+  if (!G.inGame || ws.readyState !== 1) return; const quiet = performance.now() - heardAt;
+  if (quiet > 18e3) { const old = ws, lost = ws.onclose; old.onclose = old.onmessage = null; old.close(); lost(); } // (the server has let the old one go by then: server/index.js, SILENT)
+  else if (quiet > 2000) toast('Connection is not answering', 1500);
+}, 1000);
 
 // Another map is another page. The place in the party waits for it (server/parties.js; 4001: it is on its way).
 function changeMap(map, room) {
@@ -231,6 +240,8 @@ function onMsg(m) {
       if ((code || party) && !G.inGame) history.replaceState(null, '', addressOf(MAP.id));
       if (party && !G.inGame) send({ t: 'partyJoin', code: party });
       else if (code && !G.inGame) { G.joining = true; send({ t: 'joinCode', map: MAP.id, code }); }
+      else if (backTo && !G.inGame && performance.now() < backTo.until) { G.joining = true; send({ t: 'joinCode', map: MAP.id, code: backTo.code, team: backTo.team }); }
+      backTo = null;
       break;
     }
     case 'party':

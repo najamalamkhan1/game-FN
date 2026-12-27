@@ -9,8 +9,8 @@ Still open:
 
 - Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
-- Playing over the internet: the first download is large (about 61 MB), and slow connections need care (how far back a shot is judged, how long a party's seat waits).
-  There is no hosting yet, only a tunnel from a developer's computer.
+- Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
+  39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Not tried with real players far away since 2026-12-28.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
@@ -240,7 +240,7 @@ Real FPS (second run): hall inside 26, hall centre 35, yard east 33, truck lane 
 - Factory overlap: the factory model's base slab ran across the path between its west face and the perimeter
   wall, and its roof slab poked through the wall. `district.js` discards those fragments in the shader
   (x < -45.68 anywhere; x < -43.3 below 0.8 m outside |z| 31). Visual only.
-- Road paint: `paintwear.png` (tileable, procedural) gives the white/yellow markings chips, flaking along
+- Road paint: `paintwear.webp` (tileable, procedural) gives the white/yellow markings chips, flaking along
   cracks and ground-in dirt; `district.js` gives the markings world-metre UVs. Ground decals now sit above
   the paint (y 0.009+), so cracks, oil and soot run over the stripes.
 - `public/js/metro_decay.js` (v2 only, no collision, nothing standing over 0.5 m):
@@ -905,6 +905,26 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
   (`node tools/mapv2/webp_pictures.mjs <file.glb>`; the geometry stays byte for byte). Wheels up close on Ultra look the same. No other
   model the game loads holds more than 0.3 MB of PNG.
 - Shaders are kept by the browser: after a shader change or a browser update the next load is a "first" one again.
+
+### Over the internet (2026-12-28)
+
+First download, counted by Chrome until a match runs: factory 62.8 -> 39.3 MB, port 30.7 -> 18.2 MB.
+- `server/files.js` sends code and models packed (brotli 5), 13.6 MB less in the factory; the page gets the same bytes. Files are packed beside the matches after the start
+  (some seconds; until then they go out as they are) and kept in memory. A changed file is packed anew. What a browser has is not sent again (304), packed or not.
+- Photos and decals are WebP (`node tools/mapv2/webp_photos.mjs <files>`), 10 MB less. Colours 88, bumps 92, decals without loss and with `exact`
+  (colours stay where nothing shows, or edges turn dark). Pictures of the same places on High show no difference. Left as they are: the reliefs (WebP blurs them) and `daylight.png`.
+- `public/js/again.js`: a file that breaks on the way is asked for again, up to four times; before, one such file kept Play shut for good. If a part of the
+  code itself breaks, the page loads again (`index.html`, up to three times).
+
+In a match (`server/room.js`, checked by `node tools/check_line.mjs`: ping 40 to 330 ms, uneven, standing still now and then):
+- A shot is judged by what the shooter saw, at most `REWIND` = 0.5 s ago, enough for a ping of 350 ms. The ping is measured from the server's own note, not from what the page sends back.
+- An uneven line brings shots in bunches, and 4 of 51 were dropped as too fast. One may now come `BUNCH` = 0.2 s too early; over time nobody shoots faster.
+- Positions are left out for a line that has not taken the last ones yet (`BEHIND`).
+- A line that broke: the server lets go after 12 to 16 s without an answer (`SILENT`, `server/index.js`), the page after 18 s. The player comes back into the same match and
+  team by themselves; kills and deaths start from zero. The party's seat waits 20 s as before: on 8 Mbit and 150 ms the page is back 5 s after the very first call, 3 s after a reload.
+
+Tried in the real game through a small proxy: 8 Mbit and 150 ms, Play after 56 s on the first visit and 9 s on the second; 16 broken downloads in one load, Play still opened;
+line cut for 20 s in a match, back in the same room and team.
 
 ### Long frames on High (2026-12-24)
 
