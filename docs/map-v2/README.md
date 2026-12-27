@@ -949,7 +949,7 @@ Same walk with bots, resolution held, old and new in turn (old, new, new, old), 
 Map only on Medium (`bench.mjs`): facing the factory 11 and 13 % less time a frame, other views the same. So the gain is on High once it has
 stepped down, as it does on this laptop; **Medium did not gain on the walk, and the factory is still well short of 45 fps.** What is left when there are almost no pixels
 is 15 to 29 ms, half of it sending some 340 draw calls. The props are the largest part of that: 120 calls and half
-of the 1.3 million triangles from the south spawn. (Making them lighter was tried next and is not worth it: see below.)
+of the 1.3 million triangles from the south spawn. (Measured since: making them lighter is not worth it, see below.)
 
 ### Drawn after the ground (2026-12-28)
 
@@ -959,13 +959,14 @@ altogether save 0 to 1 ms, a tenth of their triangles likewise. Triangles and dr
 What did cost: the concrete of the metro's stairwells, one mesh, 2 to 5 ms in nearly every view of the yard, though next to none of it is seen from there.
 It lies below the street, was drawn before the ground, shaded all the way, and then painted over. Now whatever lies mostly below the street is drawn after
 the ground (`below()` in `perf.js`), so the card throws it away unshaded. Drawing a frame again over its own finished depth takes as long as the first
-time: nothing is shaded in vain any more in the seven places looked at.
+time: nothing is shaded in vain any more in the seven places looked at. Only while the eye is above the stairwell's walls (`above`): from inside a
+stairwell the ground is what must wait, or it costs 1 to 3 ms.
 
 - One page held still, old and new order in turn, ms saved: south spawn 5.3 of 33, yard east 2.0 of 26, yard west 4.2 of 34, factory front and metro none.
-  High the same (4.7, 2.1, 3.6), measured there without edge smoothing.
-- The same picture: at 12 places on Medium and High no value differs beyond what the metro's flickering light changes by itself, but for one pixel
+  Beside a stairwell 6 to 10 of 32 to 40; inside one no difference. High the same (4.7, 2.1, 3.6), measured there without edge smoothing.
+- The same picture: at some 20 places, 12 of them on High too, no value differs beyond what the metro's flickering light changes by itself, but for one pixel
   at a stairwell's edge.
-- Walk with bots, resolution held, old, new, new, old: Medium 31.7, 39.8, 41.5, 32.3 fps. High at 0.7, four runs each: 31 to 41 old, 33 to 45 new, the same on
+- Walk with bots, resolution held, old, new, new, old: Medium 31.7, 39.8, 41.5, 32.3 fps; again, new, old, old, new: 44.8, 37.2, 32.7, 40.3. High at 0.7, four runs each: 31 to 41 old, 33 to 45 new, the same on
   average: other programs were using the card, and nothing can be said from it.
   `bench_match.mjs` (`PARTS=play`, Medium, one run of the new code only, 1440x810): 52, 58 and 50 fps, no shader built during the match.
 - A mesh that reaches below the street should be a mesh of its own, not joined to one above it, for this to work.

@@ -193,7 +193,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   });
   const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
-  nearestFirst(renderer);
+  nearestFirst(renderer, scene);
   const lid=streetLid();scene.add(lid);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
