@@ -196,12 +196,12 @@ let myId = null, myName = null, myAccount = false;
 const keys = {};
 
 // ---------------- networking ----------------
-let ws = null, heardAt = 0, backTo = null; // when the server was last heard; the match a broken line threw the player out of
+let ws = null, quiet = 0, backTo = null; // when the server was last heard; the match a broken line threw the player out of
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
-  heardAt = performance.now(); ws.onmessage = (e) => { heardAt = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  quiet = 0; ws.onmessage = (e) => { quiet = 0; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
     if (G.inGame) backTo = { code: G.room.code, team: G.team, until: performance.now() + 40e3 };
     G.party = null; G.joining = false; // the server tells anew
@@ -212,11 +212,12 @@ function connect() {
   };
 }
 
-// In a match the server is heard 20 times a second. A line that broke does not say so: after a while of silence a new one is made.
+// The server is heard 20 times a second in a match, every 4 s in the lobby. A line that broke does not say so: after a while of
+// silence a new one is made. (Seconds are counted here, not read from a clock: a page that stood still itself has not lost the line.)
 setInterval(() => {
-  if (!G.inGame || ws.readyState !== 1) return; const quiet = performance.now() - heardAt;
-  if (quiet > 18e3) { const old = ws, lost = ws.onclose; old.onclose = old.onmessage = null; old.close(); lost(); } // (the server has let the old one go by then: server/index.js, SILENT)
-  else if (quiet > 2000) toast('Connection is not answering', 1500);
+  if (ws.readyState !== 1) return;
+  if (++quiet > 18) { const old = ws, lost = ws.onclose; old.onclose = old.onmessage = null; old.close(); lost(); } // (the server has let the old one go by then: server/index.js, SILENT)
+  else if (quiet > 2 && G.inGame) toast('Connection is not answering', 1500);
 }, 1000);
 
 // Another map is another page. The place in the party waits for it (server/parties.js; 4001: it is on its way).

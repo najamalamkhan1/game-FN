@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 
 const PARTY_MAX = 3;
 export const MOVING = 4001; // the page closes with this code when it goes to another map (main.js: changeMap)
-const HOLD = { moving: 60e3, gone: 20e3 }; // how long a seat waits, ms: a map's page on its way; a reload, a lost line, or somebody who left
+const HOLD = { moving: 60e3, gone: +process.env.FIRELINE_SEAT_HOLD || 45e3 }; // how long a seat waits, ms: a map's page on its way; a reload, a lost line (main.js, backTo: 40 s), or somebody who left
 
 const parties = new Map(); // code -> { code, leaderId, members: [seat] }
 const seats = new Map(); // key -> seat { key, id, name, guestN, client (null: away), party, timer, due }

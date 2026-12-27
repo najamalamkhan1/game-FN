@@ -118,7 +118,7 @@ wss.on('connection', (ws, req) => {
   const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
   clients.set(c.id, c); c.heard = performance.now(); ws.on('pong', () => { c.heard = performance.now(); });
   ws.on('message', (data) => {
-    let m;
+    c.heard = performance.now(); let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'hello') {
@@ -193,7 +193,7 @@ wss.on('connection', (ws, req) => {
 // SILENT ms is gone. Their place in the match is free then and their seat in the party waits for them (main.js gives up a little later).
 const SILENT = 12e3;
 setInterval(() => {
-  for (const c of clients.values()) { if (performance.now() - c.heard > SILENT) c.ws.terminate(); else if (c.ws.readyState === 1) c.ws.ping(); }
+  for (const c of clients.values()) { if (performance.now() - c.heard > SILENT) c.ws.terminate(); else if (c.ws.readyState === 1) { c.ws.ping(); if (!c.room) c.ws.send('{"t":"here"}'); } } // (a page cannot see pings: in the lobby this tells it the line holds)
 }, 4000);
 
 // clean up empty rooms

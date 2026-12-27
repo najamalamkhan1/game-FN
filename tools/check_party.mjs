@@ -1,10 +1,10 @@
 // Parties over a change of map, a reload, a login and a lost line, with plain connections: node tools/check_party.mjs [server's port, default 39181]
-// (starts a server of its own, with the closed maps; about 25 s, as one seat has to run out)
+// (starts a server of its own, with the closed maps; about 15 s, as one seat has to run out)
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
 
 const PORT = process.argv[2] || 39181, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, FIRELINE_HOST: '127.0.0.1', FIRELINE_TEST_MAPS: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, FIRELINE_HOST: '127.0.0.1', FIRELINE_TEST_MAPS: '1', FIRELINE_SEAT_HOLD: '9000' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => server.stdout.once('data', r));
 let bad = 0; const ok = (name, is, ...more) => { if (!is) bad++; console.log(is ? 'ok ' : 'BAD', name, ...(is ? [] : more.map((m) => JSON.stringify(m)))); };
 
@@ -52,7 +52,7 @@ try {
     })(),
     (async () => { // who never comes back
       const [l, a] = await party(2), old = l.got.party.seat; await l.away(); ok('a seat is held', a.got.party.members.length === 2);
-      await wait(21000); ok('and runs out: the friend leads', a.got.party.members.length === 1 && a.got.party.leaderId === a.id, a.got.party);
+      await wait(10000); ok('and runs out: the friend leads', a.got.party.members.length === 1 && a.got.party.leaderId === a.id, a.got.party);
       const late = await page('factory', old); ok('too late', late.got.party.code === null);
     })(),
   ]);

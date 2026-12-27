@@ -10,7 +10,8 @@ Still open:
 - Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
-  39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Not tried with real players far away since 2026-12-28.
+  39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Not tried since with real players far away, nor through the tunnel. `BUNCH` lets a
+  changed page fire a few rounds at once or reload 0.2 s sooner: fine among friends, to be looked at before a public server.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
@@ -245,7 +246,7 @@ Real FPS (second run): hall inside 26, hall centre 35, yard east 33, truck lane 
   the paint (y 0.009+), so cracks, oil and soot run over the stripes.
 - `public/js/metro_decay.js` (v2 only, no collision, nothing standing over 0.5 m):
   - stairwells: steps broken at random places (`brokenStep(s, j)`: the worn nosing is gone, a ragged bite
-    out of the tread edge and the riser, the pieces lying lower down), thick cracks (`wallcracks.png`),
+    out of the tread edge and the riser, the pieces lying lower down), thick cracks (`wallcracks.webp`),
     rust and rain streaks, grime on the treads, spray paint, weeds in the corners, creepers over the top
     and over the tunnel header
   - station: the train rusting through (world-space rust shader over the baked paint), graffiti along the
@@ -403,7 +404,7 @@ To look round the map without bots: menu, Custom room, Bots "No bots" (the defau
 
 ### Drawn cracks gone, drums rusted (2026-12-21, third round)
 
-- The drawn crack decals (`cracks.png` on the roads, paving, hall floor and metro floors, `wallcracks.png` on the
+- The drawn crack decals (`cracks.webp` on the roads, paving, hall floor and metro floors, `wallcracks.webp` on the
   metro walls) read as painted lines next to the photo ground's own cracks, so they are no longer drawn
   (`decay.js`, `metro_decay.js`; their placement still runs, so every other random placement is unchanged).
 - Standing drums (`props.js`, `rustDrums`): paint faded and greyed, rust in patches (most at the foot) and
@@ -921,7 +922,7 @@ In a match (`server/room.js`, checked by `node tools/check_line.mjs`: ping 40 to
 - An uneven line brings shots in bunches, and 4 of 51 were dropped as too fast. One may now come `BUNCH` = 0.2 s too early; over time nobody shoots faster.
 - Positions are left out for a line that has not taken the last ones yet (`BEHIND`).
 - A line that broke: the server lets go after 12 to 16 s without an answer (`SILENT`, `server/index.js`), the page after 18 s. The player comes back into the same match and
-  team by themselves; kills and deaths start from zero. The party's seat waits 20 s as before: on 8 Mbit and 150 ms the page is back 5 s after the very first call, 3 s after a reload.
+  team by themselves; kills and deaths start from zero. The same in the lobby. A party's seat waits 45 s (20 before), so whoever comes back into the match is still in the party.
 
 Tried in the real game through a small proxy: 8 Mbit and 150 ms, Play after 56 s on the first visit and 9 s on the second; 16 broken downloads in one load, Play still opened;
 line cut for 20 s in a match, back in the same room and team.
