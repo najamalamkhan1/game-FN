@@ -7,7 +7,8 @@ deleted on 2026-12-21). For today's state read "Graphics levels", "What is not d
 
 Still open:
 
-- Frame rate in the factory: on an Intel UHD 620 short of 45 fps on Medium and High. Next: the props (draw calls and triangles).
+- Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
+  thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet: the first download is large (about 61 MB), and slow connections need care (how far back a shot is judged, how long a party's seat waits).
   There is no hosting yet, only a tunnel from a developer's computer.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
@@ -947,8 +948,27 @@ Same walk with bots, resolution held, old and new in turn (old, new, new, old), 
 
 Map only on Medium (`bench.mjs`): facing the factory 11 and 13 % less time a frame, other views the same. So the gain is on High once it has
 stepped down, as it does on this laptop; **Medium did not gain on the walk, and the factory is still well short of 45 fps.** What is left when there are almost no pixels
-is 15 to 29 ms, half of it sending some 340 draw calls. The props are the largest part: 120 calls and half
-of the 1.3 million triangles from the south spawn. That is the next thing to make lighter.
+is 15 to 29 ms, half of it sending some 340 draw calls. The props are the largest part of that: 120 calls and half
+of the 1.3 million triangles from the south spawn. (Making them lighter was tried next and is not worth it: see below.)
+
+### Drawn after the ground (2026-12-28)
+
+The plan was to make the props lighter. Measured first, at the game's full resolution on Medium: container doors, road barriers and drums left out
+altogether save 0 to 1 ms, a tenth of their triangles likewise. Triangles and draw calls are not what this card waits for; pixels are (22 of 35 ms).
+
+What did cost: the concrete of the metro's stairwells, one mesh, 2 to 5 ms in nearly every view of the yard, though next to none of it is seen from there.
+It lies below the street, was drawn before the ground, shaded all the way, and then painted over. Now whatever lies mostly below the street is drawn after
+the ground (`below()` in `perf.js`), so the card throws it away unshaded. Drawing a frame again over its own finished depth takes as long as the first
+time: nothing is shaded in vain any more in the seven places looked at.
+
+- One page held still, old and new order in turn, ms saved: south spawn 5.3 of 33, yard east 2.0 of 26, yard west 4.2 of 34, factory front and metro none.
+  High the same (4.7, 2.1, 3.6), measured there without edge smoothing.
+- The same picture: at 12 places on Medium and High no value differs beyond what the metro's flickering light changes by itself, but for one pixel
+  at a stairwell's edge.
+- Walk with bots, resolution held, old, new, new, old: Medium 31.7, 39.8, 41.5, 32.3 fps. High at 0.7, four runs each: 31 to 41 old, 33 to 45 new, the same on
+  average: other programs were using the card, and nothing can be said from it.
+  `bench_match.mjs` (`PARTS=play`, Medium, one run of the new code only, 1440x810): 52, 58 and 50 fps, no shader built during the match.
+- A mesh that reaches below the street should be a mesh of its own, not joined to one above it, for this to work.
 
 ### Adding a map (2026-12-24)
 

@@ -89,11 +89,26 @@ const late = (m) => {
     : /^(modular_|city_|exterior_)/.test(m.name) ? 1.9 - m.id * 1e-6 : 0);
   return LATE.get(m);
 };
+// What lies below the street (the metro and its stairwells) goes after the ground that covers it: before it, a stairwell's
+// walls were shaded all the way under the yard and then painted over, 3 to 5 ms of a frame on laptop graphics.
+const BELOW = new WeakMap(), box = new THREE.Box3();
+const below = (o) => {
+  if (!BELOW.has(o)) {
+    let is = false; const g = o.geometry;
+    if (o.isMesh && !o.isSkinnedMesh && g?.attributes.position) {
+      if (o.isInstancedMesh) { o.computeBoundingBox(); box.copy(o.boundingBox); } else { if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox); }
+      box.applyMatrix4(o.matrixWorld); is = box.min.y < -1 && box.min.y + box.max.y < -1;
+    }
+    BELOW.set(o, is);
+  }
+  return BELOW.get(o);
+};
+const turn = (q) => late(q.material) || (below(q.object) ? 1.5 : 0);
 // Within one band of distance (each half as far again) things of one material stay together: fewer switches to send.
 const band = (z) => Math.floor(-2.5 * Math.log2(Math.max(1.00055 - z, 1e-5))); // z: 0..1 depth of a 0.14..510 camera
 export function nearestFirst(renderer) {
   renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
-    || late(a.material) - late(b.material) || band(a.z) - band(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
+    || turn(a) - turn(b) || band(a.z) - band(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
 }
 
 // The graphics levels of the Settings screen. scale: share of the usual resolution; floor: how far the adaptive
