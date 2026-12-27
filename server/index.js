@@ -7,12 +7,16 @@ import { Room } from './room.js';
 import { MAPS, FIRST_MAP, isMap, loadMap } from '../shared/maps.js';
 import * as accounts from './accounts.js';
 import { createParties, MOVING } from './parties.js';
+import { packed } from './files.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 3000;
 
 const app = express();
 app.use(express.json({ limit: '10kb' }));
+const at = (...p) => path.join(ROOT, ...p);
+const files = packed([['/shared/', at('shared')], ['/vendor/three/', at('node_modules/three/build')], ['/vendor/three-addons/', at('node_modules/three/examples/jsm')], ['/', at('public')]]);
+app.use(files);
 app.use('/shared', express.static(path.join(ROOT, 'shared')));
 app.use('/vendor/three', express.static(path.join(ROOT, 'node_modules/three/build')));
 app.use('/vendor/three-addons', express.static(path.join(ROOT, 'node_modules/three/examples/jsm')));
@@ -197,4 +201,7 @@ app.get('/api/status', (req, res) => {
   res.json({ online: clients.size, rooms: [...rooms.values()].filter((r) => r.openToPublic).map((r) => ({ map: r.map.id, mode: r.mode, players: r.humanCount() })) });
 });
 
-server.listen(PORT, process.env.FIRELINE_HOST || undefined, () => console.log(`Game server running at http://localhost:${PORT}`));
+server.listen(PORT, process.env.FIRELINE_HOST || undefined, () => {
+  console.log(`Game server running at http://localhost:${PORT}`);
+  files.ahead([...['index.html', 'js', ...['district', 'mapv2', 'port', 'props', 'fps', 'local', 'characters'].map((d) => 'models/' + d)].map((d) => at('public', d)), at('shared'), at('node_modules/three/build/three.module.js')]);
+});
