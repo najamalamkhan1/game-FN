@@ -1,16 +1,16 @@
 // Decal atlases for the abandoned, fought-over look (map v2). Each atlas is 2x2 variants of 512 px.
-//   node tools/mapv2/make_decals.mjs <kit_dir>   -> public/models/mapv2/decals/*.png
+//   node tools/mapv2/make_decals.mjs <kit_dir>   -> public/models/mapv2/decals/*.webp
 //
 // Most of them are MULTIPLY maps (white = no change): the game multiplies the ground or wall under them by
 // the texel, so the real photo texture shows through the oil, soot and cracks and they sit in the surface
-// instead of on it. spall.png is the one normal (alpha) decal: broken-out concrete whose hole shows the
+// instead of on it. spall.webp is the one normal (alpha) decal: broken-out concrete whose hole shows the
 // Poly Haven asphalt_02 photo (CC0) from <kit_dir>/_tex.
 import sharp from 'sharp';
 import { mkdirSync } from 'node:fs';
 
 const KIT = process.argv[2];
 if (!KIT) { console.error('usage: node tools/mapv2/make_decals.mjs <kit_dir>'); process.exit(1); }
-const OUT = 'public/models/mapv2/decals/';
+const OUT = 'public/models/mapv2/decals/', KEEP = { lossless: true, exact: true, effort: 6 }; // exact: colours stay where nothing shows
 mkdirSync(OUT, { recursive: true });
 const S = 1024, C = S / 2;
 
@@ -228,9 +228,9 @@ const wallcracks = mulAtlas((v, dark) => {
 });
 
 await Promise.all([
-  oil.png().toFile(OUT + 'oil.png'), soot.png().toFile(OUT + 'soot.png'), cracks.png().toFile(OUT + 'cracks.png'),
-  walls.png().toFile(OUT + 'walls.png'), wallcracks.png().toFile(OUT + 'wallcracks.png'),
-  sharp(Buffer.from(wear.buffer), { raw: { width: P, height: P, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + 'paintwear.png'),
-  sharp(Buffer.from(spall.buffer), { raw: { width: S, height: S, channels: 4 } }).png({ compressionLevel: 9 }).toFile(OUT + 'spall.png'),
+  oil.webp(KEEP).toFile(OUT + 'oil.webp'), soot.webp(KEEP).toFile(OUT + 'soot.webp'), cracks.webp(KEEP).toFile(OUT + 'cracks.webp'),
+  walls.webp(KEEP).toFile(OUT + 'walls.webp'), wallcracks.webp(KEEP).toFile(OUT + 'wallcracks.webp'),
+  sharp(Buffer.from(wear.buffer), { raw: { width: P, height: P, channels: 4 } }).webp(KEEP).toFile(OUT + 'paintwear.webp'),
+  sharp(Buffer.from(spall.buffer), { raw: { width: S, height: S, channels: 4 } }).webp(KEEP).toFile(OUT + 'spall.webp'),
 ]);
 console.log('decals written to', OUT);

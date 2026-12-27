@@ -10,7 +10,7 @@ const WORLD = `vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix
 // as masks, over the faded paint of a real container.
 const PAINT = { blue: 0x536069, green: 0x666f66, red: 0x774a41, orange: 0x9a6a48 };
 export function containerPaint(root) {
-  const rust = new THREE.TextureLoader().load('/models/mapv2/tex/rust_coarse_01_diff.jpg');
+  const rust = new THREE.TextureLoader().load('/models/mapv2/tex/rust_coarse_01_diff.webp');
   rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping; rust.anisotropy = 4;
   const done = new Map();
   root.traverse((o) => {

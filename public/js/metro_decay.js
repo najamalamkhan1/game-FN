@@ -240,7 +240,7 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
 // ---------------------------------------------------------------- the stairwells (lit, always shown)
 export function stairDecay(scene) {
   const loader = new THREE.TextureLoader();
-  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const cracks = [], streaks = [], graf = [], vines = [], spall = [], plants = [], floorMarks = [], chunks = [], grime = [], notches = [];
   for (const s of [-1, 1]) {
     // the side walls: x = 4 faces +x, x = 8 faces -x
@@ -341,7 +341,7 @@ export function stationDecay(station) {
   dice(495297425);
   station.updateMatrixWorld(true);
   const loader = new THREE.TextureLoader();
-  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const atlas = (name) => { const t = loader.load(`/models/mapv2/decals/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const rust = loader.load('/models/props/tanker_burnt.jpg'); rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping;
   const cars = [], structure = [];
   station.traverse((m) => {

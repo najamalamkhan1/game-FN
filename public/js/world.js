@@ -3,7 +3,7 @@ import { MAP_BOXES, MAP_HALF, SKY_COLOR } from '/shared/map.js';
 import * as T from './textures.js';
 
 function surface(name) {
-  const t=new THREE.TextureLoader().load('/models/district/'+name+'.jpg');
+  const t=new THREE.TextureLoader().load('/models/district/'+name+'.webp');
   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }

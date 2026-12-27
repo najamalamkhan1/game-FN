@@ -27,7 +27,7 @@ function meanOf(tex, out) {
 export function photo(name) {
   if (cache.has(name)) return cache.get(name);
   const mean = { value: new THREE.Vector3(0.5, 0.5, 0.5) };
-  const map = loader.load(`/models/mapv2/tex/${name}_diff.jpg`, (t) => meanOf(t, mean));
+  const map = loader.load(`/models/mapv2/tex/${name}_diff.webp`, (t) => meanOf(t, mean));
   map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 2; // 8 cost a tenth of a frame on laptop graphics
   const p = { map, mean };
   cache.set(name, p);
@@ -36,7 +36,7 @@ export function photo(name) {
 
 const bumpsOf = (name) => {
   const k = name + '_nor'; if (cache.has(k)) return cache.get(k);
-  const t = loader.load(`/models/mapv2/tex/${name}_nor_arm.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; cache.set(k, t); return t;
+  const t = loader.load(`/models/mapv2/tex/${name}_nor_arm.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; cache.set(k, t); return t;
 };
 export function photoDetail(mat, name, { scale = 0.6, amount = 0.8, tint = 0.25, only = '', relief = 0 } = {}) {
   const p = photo(name), bumps = relief ? bumpsOf(name) : null;

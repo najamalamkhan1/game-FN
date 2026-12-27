@@ -59,7 +59,7 @@ function smokeOnWall(mat, foot) { // MEAN: the photo's own (read as it is stored
 export function addDecay(scene, gltfCache, propRoot = scene) {
   const loader = new THREE.TextureLoader();
   const atlas = (name) => {
-    const t = loader.load(`/models/mapv2/decals/${name}.png`);
+    const t = loader.load(`/models/mapv2/decals/${name}.webp`);
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   };

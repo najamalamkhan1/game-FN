@@ -18,7 +18,7 @@ const HOLD = [30.35, -21.7, 39.2, 21.7];                // the inside of the wre
 const of = (type) => MAP_BOXES.filter((b) => b[6] === type);
 
 function materials() {
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), sheet = load('/models/district/worn_corrugated_iron.jpg');
+  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), sheet = load('/models/district/worn_corrugated_iron.webp');
   const M = {
     hall_cladding: wear(std({ map: sheet, color: 0xb9bdb6 }), { rust: 0.62, run: 0.8 }),
     roof_iron: wear(std({ map: sheet, color: 0x8a8b86, side: THREE.DoubleSide }), { rust: 0.75, run: 0.2 }),
@@ -224,7 +224,7 @@ function beyond(P) {
   for (const [x, z, w, d, h] of [[330, -120, 60, 220, 16], [345, 90, 50, 190, 24], [320, 260, 60, 160, 13]]) B('far_dark', x - w / 2, -2, z - d / 2, x + w / 2, h, z + d / 2);
 }
 function farMaterials() {
-  const sheet = load('/models/district/worn_corrugated_iron.jpg'), M = {}, m = (k, color, o, map) => { M[k] = wear(new THREE.MeshStandardMaterial({ color, map: map || null, roughness: 0.9 }), o); M[k].name = 'exterior_' + k; };
+  const sheet = load('/models/district/worn_corrugated_iron.webp'), M = {}, m = (k, color, o, map) => { M[k] = wear(new THREE.MeshStandardMaterial({ color, map: map || null, roughness: 0.9 }), o); M[k].name = 'exterior_' + k; };
   m('far_crane', 0x7d5a3a, { rust: 0.6, run: 0.6 }); m('far_box0', 0xb06a58, { rust: 0.45, run: 0.7 }, sheet); m('far_box1', 0x7f9099, { rust: 0.5, run: 0.7 }, sheet); m('far_box2', 0x909a86, { rust: 0.5, run: 0.7 }, sheet);
   m('far_hall', 0x9c9f9b, { rust: 0.35, run: 0.8 }, sheet); m('far_silo', 0x9a978d, { stone: true, run: 0.9 }); m('far_dark', 0x4b4a46, { stone: true, run: 0.3 }); m('far_hull', 0x3a3633, { rust: 0.75, run: 1, plates: [5, 1.6] });
   return M;

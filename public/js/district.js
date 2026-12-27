@@ -143,7 +143,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         o.renderOrder=.5; // transparent overlays on the ground keep one fixed order (paint .5, puddles .6, decals 1+): sorting by distance made them blink
         if(!m.map&&m.color.r>.3){ // road paint: worn away, chipped along cracks, dirt ground in (UVs are world metres)
-          const t=loader.load('/models/mapv2/decals/paintwear.png');
+          const t=loader.load('/models/mapv2/decals/paintwear.webp');
           t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(.25,.25);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
           Object.assign(m,{map:t,transparent:true,depthWrite:false});m.color.lerp(new THREE.Color(.5,.49,.45),.35).multiplyScalar(.7); // faded, dirty
           const pos=o.geometry.attributes.position,uv=new Float32Array(pos.count*2),v=new THREE.Vector3(); // the export drops UVs of untextured parts
