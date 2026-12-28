@@ -10,7 +10,7 @@ Still open:
 - Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
-  39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Not tried since with real players far away, nor through the tunnel. `BUNCH` lets a
+  39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
   changed page fire a few rounds at once or reload 0.2 s sooner: fine among friends, to be looked at before a public server.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
@@ -912,6 +912,7 @@ Measured on Medium, headless Chrome (about 2 s of it is Chrome's own start), old
 First download, counted by Chrome until a match runs: factory 62.8 -> 39.3 MB, port 30.7 -> 18.2 MB.
 - `server/files.js` sends code and models packed (brotli 5), 13.6 MB less in the factory; the page gets the same bytes. Files are packed beside the matches after the start
   (some seconds; until then they go out as they are) and kept in memory. A changed file is packed anew. What a browser has is not sent again (304), packed or not.
+  Cloudflare's tunnel asks for gzip only, whatever the browser can (found 2026-12-28: 51 MB came through it), so every file is packed as gzip too: 1 MB more than brotli.
 - Photos and decals are WebP (`node tools/mapv2/webp_photos.mjs <files>`), 10 MB less. Colours 88, bumps 92, decals without loss and with `exact`
   (colours stay where nothing shows, or edges turn dark). Pictures of the same places on High show no difference. Left as they are: the reliefs (WebP blurs them) and `daylight.png`.
 - `public/js/again.js`: a file that breaks on the way is asked for again, up to four times; before, one such file kept Play shut for good. If a part of the
