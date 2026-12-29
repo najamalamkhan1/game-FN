@@ -44,7 +44,6 @@ function grey(m) {
 
 async function props(root) {
   const L = await loadProps(PROPS); await lobbyStands();
-  L.dumpster?.scene.traverse((o) => { if (o.isMesh) o.material.color.setRGB(2.6, 3, 2.7); }); // the file's own is all but black
   for (const n of ['wooden_crate_01', 'old_military_crate']) L[n]?.scene.traverse((o) => { if (o.isMesh) grey(o.material); });
   const g = new THREE.Group(), fit = fitter(L, g); g.name = 'realProps'; root.add(g);
   placeBoxes(MAP_BOXES, L, fit, (b) => {

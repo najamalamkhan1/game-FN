@@ -71,6 +71,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, floods, match rules, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
 - `npm test` runs those three, `check_map port`, and `metro-test` and `test-district` (ways through the factory's metro and streets), one after the other (1 min).
+- After a change of props or of how they are fitted to their boxes: `node tools/check_gaps.mjs factory` and `port` (air between a player and what is drawn; prints a table, no pass or fail).
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

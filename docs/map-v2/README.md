@@ -16,6 +16,8 @@ Still open:
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
+- Where one stops before what is drawn ("Air before the props"): still up to 0.2 to 0.3 m at the factory's own walls and fences (their collision is on a
+  0.32 m grid), beside the truck cabs and the upper half of road barriers. The walls need new collision boxes, which is a gameplay change.
 
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
 Gameplay must stay exactly the same: `shared/map.js` (collision boxes, spawns) is not changed.
@@ -580,6 +582,17 @@ All levels also gained from `smallPieces()`: the 3600 crumbs of rubble and dirt 
 one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the shadow map still gets them all.
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
+
+### Air before the props (2026-12-29)
+
+User request: a gap between containers and the player. `node tools/check_gaps.mjs [factory|port]` (about 40 s) stands a player against every side
+of every collision box and measures how far the drawn surface is. Collision was not changed; the models were fitted to it:
+
+- Containers: the model's sides and doors lie 10 to 21 cm inside its frame, and the frame is what fills the box. `shallowSides()` in `prop_kit.js`
+  brings them out to 30 % of that depth: 20 cm of air became 4 to 7 cm. Long ones are two models; one could see through the slit between them, now they overlap a little.
+- Dumpsters: the file has them turned by 14 degrees, so they stood askew and too small. A flat lid, two posts and a label of the old plain
+  dumpster still hung over them (`district.js`): deleted. The factory's have the port's lighter colour (they were all but black).
+- Truck cabs 16 % wider (front wheels moved in), forklifts 1.3 m wide and 2.1 m high.
 
 ### Daylight, containers, windows (2026-12-22)
 

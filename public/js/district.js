@@ -28,12 +28,6 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   const steel=0x414344;
   for(const b of MAP_BOXES){
     const [x,y,z,X,Y,Z,type]=b;
-    if(type==='bin'){
-      detail(0x29302e,x+1.32,1.49,z+.75,2.76,.1,1.61);
-      for(let i=0;i<9;i++)detail(0x454941,x+.13+i*.295,1.56,z+.75,.06,.06,1.43);
-      for(const a of [x+.15,X-.15])detail(0x43443c,a,.7,z-.04,.11,1.38,.09);
-      detail(0xa39875,x+.6,1.04,z-.015,.61,.38,.035);
-    }
     if(type==='crate'){
       for(const a of [x+.07,X-.07])for(const b of [z-.025,Z+.025])detail(0x574734,a,Y/2,b,.11,Y,.05);
       for(const h of [.08,Y-.08]){
