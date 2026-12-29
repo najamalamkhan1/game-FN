@@ -9,6 +9,7 @@ Still open:
 
 - Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
+- What the rubble at the buildings costs in a match ("What fell off the buildings"): to be measured on mains power.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
   changed page fire a few rounds at once or reload 0.2 s sooner: fine among
@@ -1248,7 +1249,7 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 |---|---|---|
 | Crouched, still | 17 to 63 % | 99 to 100 % |
 | Crouched, walking | 0 % | 84 to 100 % |
-| Standing | 59 to 87 % | 94 to 100 % (firing 92 to 99) |
+| Standing | 59 to 87 % | 97 to 100 % (firing 96 to 99) |
 | Running ahead | 23 to 50 % | 100 % |
 | Running back or sideways | not measured | 83 to 100 % |
 
@@ -1260,7 +1261,8 @@ The straightening of 2026-12-29 (`TALL`) dealt only with neck and upper back, fo
 degrees over to the gun's side, the head 35 to 44 degrees, the hips stood beside the feet, the knees were bent (thighs 29 degrees forward).
 
 - `TALL` has two more numbers: how far back and head are turned upright sideways. While firing or reloading half of it, those clips hang over less.
-  The arms make up for it (`ARMS`), so the gun points where it did (up 6 to 10 degrees as before).
+  The arms make up for it (`ARMS`), so the gun points about where it did (up -1 to 5 degrees, before 8 to 9).
+- The last two turn the small of the back over the hips, standing only: recorded it leans back 6 to 9 degrees, now 1 to 4 ahead.
 - `node tools/hips.mjs` (was `lower_crouch.mjs`) also works on `anim_idle.glb`: hips up to 0.972 m and above the middle of the feet, legs worked out anew.
 - `SIZE`: upright, helmets reached 1.98 m, above the shot box's 1.84. Each fighter is a little smaller or bigger (0.94 to 1.02) so that all end at 1.84 or 1.85.
 - `MIDDLE` measured again; running back or to a side has its own (`aside`).
@@ -1279,8 +1281,8 @@ pallets and planks had blue and purple blotches from the model's picture, now we
 Drawn only: no collision, nothing above 0.46 m. A heap needs tall solid wall behind its whole length and open ground before it, so none lies in a door or on
 the metro's stairs. One mesh of heaps and one of pieces for each 32 m of ground, about 124,000 triangles in all.
 After a change here: `node tools/bake_shots.mjs factory` (shots meet the pieces too).
-Cost on Medium, shown and hidden in turn on one page at four places: +0.9, +3.5, -1.6 and -1.1 ms a frame, which is noise (the laptop ran on its battery, at half its usual
-frame rate, so a match with bots could not be compared that day).
+Cost: not known yet. Shown and hidden in turn at four places on Medium the frame stayed at 33 or 17 ms, but that is the screen's own beat and hides small costs; the match
+with bots could not be compared (laptop on its battery, at half its usual frame rate; the old version's run crashed). To do on mains power: `bench_match.mjs` and `OLD=356e42c`.
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 
