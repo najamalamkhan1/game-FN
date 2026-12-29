@@ -57,8 +57,8 @@ async function accounts() {
   ok('a damaged accounts file is kept', fs.readdirSync(s.dir).some((f) => f.includes('damaged') && fs.readFileSync(path.join(s.dir, f), 'utf8').includes('old_one')), fs.readdirSync(s.dir).join());
   // the host of a private room begins the match anew: what was played counts for the account all the same
   const { token } = await (await s.post('login', { name: 'checker', password: 'test-pass' })).json(), h = await page(s, token); h.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => h.got.spawn && h.got.snap);
-  await wait(1200); for (let i = 0; i < 2; i++) { h.send({ t: 'nade', kind: 'frag', yaw: 0, pitch: -1.5 }); await wait(900); } await until(() => h.got.snap.p.some((p) => p[0] === h.got.welcome.id && !(p[6] & 1)));
-  h.send({ t: 'restart' }); await wait(200); h.send({ t: 'restart' }); await wait(200); const me = await (await fetch(`http://127.0.0.1:${s.P}/api/me`, { headers: { 'x-token': token } })).json();
+  for (let i = 0; i < 40 && h.seen()[6] & 1; i++) { h.send({ t: 'nade', kind: 'frag', yaw: 0, pitch: -1.5 }); await wait(250); } // (too soon costs none)
+  h.send({ t: 'restart' }); h.send({ t: 'restart' }); let me; for (let i = 0; i < 50 && !me?.deaths; i++) { await wait(40); me = await (await fetch(`http://127.0.0.1:${s.P}/api/me`, { headers: { 'x-token': token } })).json(); }
   ok('a match begun anew keeps its kills and deaths, once', me.deaths === 1 && me.matches === 1, JSON.stringify(me));
   const twice = await Promise.all([1, 2].map(() => s.post('register', { name: 'same_name', password: 'test-pass' }))); ok('one name, asked for twice at once, is given once', twice.filter((r) => r.status === 200).length === 1, twice.map((r) => r.status).join());
   for (let i = 0; i < 25; i++) await s.post('login', { name: 'nobody_x', password: 'x' }, { 'cf-connecting-ip': '203.0.113.1' });

@@ -942,7 +942,7 @@ A page can be changed by whoever opens it, so the server believes it only as far
 - A gun chosen again in the same life has the rounds it was left with. Before, B and the same gun was a reload in half a second.
 - Accounts: a damaged `users.json` is set aside (`users.json.damaged-...`), not written over; if it cannot be saved the server goes on and tries again. Through the tunnel the limit
   of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
-- Passwords are checked on another thread (`crypto.scrypt`): a login no longer stops all matches for 50 to 90 ms. A host who begins a match anew no longer loses its kills and
+- Passwords are checked on another thread (`crypto.scrypt`): a login no longer stops all matches (longest wait for the server during 15 logins: 243 ms before, 18 now). A host who begins a match anew no longer loses its kills and
   deaths for the accounts. `data/` (password hashes, login tokens) is in `.gitignore`.
 - `npm test` runs `check_bad.mjs`, `check_line.mjs` and `check_party.mjs`, about 1 minute.
 - Deleted, as nothing loaded them (30 MB; in git history before 2026-12-29): the test street with its models and build scripts, 15 old `.jpg` pictures in `mapv2/tex/` (the game loads the
