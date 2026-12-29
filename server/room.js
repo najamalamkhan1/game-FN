@@ -522,10 +522,10 @@ export class Room {
         if (d > 85 || d >= bestD) continue;
         const ang = Math.abs(angleDiff(Math.atan2(-dx, -dz), p.yaw));
         if (d > 18 && ang > 1.3) continue; // outside field of view
-        const qy = q.body.y + (q.body.crouch ? 0.8 : 1.2);
-        if (!hasLineOfSight(this.map.shots, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
-        if (this.smokeBlocks(b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
-        best = q; bestD = d;
+        const sees = (h) => hasLineOfSight(this.map.shots, b.x, eye, b.z, q.body.x, q.body.y + h, q.body.z) && !this.smokeBlocks(b.x, eye, b.z, q.body.x, q.body.y + h, q.body.z);
+        const body = sees(q.body.crouch ? 0.8 : 1.2);
+        if (!body && !(q.body.crouch && sees(PLAYER.crouchEye))) continue; // (who looks and shoots over low cover can be seen there)
+        best = q; bestD = d; ai.headOnly = !body;
       }
       if (best && ai.target !== best.id) ai.react = t + 0.3 + Math.random() * 0.45;
       ai.target = best ? best.id : null;
@@ -537,7 +537,7 @@ export class Room {
     if (target && target.alive) {
       const dx = target.body.x - b.x, dz = target.body.z - b.z;
       const dist = Math.hypot(dx, dz);
-      const aimY = target.body.y + (target.body.crouch ? 0.75 : 1.25) + (Math.random() < 0.15 ? 0.4 : 0);
+      const aimY = target.body.y + (!target.body.crouch ? 1.25 : ai.headOnly ? 1.15 : 0.75) + (Math.random() < 0.15 && !ai.headOnly ? 0.4 : 0);
       const wantYaw = Math.atan2(-dx, -dz);
       const wantPitch = Math.atan2(aimY - eye, dist);
       const turn = 7 * DT;

@@ -71,7 +71,7 @@ export const PLAYER = {
   crouchHeight: 1.15, // what fits below something
   crouchTop: 1.36,    // what a shot hits: as high as a crouched fighter is drawn
   eye: 1.62,
-  crouchEye: 1.0,
+  crouchEye: 1.18,    // as far below the top of the head as standing
   radius: 0.32,
 };
 

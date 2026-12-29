@@ -19,8 +19,6 @@ Still open:
 - Where one stops before what is drawn ("Air before the props"): 0.13 to 0.15 m at the factory's walls (grid of 0.16 m now), still 0.2 to 0.5 m beside
   truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they have boxes of their own ("Boxes for shots").
 - Fighters running back or sideways still use the recorded clips with bent knees ("The run, and boots on the ground").
-- A crouched player looks from 1.0 m (`crouchEye`), but the head is drawn, and hit, up to 1.4 m. Behind cover 1.0 to 1.35 m high (concrete blocks,
-  barriers) one is hit in the head without seeing over it. A higher eye would even that out: a change of gameplay, ask first.
 - A small third map: only an idea so far, `docs/naya-map-idea.md`.
 
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
@@ -1222,6 +1220,9 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 ### The head where shots hit it (2026-12-29, asked for by the user)
 
 - Shots: a crouched fighter's boxes now end at 1.40 m (`crouchTop` 1.36 in `shared/weapons.js`, plus 0.04), not 1.19. `crouchHeight` 1.15, what one fits below, is as before.
+- A crouched player looks and shoots from 1.18 m (`crouchEye`), not 1.0: as far below the top of the head as standing. Of 129 places behind cover 0.98 to 1.15 m
+  high on both maps, one now sees an enemy 8 m away over it in 86, before in 2. No place on either map has a ceiling between 1.15 and 1.4 m (it would cut the view).
+- Bots look for a crouched player at 0.8 m, and now also at the eye, and then aim at the head (`headOnly` in `server/room.js`): who shoots over cover can be shot at.
 - Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/lower_crouch.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
 - Drawn: behind a rifle the head is right of the middle and ahead of it. `MIDDLE` in `characterModels.js` moves the whole fighter so that the head is in the middle.
 - Head box and outfit belong together: after a change of posture, clip or outfit measure again how much of the drawn head is inside.
