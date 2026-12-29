@@ -10,7 +10,7 @@
 import { noiseLookup } from './noise_tex.js';
 import * as THREE from 'three';
 import { photoDetail } from './photo_tex.js';
-import { stationUni, STATION_GLSL, inWell } from './station_light.js';
+import { stationUni, STATION_GLSL, inWell, LAMP } from './station_light.js';
 
 let seed = 91;
 // Station and factory are dressed when their models arrive, in either order: each starts its dice at a number of its own,
@@ -391,6 +391,7 @@ export function stationDecay(station) {
   planes(g, graf, new THREE.MeshBasicMaterial({ map: graffitiAtlas(), color: tint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 4, 2, 'mstation_graffiti', 5);
   planes(g, vines, new THREE.MeshBasicMaterial({ map: vineTexture(), color: tint, alphaTest: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 1, 1, 'mstation_vines', 6);
   tufts(g, plants, new THREE.MeshBasicMaterial({ map: plantAtlas(), color: tint, alphaTest: 0.4, side: THREE.DoubleSide }), 'mstation_weeds');
+  emergencyLamps(g);
   const light = flickerTube(g, (trainX + wallX) / 2 + 0.4, -6.5);
   station.traverse((m) => { if (m.isMesh) for (const mat of [].concat(m.material)) if (!mat.userData.lit && mat.blending === THREE.NormalBlending) darkStation(mat, light); }); // multiply decals darken what is under them already
 }
@@ -418,10 +419,17 @@ function brokenFloor(mat) {
   mat.customProgramCacheKey = () => 'station_floor_broken';
 }
 
-// The power is long gone but for one circuit: one fluorescent tube over the platform still stutters on and off,
+// The power is long gone but for the emergency lamps and one circuit: one fluorescent tube over the platform still stutters on and off,
 // hanging askew where one of its chains has snapped. Everything else is dark. The station is drawn unlit from its
 // baked texture, so the darkness and the tube's light are worked out in its shaders (darkStation): a faint
 // ambient, and the tube's light falling off with distance from the tube.
+// the emergency lamps: a grimy glass in a steel tray under the ceiling, five along the platform
+function emergencyLamps(g) {
+  const part = (w, h, l, y, color) => { const mat = new THREE.MeshBasicMaterial({ color }); mat.userData.lit = true;
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, l), mat, 5), at = new THREE.Matrix4(); for (let i = 0; i < 5; i++) m.setMatrixAt(i, at.makeTranslation(LAMP.x, y, (i - 2) * LAMP.step)); m.frustumCulled = false; g.add(m); };
+  part(0.17, 0.07, 0.62, LAMP.y + 0.08, 0x1c1a17); part(0.11, 0.06, 0.52, LAMP.y + 0.03, 0xffdf9e);
+}
+
 function flickerTube(g, x, z) {
   const ceil = -1.9, a = new THREE.Vector3(x - 0.08, -2.3, z - 0.6), b = new THREE.Vector3(x + 0.08, -2.95, z + 0.6); // one end dropped
   const uni = stationUni; uni.tubeA.value.copy(a); uni.tubeB.value.copy(b); uni.tubeI.value = 1;

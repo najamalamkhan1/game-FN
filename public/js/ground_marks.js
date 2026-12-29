@@ -32,18 +32,37 @@ void main() {`).replace('#include <map_fragment>', `
     vec2 at = vMapUv + s * (1.0 - 0.6 * wall);
     float shade = 1.0 - smoothstep(0.35, 0.65, hoIn(at + l * (1.0 - 0.5 * wall), c));
     vec3 ph = texture2D(hoMap, vHoW.xz * 1.7 + s * 6.0).rgb / max(dot(hoMean, vec3(0.3, 0.59, 0.11)), 0.02); float g = dot(ph, vec3(0.3, 0.59, 0.11));
-    vec3 bed = mix(vec3(g), ph, 0.15) * (0.25 + 0.75 * g) * vec3(0.092, 0.09, 0.08);
-    bed = mix(bed, mix(vec3(0.1, 0.095, 0.088), vec3(0.045), top) * (0.6 + 0.4 * g), wall);
+    vec3 bed = mix(vec3(g), ph, 0.15) * (0.25 + 0.75 * g) * vec3(0.17, 0.163, 0.146);
+    bed = mix(bed, mix(vec3(0.16, 0.152, 0.14), vec3(0.085), top) * (0.6 + 0.4 * g), wall);
     bed *= 1.0 - 0.6 * shade;
     hoWater = vHoRain * smoothstep(0.55, 0.8, low) * smoothstep(0.75, 0.95, a);
     bed *= 1.0 - 0.62 * hoWater;
-    diffuseColor.rgb = mix(vec3(0.05), bed, smoothstep(0.3, 0.55, a));                                       // a crumbled dark lip
+    diffuseColor.rgb = mix(vec3(0.1, 0.097, 0.09), bed, smoothstep(0.3, 0.55, a));                           // a crumbled lip
     diffuseColor.a = smoothstep(0.22, 0.42, a); }`)
       .replace('#include <opaque_fragment>', `if (hoWater > 0.0) { vec3 e = normalize(cameraPosition - vHoW); float f = 1.0 - e.y; f *= f * f * f;           // still water: the sky, or near the horizon the walls
     outgoingLight = mix(outgoingLight, mix(vec3(0.12, 0.1, 0.09), vec3(0.42, 0.5, 0.6), smoothstep(0.1, 0.35, e.y)), hoWater * (0.06 + 0.8 * f)); }
 #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'decay_pothole';
+}
+// A piece knocked out of a brick wall: the picture gives the outline, frayed along the courses; inside stands the wall's rough
+// core, lighter than soot, its upper edge throwing a soft shadow. (The picture's own dark filling looked like a black hole.)
+export function knockedOut(mat) {
+  const core = photo('concrete_debris');
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.koMap = { value: core.map }; sh.uniforms.koMean = core.mean;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vKoW;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n  vKoW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D koMap; uniform vec3 koMean; varying vec3 vKoW;
+float koIn(vec2 uv, vec2 c) { return texture2D(map, clamp(uv, c + 0.004, c + 0.496)).a; }
+void main() {`).replace('#include <map_fragment>', `
+  { vec2 c = floor(vMapUv * 2.0) * 0.5, at = vec2(vKoW.x + vKoW.z, vKoW.y);
+    vec3 ph = texture2D(koMap, at * 0.9).rgb / max(dot(koMean, vec3(0.3, 0.59, 0.11)), 0.02); float g = dot(ph, vec3(0.3, 0.59, 0.11));
+    vec2 fray = vec2(g - 1.0, 0.0) * 0.02; float a = koIn(vMapUv + fray, c), over = koIn(vMapUv + fray + vec2(0.0, 0.035), c), under = koIn(vMapUv + fray - vec2(0.0, 0.02), c);
+    vec3 rough = mix(vec3(g), ph, 0.4) * (0.45 + 0.55 * g) * vec3(0.26, 0.2, 0.165);
+    rough *= mix(0.42, 1.0, smoothstep(0.2, 0.9, over)) * mix(1.35, 1.0, smoothstep(0.3, 0.8, under));   // shadow under the upper edge, light on the lower one
+    diffuseColor.rgb = rough; diffuseColor.a = smoothstep(0.3, 0.5, a); }`);
+  };
+  mat.customProgramCacheKey = () => 'decay_knocked_out';
 }
 // Soot and oil lie between the stones, not over them like spray paint: the asphalt's own photo breaks them up.
 export let grain;

@@ -135,8 +135,8 @@ export function makeCharacter(fighter,skin='default') {
   const death = act('death', true);
   const c = {
     mixer, lower, upper, death, inner, bands, fingers,
-    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, armsUp: 1, feet: null, turned: new Map(),
-    hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'),
+    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, armsUp: 1, feet: null, turned: new Map(),
+    hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'), throat: findBone(inner, 'Neck'),
     arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
     rightHand: findBone(inner, 'RightHand'),
     leftHand: findBone(inner, 'LeftHand'),
@@ -218,13 +218,20 @@ function onChest(c, bone, ...by) { // a bone some way above the chest
   at.copy(chest); const between = []; for (let b = bone.parent; b && b !== c.back[2]; b = b.parent) between.unshift(b);
   for (const b of between) at.multiply(b.quaternion); turnBone(c, bone, ...by);
 }
+// The recorded movements hold the rifle hunched: shoulders round, the head pushed forward and down. A trained soldier stands tall
+// behind the gun, chin up. How far [the back, the neck] are straightened, standing, running and crouching; the arms give the back's
+// part back, so the gun stays level.
+const TALL = { stand: [0.04, 0.3], run: [0.02, 0.3], crouch: [0.16, 0.3] };
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
   c.hip += ((alive ? c.hipTo : 0) - c.hip) * k;
   c.look += ((alive ? Math.max(-1.2, Math.min(1.2, state.pitch || 0)) : 0) - c.look) * (state.fresh ? 1 : 1 - Math.exp(-dt * 20));
   c.armsUp += ((alive && !reloading ? 1 : 0.3) - c.armsUp) * k;
   const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
-  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01) return;
+  const tall = window.__tall ?? TALL;
+  const want = !alive ? [0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
+  c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k;
+  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003) return;
   model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face);
   let by = 0;
   if (calm >= 0.01) { // running sways and turns the chest, and the gun with it: held nearly as when standing, or it points past the target
@@ -234,10 +241,11 @@ function lean(model, c, state) {
   }
   at.copy(base); turnBone(c, hips, [UP, c.hip]);
   // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
-  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i]]));
+  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i]]));
   chest.copy(at);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4]);
-  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp]);
+  onChest(c, c.throat, [RIGHT, c.chin]);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + c.chin * 0.5]);
+  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp - c.tall]);
 }
 
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vK = new THREE.Vector3();

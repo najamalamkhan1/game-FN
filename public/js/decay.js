@@ -8,7 +8,7 @@
 // Oil, cracks, soot and wall marks are MULTIPLY decals (public/models/mapv2/decals, made by
 // tools/mapv2/make_decals.mjs): they darken the real texture under them instead of covering it.
 import * as THREE from 'three';
-import { grain, intoTheGrain, multiply, potholes } from './ground_marks.js';
+import { grain, intoTheGrain, multiply, potholes, knockedOut } from './ground_marks.js';
 import { MAP_BOXES } from '/shared/map.js';
 import { lyingDrums } from './prop_kit.js';
 
@@ -175,6 +175,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
 
   if (wallSpall.length) { // knocked-out brickwork: the hole shows the rough core (spall atlas, alpha)
     const mat = new THREE.MeshLambertMaterial({ map: atlas('spall'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    knockedOut(mat);
     for (let v = 0; v < 4; v++) {
       const items = wallSpall.filter((_, i) => i % 4 === v); if (!items.length) continue;
       const mesh = new THREE.InstancedMesh(cell(new THREE.PlaneGeometry(1, 1), v), mat, items.length);

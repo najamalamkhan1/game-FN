@@ -31,7 +31,7 @@ const CRATER = `
       float r = 0.3 + 0.35 * fh(cc + 6.0), wob = (fn(q * 3.1 + cc) - 0.5) * 0.7 + (fn(q * 11.0 + cc) - 0.5) * 0.3, k = length(q) / r + wob;
       float lip = length(q + vec2(0.0, 0.08)) / r + wob;                                        // the same outline, 8 cm lower: the shadow under the upper lip
       float core = fn(q * 17.0) * 0.6 + fn(q * 41.0 + 3.0) * 0.4;
-      if (k < 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(base, vec3(0.3, 0.59, 0.11))), 0.5) * vec3(1.05, 1.0, 0.92) * mix(0.22, 0.75, core) * (lip > 1.0 ? 0.4 : 1.0);
+      if (k < 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(base, vec3(0.3, 0.59, 0.11))), 0.5) * vec3(1.05, 1.0, 0.92) * mix(0.5, 0.95, core) * (0.62 + 0.38 * smoothstep(0.0, 0.45, 1.0 - lip)) * mix(0.8, 1.0, smoothstep(0.0, 0.12, 1.0 - k));  // (a soft shadow: a thin dark line reads as drawn)
       else diffuseColor.rgb *= 1.0 - (0.45 * (1.0 - smoothstep(1.0, 2.4, k)) * (0.5 + 0.5 * core)) * e.x * e.y;
     } }`;
 

@@ -94,6 +94,11 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
         if(mat.map && !mat.transparent && !mat.emissiveMap){
           m.material=new THREE.MeshLambertMaterial({name:mat.name,map:mat.map,color:mat.color,side:mat.side,
             alphaTest:mat.alphaTest,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+          if(name==='hall'){ // its iron and chains were painted black: a shot at them was not seen
+            m.material.onBeforeCompile=(sh)=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  { float l=dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb=mix(diffuseColor.rgb,(diffuseColor.rgb+vec3(.02,.016,.012))*1.9+vec3(.035,.028,.022),1.0-smoothstep(.03,.16,l)); }`);};
+            m.material.customProgramCacheKey=()=>'hall_lifted';
+          }
         }
       }
     });
