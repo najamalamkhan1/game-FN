@@ -14,6 +14,7 @@ import { DRUMS, far, footMap, scatter } from './port_decay.js';
 import { sea, wear } from './port_wear.js';
 
 export const menuView = { round: 52, height: 22, at: [4, 2, 0] };
+export const lobby = { fov: 46, pitch: -.035, spots: [[0, 5.2, .35], [-1.75, 6.1, .55], [1.8, 6.1, -.2]] }; // where /images/lobby/ was taken and who stands where (menuShowcase.js)
 export const hides = /^(cont_|warehouse|boundary|hull)/;
 
 const PROPS = ['container', 'dumpster', 'concrete_road_barrier', 'Barrel_01', 'barrel_03', 'wooden_crate_01', 'old_military_crate', 'pallet', 'old_tyre'];

@@ -10,6 +10,9 @@ export const TICK = 20;
 const DT = 1 / TICK;
 const MAX_PLAYERS = 10;
 const MATCH_TIME = 6 * 60;
+const READY_WAIT = 20; // seconds: after the first one wants to play on, the others have this long to say so too
+const END_WAIT = 180; // seconds: nobody wants to: everybody back to the lobby
+const LEFT_WAIT = 20; // seconds a team may be gone (a reload, a broken line) before the match is over
 const SCORE_LIMIT = { tdm: 60, ffa: 30 };
 const INTERP_DELAY = 0.12; // as DELAY in public/js/others_motion.js
 const REWIND = 0.5; // seconds: a shot is judged by what the shooter saw, but never by something older. Enough for a ping of 350 ms
@@ -26,7 +29,9 @@ const r2 = (v) => Math.round(v * 100) / 100;
 let nextEntityId = 1;
 
 export class Room {
-  constructor({ code, map, mode, isPrivate, hostId, botCount }) {
+  // humansOnly: friends came as a team, so no bots; it begins once there is somebody to play against. toLobby(id): takes a player out
+  constructor({ code, map, mode, isPrivate, hostId, botCount, humansOnly, toLobby }) {
+    this.humansOnly = !!humansOnly; this.toLobby = toLobby || ((id) => this.removePlayer(id));
     this.code = code;
     this.map = map; this.nav = navOf(map);
     this.mode = mode === 'ffa' ? 'ffa' : 'tdm';
@@ -37,10 +42,10 @@ export class Room {
     this.nades = [];
     this.smokes = [];
     this.teamScore = { A: 0, B: 0 };
-    this.targetBots = isPrivate ? (botCount ?? 4) : MAX_PLAYERS;
-    this.state = 'playing';
+    this.targetBots = isPrivate ? (botCount ?? 4) : humansOnly ? 0 : MAX_PLAYERS;
+    this.state = humansOnly ? 'waiting' : 'playing'; // waiting (for opponents) -> playing -> ended -> playing, when the players want to
     this.endsAt = now() + MATCH_TIME;
-    this.restartAt = 0;
+    this.restartAt = 0; this.leftAt = 0;
     this.emptySince = now();
     this.rosterDirty = true;
     this.lastRosterAt = 0;
@@ -73,6 +78,7 @@ export class Room {
     this.spawn(p);
     this.rosterDirty = true;
     this.send(p, { t: 'joined', room: this.info(), you: { id: p.id, team: p.team } });
+    if (this.state === 'ended') this.again(p); // came in between two matches: is ready for the next one
     this.broadcast({ t: 'chat', from: null, text: `${p.name} joined the match` }, p.id);
     return p;
   }
@@ -91,6 +97,7 @@ export class Room {
       }
       if (this.humanCount() === 0) this.emptySince = now();
       this.balanceBots();
+      if (this.state === 'ended') this.tellReady();
     }
     this.rosterDirty = true;
   }
@@ -175,7 +182,7 @@ export class Room {
     p.body = makeBody(best[0] + (Math.random() - 0.5), 0, best[1] + (Math.random() - 0.5));
     p.yaw = this.fought ? lookFrom(this.map, best) : this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
     p.pitch = 0;
-    p.hp = PLAYER.maxHp; p.alive = true; p.spawnedAt = now(); p.lastDamage = 0;
+    p.lastDamage = p.keepHp ? now() : 0; p.hp = p.keepHp || PLAYER.maxHp; p.keepHp = 0; p.alive = true; p.spawnedAt = now();
     p.mags = { [p.primary]: WEAPONS[p.primary].mag, pistol: WEAPONS.pistol.mag };
     p.weapon = p.primary; p.reloadUntil = 0; p.nextFireAt = 0;
     p.frags = GRENADES.frag.perLife; p.smokes = GRENADES.smoke.perLife;
@@ -203,6 +210,9 @@ export class Room {
       case 'nade': return this.onNade(p, m);
       case 'chat': {
         const text = String(m.text || '').slice(0, 120).trim();
+        p.said = (p.said || []).filter((at) => t - at < 6);
+        if (text && p.said.length >= 5) return this.send(p, { t: 'toast', text: 'You are writing too fast' });
+        if (text) p.said.push(t);
         if (text) this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
         return;
       }
@@ -210,7 +220,8 @@ export class Room {
         if (this.mode !== 'tdm') return;
         const to = p.team === 'A' ? 'B' : 'A';
         if (this.teamCount(to, true) >= 5) return this.send(p, { t: 'toast', text: 'That team is full' });
-        p.team = to;
+        if (this.state === 'ended') return;
+        p.team = to; p.keepHp = p.alive ? Math.max(1, Math.round(p.hp)) : 0; // changing sides heals nobody
         this.balanceBots();
         this.kill(p, null, 'switch', false, true);
         this.rosterDirty = true;
@@ -222,6 +233,7 @@ export class Room {
         this.balanceBots(); this.broadcastInfo();
         return;
       }
+      case 'again': return this.again(p);
       case 'open': {
         if (!this.isPrivate || p.id !== this.hostId) return;
         this.openToPublic = !!m.value; this.broadcastInfo();
@@ -302,7 +314,7 @@ export class Room {
   }
 
   onShoot(p, m) {
-    if (!p.alive || this.state !== 'playing') return;
+    if (!p.alive || this.state === 'ended') return;
     const w = WEAPONS[m.weapon];
     if (!w || (m.weapon !== p.primary && m.weapon !== 'pistol')) return;
     if (p.weapon !== m.weapon) this.onSwitch(p, m.weapon);
@@ -411,7 +423,7 @@ export class Room {
 
   // ---------- grenades ----------
   onNade(p, m) {
-    if (!p.alive || this.state !== 'playing') return;
+    if (!p.alive || this.state === 'ended') return;
     const kind = m.kind === 'smoke' ? 'smoke' : 'frag';
     const t = now();
     if (t < p.nextNadeAt) return;
@@ -620,25 +632,39 @@ export class Room {
   // ---------- match flow ----------
   checkWin() {
     if (this.state !== 'playing') return;
+    const gone = this.humansOnly && !this.opponents(); this.leftAt = gone ? this.leftAt || now() : 0; // the other side has left
     const lim = SCORE_LIMIT[this.mode];
-    let over = now() >= this.endsAt;
+    let over = now() >= this.endsAt || (gone && now() - this.leftAt > LEFT_WAIT);
     if (this.mode === 'tdm' && (this.teamScore.A >= lim || this.teamScore.B >= lim)) over = true;
     if (this.mode === 'ffa') for (const p of this.players.values()) if (p.kills >= lim) over = true;
     if (!over) return;
     this.state = 'ended';
-    this.restartAt = now() + 12;
+    this.restartAt = 0; this.endedAt = now(); for (const p of this.players.values()) p.ready = false;
     let winner;
-    if (this.mode === 'tdm') winner = this.teamScore.A === this.teamScore.B ? 'draw' : (this.teamScore.A > this.teamScore.B ? 'A' : 'B');
+    if (this.mode === 'tdm') winner = gone ? [...this.players.values()].find((p) => !p.bot)?.team || 'draw' : this.teamScore.A === this.teamScore.B ? 'draw' : (this.teamScore.A > this.teamScore.B ? 'A' : 'B');
     else {
-      const top = [...this.players.values()].sort((a, b) => b.score - a.score)[0];
+      const top = [...this.players.values()].sort((a, b) => b.kills - a.kills || b.score - a.score)[0]; // the first to 30 kills has won, whatever points others have
       winner = top ? top.id : null;
     }
     for (const p of this.players.values()) if (!p.bot && p.accountKey) { addStats(p.accountKey, p.kills, p.deaths); p.statsSaved = true; }
-    this.broadcast({ t: 'matchEnd', winner, teamScore: this.teamScore, roster: this.roster(), restartIn: 12 });
+    this.broadcast({ t: 'matchEnd', winner, teamScore: this.teamScore, roster: this.roster(), left: gone });
+  }
+
+  // is there somebody to play against?
+  opponents() { return this.mode === 'ffa' ? this.humanCount() > 1 : this.teamCount('A', true) > 0 && this.teamCount('B', true) > 0; }
+  // the next match begins when the players want it, never by itself
+  again(p) {
+    if (this.state !== 'ended' || p.ready) return;
+    p.ready = true; this.restartAt ||= now() + READY_WAIT; this.tellReady();
+  }
+  tellReady() {
+    const all = [...this.players.values()].filter((p) => !p.bot), n = all.filter((p) => p.ready).length;
+    if (n && n === all.length) return this.restartMatch();
+    this.broadcast({ t: 'ready', n, of: all.length, left: this.restartAt ? Math.max(0, Math.ceil(this.restartAt - now())) : 0 });
   }
 
   restartMatch() {
-    this.state = 'playing';
+    this.state = this.humansOnly && !this.opponents() ? 'waiting' : 'playing'; this.leftAt = 0;
     this.endsAt = now() + MATCH_TIME;
     this.teamScore = { A: 0, B: 0 };
     this.nades = []; this.smokes = [];
@@ -663,13 +689,17 @@ export class Room {
 
   tick() {
     const t = now();
-    if (this.state === 'ended' && t >= this.restartAt) this.restartMatch();
+    if (this.state === 'waiting') { this.endsAt = t + MATCH_TIME; if (this.opponents()) this.restartMatch(); }
+    if (this.state === 'ended' && (this.restartAt ? t >= this.restartAt : t - this.endedAt > END_WAIT)) { // who has not answered goes to the lobby, the others play
+      for (const p of [...this.players.values()]) if (!p.bot && !p.ready) this.toLobby(p.id);
+      if (this.state === 'ended' && this.humanCount()) this.restartMatch();
+    }
     if (this.state === 'playing') this.checkWin();
     this.finishReloads();
 
     for (const p of this.players.values()) {
       if (!p.alive) {
-        if (t >= p.respawnAt && this.state === 'playing') { this.spawn(p); this.rosterDirty = true; }
+        if (t >= p.respawnAt && this.state !== 'ended') { this.spawn(p); this.rosterDirty = true; }
         continue;
       }
       if (p.bot) this.botThink(p, t);

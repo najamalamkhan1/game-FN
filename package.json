@@ -6,7 +6,7 @@
   "description": "Browser multiplayer FPS - 5v5 / FFA, two maps, grenades, bots, private rooms",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node tools/check_bad.mjs && node tools/check_line.mjs && node tools/check_party.mjs"
+    "test": "node tools/check_match.mjs && node tools/check_bad.mjs && node tools/check_line.mjs && node tools/check_party.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -1,7 +1,7 @@
 # FIRELINE
 
-Browser mein chalne wala multiplayer FPS: Team 5v5 ya Free for all, 10 players tak, khaali jagah bots bharte hain. Private rooms, party, grenades
-aur smoke. Match 6 minute ka hota hai.
+Browser mein chalne wala multiplayer FPS: Team 5v5 ya Free for all, 10 players tak. Akele khelein to baqi jagah bots hote hain; doston ki team ke sath sirf asli players milte hain, bots nahi. Private rooms, party, grenades
+aur smoke. Match 6 minute ka hota hai, agla tab shuru hota hai jab players Play again dabayein.
 
 Do maps hain, lobby mein chune jate hain:
 

@@ -5,6 +5,7 @@
 //   buildWorld(scene, renderer)  at once: the sun (a DirectionalLight with shadows). Returns { ready, update(cameraPosition), unseen };
 //                                ready: resolves when everything is in the scene
 //   menuView                     the picture behind the lobby: { round, height, at: [x, y, z] }, metres
+//   lobby                        optional: the camera of /images/lobby/<id>.webp and where the party stands in it (menuShowcase.js)
 //   hides                        which boxes may hide a whole fighter: a RegExp for their type (they stand on the street, 2.5 m or taller)
 //   dressFighter(model)          optional: what this map's light does to fighters, once per model
 // A map's modules may not import this file, nor effects.js, which does: they would wait for each other for ever.

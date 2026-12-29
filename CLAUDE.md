@@ -47,6 +47,10 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |
 | What the page downloads: files sent packed, a broken download asked for again, photos as WebP (README, "Over the internet") | `server/files.js`, `public/js/again.js`, `tools/mapv2/webp_photos.mjs` |
+| Interface (new on 2026-12-29): one stylesheet in `rem` (1rem = a 108th of the window's height), colours at its top. On the left always *our* team in blue, on the right the enemy in red, as the armbands; the line between them is the front (`showScore`) | `public/index.html`, `public/style.css`, menu/HUD/end in `main.js` |
+| The lobby: the party stands in a picture taken in the game (`images/lobby/<map>.webp`), its camera and places are `lobby` in the map's World file. Retake the picture when that corner of the map changes | `public/js/menuShowcase.js`, `factoryWorld.js`, `portWorld.js` |
+| The logo's film while the page loads, once per visit (`?nointro=1` leaves it out) | `public/js/intro.js`, `public/video/` |
+| Which fighter friends see in the lobby (`look`) | `server/parties.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |
@@ -70,7 +74,8 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - After a change of shots, ping or messages (`server/room.js`): `node tools/check_line.mjs` (shots over good and bad lines, 10 s).
 - After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
-- `npm test` runs `check_bad`, `check_line` and `check_party` one after the other (1 min).
+- After a change of bots, the course of a match or who meets whom (`server/room.js`, `server/index.js`): `node tools/check_match.mjs` (45 s). The rules, the user's own: alone you play with bots; friends who come as a team never meet bots (the match waits for another team); the next match begins only when the players press Play again.
+- `npm test` runs `check_match`, `check_bad`, `check_line` and `check_party` one after the other (2 min).
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

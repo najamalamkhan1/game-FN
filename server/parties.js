@@ -4,6 +4,8 @@
 // connection: the seat, with its name and the lead, is then held for a while, and the page takes it back with the key it was
 // given (hello: seat). Who comes back on another connection has another id; `sit` puts it everywhere the old one stood.
 import { randomBytes } from 'node:crypto';
+import { FIGHTERS, PRIMARIES } from '../shared/weapons.js';
+import { validSkin } from '../shared/skins.js';
 
 const PARTY_MAX = 3;
 export const MOVING = 4001; // the page closes with this code when it goes to another map (main.js: changeMap)
@@ -19,10 +21,10 @@ const leaderOf = (party) => party.members.find((s) => s.id === party.leaderId);
 
 export function createParties({ newCode, isOpen, freeGuest }) {
   const tell = (party) => {
-    const map = leaderOf(party)?.map, msg = { t: 'party', code: party.code, leaderId: party.leaderId, map: isOpen(map) ? map : null, members: party.members.map((s) => ({ id: s.id, name: s.name, away: !s.client })) };
+    const map = leaderOf(party)?.map, msg = { t: 'party', code: party.code, leaderId: party.leaderId, map: isOpen(map) ? map : null, members: party.members.map((s) => ({ id: s.id, name: s.name, ...s.look, away: !s.client })) };
     for (const s of party.members) sendTo(s.client, { ...msg, seat: s.key });
   };
-  const sit = (c, party) => { const s = { key: randomBytes(16).toString('hex'), id: c.id, name: c.name, guestN: c.guestN, map: c.map, client: c, party, timer: 0, due: null }; party.members.push(s); seats.set(s.key, s); c.party = party; };
+  const sit = (c, party) => { const s = { key: randomBytes(16).toString('hex'), id: c.id, name: c.name, look: c.look, guestN: c.guestN, map: c.map, client: c, party, timer: 0, due: null }; party.members.push(s); seats.set(s.key, s); c.party = party; };
   const remove = (s) => {
     const party = s.party; clearTimeout(s.timer); seats.delete(s.key); party.members = party.members.filter((x) => x !== s);
     if (s.client) { s.client.party = null; sendTo(s.client, NONE); } else if (s.guestN) freeGuest(s.guestN);
@@ -45,6 +47,12 @@ export function createParties({ newCode, isOpen, freeGuest }) {
       tell(party);
     },
     leave(c) { if (c.party) remove(seatOf(c)); },
+    // the fighter somebody stands there as in their friends' lobby
+    look(c, w, sk) {
+      if (!PRIMARIES.includes(w)) return; const look = { w, sk: validSkin(FIGHTERS[w].id, String(sk || '')) };
+      if (c.look?.w === look.w && c.look.sk === look.sk) return; c.look = look;
+      const s = c.party && seatOf(c); if (s) { s.look = look; tell(c.party); }
+    },
     kick(c, id) { const s = c.party?.leaderId === c.id && id !== c.id && c.party.members.find((x) => x.id === id); if (s) remove(s); },
     // the connection has ended. True: its seat is held, and so is its guest name
     away(c, moving) {

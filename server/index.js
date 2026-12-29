@@ -101,16 +101,17 @@ function teamWithSpace(room, n) {
   if (a < n && b < n) return null;
   return a >= b ? 'A' : 'B';
 }
-function findPublicRoomFor(map, mode, n) {
+function findPublicRoomFor(map, mode, n, humansOnly) {
   let best = null;
   for (const r of rooms.values()) {
-    if (r.map !== map || r.mode !== mode || !r.openToPublic || r.state !== 'playing') continue;
+    if (r.map !== map || r.mode !== mode || !r.openToPublic || r.state === 'ended' || r.humansOnly !== humansOnly) continue;
     if (r.humanCount() + n > 10 || !teamWithSpace(r, n)) continue;
     if (!best || r.humanCount() > best.humanCount()) best = r;
   }
   return best;
 }
 
+function toLobby(id) { const c = clients.get(id); if (c) { leaveRoom(c); c.ws.send(JSON.stringify({ t: 'left', why: 'The next match began without you' })); } }
 function leaveRoom(c) {
   if (!c.room) return;
   c.room.removePlayer(c.id);
@@ -148,12 +149,14 @@ wss.on('connection', (ws, req) => {
       if (c.party && c.party.leaderId !== c.id) return ws.send(JSON.stringify({ t: 'error', text: 'Your party leader starts the match.' }));
       const { there: group, size } = parties.group(c);
       group.forEach(leaveRoom);
-      let room = findPublicRoomFor(map, mode, size);
-      if (!room) { room = new Room({ code: newCode(), map, mode, isPrivate: false }); rooms.set(room.code, room); }
+      const humansOnly = size > 1; // alone against and beside bots; friends who come as a team meet other teams, never bots
+      let room = findPublicRoomFor(map, mode, size, humansOnly);
+      if (!room) { room = new Room({ code: newCode(), map, mode, isPrivate: false, humansOnly, toLobby }); rooms.set(room.code, room); }
       const team = teamWithSpace(room, size);
       enter(room, group, team === 'F' ? undefined : team); parties.going(c, room, team);
       return;
     }
+    if (m.t === 'look') return parties.look(c, m.w, typeof m.sk === 'string' ? m.sk : '');
     if (m.t === 'partyCreate') return parties.create(c);
     if (m.t === 'partyJoin') { const no = parties.join(c, String(m.code || '').toUpperCase().trim()); if (no) ws.send(JSON.stringify({ t: 'error', text: no })); return; }
     if (m.t === 'partyLeave') return parties.leave(c);
@@ -162,7 +165,7 @@ wss.on('connection', (ws, req) => {
       const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
       leaveRoom(c);
       // custom room: no bots unless the host asks for them; the host's party comes along
-      const room = new Room({ code: newCode(), map, mode: m.mode, isPrivate: true, hostId: c.id, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
+      const room = new Room({ code: newCode(), map, mode: m.mode, isPrivate: true, hostId: c.id, toLobby, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });
       rooms.set(room.code, room);
       const group = parties.group(c).there;
       group.forEach(leaveRoom);

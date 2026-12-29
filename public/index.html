@@ -4,79 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FIRELINE</title><link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/archivo-ui.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
 <canvas id="game"></canvas>
 
-<!-- ============ MAIN MENU ============ -->
-<div id="menu" class="screen">
+<!-- ============ MAIN MENU: the lobby in the map, and the fighters ============ -->
+<div id="menu" class="screen" data-view="lobby">
+  <img id="lobbyBg" alt="">
+  <div id="fighterWall" class="wall"></div>
+  <div id="fighterName" class="bigname" aria-hidden="true"></div>
+  <canvas id="fighterView"></canvas>
+
   <header class="m-top">
-    <div class="brand "><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#16161a"/><rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#e3b521" stroke-opacity=".35"/><path d="M22 13h30l-3.6 8H30.4l-2.3 5.2h17.4l-3.6 8H24.6L18.9 47H9.4z" fill="#e3b521"/><path d="M33 47h21" stroke="#e3b521" stroke-width="3.2" stroke-linecap="round" opacity=".55"/><circle cx="55.5" cy="47" r="3" fill="#fff4cc"/></svg><span class="word">FIRE<b>LINE</b></span></div>
-    <div class="m-top-right">
-      <div id="userBox" class="user-box">
-        <div class="user-line"><b id="userName">…</b><span id="userTag" class="tag"></span></div>
-        <div id="userStats" class="user-stats"></div>
-        <div class="user-actions">
-          <button id="btnLogin" class="btn small link">Log in</button>
-          <button id="btnRegister" class="btn small">Save your name</button>
-          <button id="btnLogout" class="btn small link hidden">Log out</button>
-        </div>
-      </div>
-      <button id="btnSettings" class="icon-btn" aria-label="Settings" title="Settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-      </button>
+    <img class="mark" src="/wordmark.svg" alt="FIRELINE">
+    <nav aria-label="Menu">
+      <button data-view="lobby">Play</button><button data-view="fighters">Fighters</button>
+      <span class="soon">Missions</span><span class="soon">Shop</span><span class="soon">Tournaments</span><small class="soon">coming later</small>
+    </nav>
+    <div id="userBox" class="user-box">
+      <div class="user-line"><b id="userName">…</b><span id="userTag" class="tag"></span><div id="userStats" class="user-stats"></div></div>
+      <button id="btnLogin" class="btn small link">Log in</button>
+      <button id="btnRegister" class="btn small">Save your name</button>
+      <button id="btnLogout" class="btn small link hidden">Log out</button>
     </div>
+    <button id="btnSettings" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
   </header>
 
-  <aside class="m-party" aria-label="Party">
-    <div class="m-head">Party <span id="partySize" class="count">1/3</span></div>
-    <div id="partySlots" class="slots"></div>
-    <div id="partyLink" class="party-link hidden"><span id="partyUrl" class="plate"></span><button id="btnCopyParty" class="btn small">Copy</button></div>
-    <div id="partyHint" class="hint">Invite up to 2 friends. You play together on one team.</div>
-    <button id="btnLeaveParty" class="btn small link hidden">Leave party</button>
-  </aside>
-
-  <section class="m-stage" aria-label="Your fighter">
-    <canvas id="fighterView"></canvas>
-    <div class="stage-name"><b id="fighterName">Sarge</b><span id="fighterRole">All-round trooper</span></div>
+  <section class="v-lobby" aria-label="Your party">
+    <div id="partySlots"></div>
+    <div id="menuError" class="error" role="alert"></div>
+    <footer class="rail">
+      <div id="mapList" class="map-list" role="group" aria-label="Map"></div>
+      <div class="modes" id="modeSeg" role="group" aria-label="Mode"><button data-mode="tdm" class="on">Team 5 v 5</button><button data-mode="ffa">Free for all</button></div>
+      <div class="also">
+        <div class="also-row"><button id="btnCustom" class="btn link">Custom room</button><button id="btnLeaveParty" class="btn link hidden">Leave party</button></div>
+        <div id="partyHint" class="hint">Make a private room or enter a code</div>
+        <div id="partyLink" class="party-link hidden"><span id="partyUrl" class="plate"></span><button id="btnCopyParty" class="btn small">Copy</button></div>
+      </div>
+    </footer>
+    <button id="btnPlay" class="play go"><b id="playBig">Play</b><span id="playHint"></span></button>
   </section>
 
-  <aside class="m-fighters" aria-label="Choose a fighter">
-    <div class="m-head">Fighter</div>
+  <section class="v-fighters" aria-label="Choose a fighter">
     <div id="fighterList"></div>
-    <div class="m-head stats-head">Skin</div>
-    <div id="skinList" class="skins" role="radiogroup" aria-label="Skin"></div>
-    <div class="m-head stats-head">Weapon</div>
-    <div id="weaponStats" class="wstats"></div>
-  </aside>
-
-  <footer class="m-play">
-    <div id="mapList" class="map-list" role="group" aria-label="Map"></div>
-    <div class="seg" id="modeSeg">
-      <button data-mode="tdm" class="on">Team 5v5</button>
-      <button data-mode="ffa">Free for all</button>
-    </div>
-    <button id="btnPlay" class="btn play">Play</button>
-    <div id="playHint" class="hint">Public match · empty spots are filled with bots</div>
-    <div id="menuError" class="error"></div>
-    <div class="m-links"><button id="btnCustom" class="btn small link">Custom room</button><span>·</span><span id="onlineCount"></span><span>·</span><a href="/credits.html">Credits</a></div>
-  </footer>
+    <div class="gunbox"><img id="gunBig" alt=""><h2 id="gunName"></h2><div id="weaponStats"></div></div>
+    <div class="fight-foot"><div id="skinList" class="skins" role="radiogroup" aria-label="Camo"></div><button id="btnUse" class="go"></button></div>
+  </section>
 </div>
 
-<!-- ============ SETTINGS MODAL ============ -->
+<!-- ============ SETTINGS: in the menu a window, in a match part of the pause screen (main.js moves the panel) ============ -->
 <div id="settingsModal" class="modal hidden">
   <div class="modal-box wide">
-    <div class="modal-head"><b>Settings</b><button class="btn small link" data-close>Close</button></div>
-    <label class="setting">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05"><span id="sensVal"></span></label>
-    <label class="setting">Aim sensitivity <input id="adsSens" type="range" min="0.2" max="1.5" step="0.05"><span id="adsSensVal"></span></label>
-    <label class="setting">Field of view <input id="fov" type="range" min="70" max="110" step="1"><span id="fovVal"></span></label>
-    <label class="setting">Volume <input id="vol" type="range" min="0" max="1" step="0.05"><span id="volVal"></span></label>
-    <div class="setting gfx-row">Graphics <div class="seg gfx" role="group" aria-label="Graphics"><button data-gfx="low">Low</button><button data-gfx="medium">Medium</button><button data-gfx="high">High</button><button data-gfx="ultra">Ultra</button></div></div>
+    <button class="btn small link close" data-close>Close</button>
+    <div id="settingsPanel" class="set"><h2>Settings</h2>
+    <label class="setting"><b>Mouse sensitivity</b><input id="sens" type="range" min="0.2" max="3" step="0.05"><span id="sensVal"></span></label>
+    <label class="setting"><b>Sensitivity when aiming</b><input id="adsSens" type="range" min="0.2" max="1.5" step="0.05"><span id="adsSensVal"></span></label>
+    <label class="setting"><b>Field of view</b><input id="fov" type="range" min="70" max="110" step="1"><span id="fovVal"></span></label>
+    <label class="setting"><b>Volume</b><input id="vol" type="range" min="0" max="1" step="0.05"><span id="volVal"></span></label>
+    <div class="setting gfx-row"><b>Graphics</b><div class="seg gfx" role="group" aria-label="Graphics"><button data-gfx="low">Low</button><button data-gfx="medium">Medium</button><button data-gfx="high">High</button><button data-gfx="ultra">Ultra</button></div></div>
     <div class="gfx-note"></div>
-    <label class="setting check"><input id="toggleAds" type="checkbox"> Toggle aim instead of hold</label>
-    <div class="label" style="margin-top:20px">Controls</div>
+    <label class="setting check"><input id="toggleAds" type="checkbox"> Press once to aim, instead of holding</label>
+    </div>
     <div class="controls">
       <div><kbd>WASD</kbd>Move</div><div><kbd>LMB</kbd>Shoot</div>
       <div><kbd>RMB</kbd>Aim</div><div><kbd>Space</kbd>Jump</div>
@@ -86,15 +77,16 @@
       <div><kbd>B</kbd>Change weapon</div><div><kbd>Tab</kbd>Scoreboard</div>
       <div><kbd>Enter</kbd>Chat</div><div><kbd>Esc</kbd>Menu</div>
     </div>
+    <div class="modal-foot"><span id="onlineCount"></span><a href="/credits.html">Credits</a></div>
   </div>
 </div>
 
 <!-- ============ CUSTOM ROOM MODAL ============ -->
 <div id="customModal" class="modal hidden">
   <div class="modal-box">
-    <div class="modal-head"><b>Custom room</b><button class="btn small link" data-close>Close</button></div>
+    <button class="btn small link close" data-close>Close</button><h2>Custom room</h2>
     <p class="hint">A private room only people with the code can join. Your party comes with you.</p>
-    <div class="label" style="margin-top:16px">Bots</div>
+    <div class="label">Bots</div>
     <div class="row tight">
       <select id="botCount" aria-label="Bots in your room">
         <option value="0" selected>No bots</option><option value="2">2 bots</option><option value="4">4 bots</option>
@@ -102,7 +94,7 @@
       </select>
       <button id="btnCreate" class="btn primary">Create room</button>
     </div>
-    <div class="label" style="margin-top:20px">Join a room</div>
+    <div class="label">Join a room</div>
     <div class="row tight">
       <input id="codeInput" maxlength="5" placeholder="Code" autocomplete="off" aria-label="Room code">
       <button id="btnJoin" class="btn">Join</button>
@@ -134,69 +126,60 @@
   <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
   <div id="reddot"></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
-  <div id="topBar">
-    <div class="team-score a" id="scoreA">0</div>
-    <div class="timer"><small id="modeLabel">Team deathmatch</small><span id="timer">6:00</span></div>
-    <div class="team-score b" id="scoreB">0</div>
-  </div>
+  <div id="topBar"><b id="scoreA" class="us num">0</b><div class="front"><i id="frontUs"></i><u id="frontMark"></u></div><b id="scoreB" class="them num">0</b></div>
+  <div id="timer" class="num">6:00</div>
+  <div id="waitBox" class="hidden" role="status"><b id="waitFor"></b><div class="wait-line"><i></i></div><span id="waitTip"></span></div>
   <div id="roomBadge"></div>
   <div id="killfeed"></div>
   <div id="banner"></div>
   <div id="toast"></div>
   <div id="chatLog"></div>
   <input id="chatInput" class="hidden" maxlength="120" placeholder="Message">
-  <div id="hpBox"><div class="hp-num"><span id="hpNum">100</span><small>HP</small></div><div class="hp-bar"><div id="hpFill"></div></div></div>
+  <div id="hpBox"><b id="hpNum" class="num">100</b><div class="hp-bar"><div id="hpFill"></div></div></div>
+  <div id="nadeBox">
+    <div><b id="fragNum" class="num">2</b><svg viewBox="0 0 34 40" fill="currentColor" aria-label="Grenades"><path d="M12 2h11v5h7v4h-4v3a14 14 0 1 1-17 0V7h3z"/></svg><kbd>G</kbd></div>
+    <div><b id="smokeNum" class="num">2</b><svg viewBox="0 0 34 40" fill="currentColor" aria-label="Smoke"><path d="M11 2h12v6h5v30H6V8h5zM6 16v4h22v-4z" fill-rule="evenodd"/></svg><kbd>T</kbd></div>
+  </div>
   <div id="ammoBox">
     <div id="weaponName">Assault rifle</div>
-    <div class="ammo"><span id="ammoNum">30</span><small> / <span id="ammoMax">30</span></small></div>
-    <div class="nades"><span><kbd>G</kbd>Grenade <b id="fragNum">2</b></span><span><kbd>T</kbd>Smoke <b id="smokeNum">2</b></span></div>
+    <div class="ammo num"><b id="ammoNum">30</b><span id="ammoMax">30</span></div>
+    <div id="rounds"><u></u></div>
     <div id="reloadHint" class="hidden">Reloading<div class="reload-track"><div id="reloadFill"></div></div></div>
   </div>
-  <div id="board" class="hidden"></div>
   <div id="death" class="hidden">
-    <div class="death-card">
-      <div class="death-title">Eliminated by</div>
-      <div id="deathBy"></div>
-      <div id="deathWeapon"></div>
-      <div id="deathHp"></div>
-      <div class="death-respawn"><div id="deathTimer"></div><div class="death-track"><div id="deathBar"></div></div></div>
-      <button id="deathLoadout" class="btn">Change weapon <kbd>B</kbd></button>
-    </div>
+    <div class="death-by"><p>You were taken down by</p><h1 id="deathBy"></h1><div id="deathFacts"></div></div>
+    <img id="deathGun" alt="">
+    <div class="fire-line"><div id="deathBar"></div></div>
+    <div class="death-foot"><div class="death-time"><b id="deathTimer" class="num"></b><span>seconds until you are back</span></div><div id="deathGuns" class="guns"></div></div>
   </div>
-  <div id="loadout" class="hidden">
-    <div class="label">Choose a fighter, the change applies right away</div>
-    <div id="loadoutList"></div>
-  </div>
-  <div id="pause" class="hidden">
-    <div class="pause-box">
-      <div class="brand small"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#16161a"/><rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#e3b521" stroke-opacity=".35"/><path d="M22 13h30l-3.6 8H30.4l-2.3 5.2h17.4l-3.6 8H24.6L18.9 47H9.4z" fill="#e3b521"/><path d="M33 47h21" stroke="#e3b521" stroke-width="3.2" stroke-linecap="round" opacity=".55"/><circle cx="55.5" cy="47" r="3" fill="#fff4cc"/></svg><span class="word">FIRE<b>LINE</b></span></div>
-      <button id="pResume" class="btn huge primary">Resume</button>
-      <button id="pLoadout" class="btn">Change weapon</button>
-      <button id="pTeam" class="btn">Switch team</button>
-      <div class="label">Graphics</div>
-      <div class="seg gfx" role="group" aria-label="Graphics"><button data-gfx="low">Low</button><button data-gfx="medium">Medium</button><button data-gfx="high">High</button><button data-gfx="ultra">Ultra</button></div>
-      <div class="gfx-note"></div>
-      <div id="hostControls" class="hidden">
-        <div class="label">Host controls</div>
-        <div class="row tight">
-          <span>Bots</span>
-          <button id="botMinus" class="btn small" aria-label="Fewer bots">−</button><b id="botNum">4</b><button id="botPlus" class="btn small" aria-label="More bots">+</button>
-        </div>
-        <label class="check"><input id="openPublic" type="checkbox"> Let random players join</label>
-        <button id="pRestart" class="btn small">Restart match</button>
-      </div>
-      <div id="inviteBox" class="hidden">
-        <div class="label">Room code <span id="roomCode" class="plate"></span></div>
-        <button id="pCopy" class="btn">Copy invite link</button>
-      </div>
-      <button id="pLeave" class="btn danger">Leave match</button>
-    </div>
-  </div>
+  <div id="loadout" class="hidden"><h2>Change gun</h2><p class="hint">It changes right away. Each gun has its fighter.</p><div id="loadoutList" class="guns"></div></div>
   <div id="matchEnd" class="hidden"></div>
+  <div id="board" class="hidden"></div>
+  <div id="pause" class="hidden">
+    <div class="pause-side">
+      <img class="mark" src="/wordmark.svg" alt="FIRELINE">
+      <div id="modeLabel"></div>
+      <button id="pResume" class="go">Resume</button>
+      <button id="pLoadout">Change gun</button>
+      <button id="pTeam">Switch team</button>
+      <button id="pLeave">Leave match</button>
+    </div>
+    <div class="pause-main">
+      <div id="pauseSet"></div>
+      <div id="hostControls" class="hidden">
+        <span>Bots <button id="botMinus" class="btn small" aria-label="Fewer bots">−</button><b id="botNum" class="num">4</b><button id="botPlus" class="btn small" aria-label="More bots">+</button></span>
+        <label class="check"><input id="openPublic" type="checkbox"> Let random players join</label>
+        <button id="pRestart" class="btn">Restart match</button>
+      </div>
+      <div id="inviteBox" class="hidden"><span>Room code <b id="roomCode"></b></span><button id="pCopy" class="btn">Copy invite link</button></div>
+    </div>
+  </div>
 </div>
 
-<div id="loading" class="screen center"><div class="brand big"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#16161a"/><rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#e3b521" stroke-opacity=".35"/><path d="M22 13h30l-3.6 8H30.4l-2.3 5.2h17.4l-3.6 8H24.6L18.9 47H9.4z" fill="#e3b521"/><path d="M33 47h21" stroke="#e3b521" stroke-width="3.2" stroke-linecap="round" opacity=".55"/><circle cx="55.5" cy="47" r="3" fill="#fff4cc"/></svg><span class="word">FIRE<b>LINE</b></span></div><div class="hint">Connecting</div></div>
+<!-- the logo's film (intro.js); without it the still logo, also while the line is broken -->
+<div id="loading" class="screen"><video id="introFilm" playsinline preload="none" disablepictureinpicture></video><div class="still"><img class="mark" src="/wordmark.svg" alt="FIRELINE"><div class="hint">Connecting</div></div></div>
 
+<script type="module" src="/js/intro.js"></script>
 <script type="module" src="/js/maps.js"></script><!-- the map, asked for at the same time as the game (main.js waits for it) -->
 <script type="module" src="/js/main.js" onerror="let n=+sessionStorage.fl_again||0;if(n<3){sessionStorage.fl_again=n+1;setTimeout(()=>location.reload(),1000*(n+1))}" onload="sessionStorage.removeItem('fl_again')"></script> <!-- a part of the code did not arrive: again -->
 </body>

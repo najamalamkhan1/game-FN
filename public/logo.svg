@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#16161a"/>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#e3b521" stroke-opacity=".35"/>
-  <path d="M22 13h30l-3.6 8H30.4l-2.3 5.2h17.4l-3.6 8H24.6L18.9 47H9.4z" fill="#e3b521"/>
-  <path d="M33 47h21" stroke="#e3b521" stroke-width="3.2" stroke-linecap="round" opacity=".55"/>
-  <circle cx="55.5" cy="47" r="3" fill="#fff4cc"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" rx="170" fill="#0d2434"/><g transform="translate(142 187) scale(.91)"><clipPath id="k"><path d="M-40 -40H5738V262H247L212 253 176 265 140 246 102 256 66 232 36 242 0 210H-40ZM-40 486H0L30 448 60 458 98 432 138 441 178 421 214 432 247 424H5738V728H-40Z"/></clipPath><path clip-path="url(#k)" fill="#eef3f2" d="M74 0H770V171H321V688H74Z"/><path fill="#ff6b1a" d="M-90 343.0L120 293.0 330 275V411L120 393.0Z"/><path fill="#f6c678" d="M374 271H560C680 271 770 297.0 830 343.0C770 389.0 680 415 560 415H374L356 397V289Z"/><path fill="#0d2434" d="M424 271h22V415h-22Z"/></g></svg>
