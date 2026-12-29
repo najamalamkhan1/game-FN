@@ -241,7 +241,7 @@ export function factoryV2(root, westFace, renderer) {
       : /^GarageDoor/.test(name) ? 'shutter'
       : /^(RustyMetal|RoofingIron|WaterTower|Pipes)/.test(name) ? 'metal'
       : /^Props2_/.test(name) ? 'cones' : /^TrashBags_/.test(name) ? 'bags' : /^Drums_/.test(name) ? 'fdrum'
-      : /^Cables_/.test(name) ? 'cables' : 'plain';
+      : /^Cables_/.test(name) ? 'cables' : /^Wood/.test(name) ? 'wood' : 'plain';
     const c = m.material.clone();
     if (/^(Building\d(_[A-D])?_0_|Brickwork)/.test(name)) { // the model has colour pictures only: relief worked out from them (tools/mapv2/bake_relief.mjs)
       const t = new THREE.TextureLoader().load(`/models/mapv2/relief/${name}.jpg`);
@@ -300,6 +300,10 @@ ${clipped ? clip(kerb) : ''}`);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.16, 0.07) * (0.6 + 0.7 * fn(vFW.xz * 11.0 + vFW.y * 13.0)), r * 0.85);
     diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.25, vFW.y));
   }`;
+      else if (kind === 'wood') body = `${n} // planks: the model's picture has blue and purple blotches; bare wood greyed by the weather
+  float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = (0.07 + 0.8 * l) * mix(vec3(1.12, 0.98, 0.8), vec3(1.0, 0.99, 0.95), fn(vFW.xz * 0.9 + vFW.y * 1.7));
+  diffuseColor.rgb *= mix(0.65, 1.0, smoothstep(0.0, 0.5, vFW.y));`; // damp at the foot
       else if (kind === 'cables') body = `if (inside < 0.5) discard; // the wires spanning the streets came down (see fallenCables); the runs on the walls stay
   diffuseColor.rgb *= 0.6;`;
       else if (kind === 'glass') body = `${n}

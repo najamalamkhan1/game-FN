@@ -1,9 +1,9 @@
 # Map v2: realistic rebuild
 
-**Where things stand (2026-12-29).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
+**Where things stand (2026-12-30).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
 diary: sections up to "Phase 8" tell how the factory was built, and what they say about `?map=v1` and `?map=v2` no longer works (the old map was
 deleted on 2026-12-21). For today's state read "Graphics levels", "What is not drawn", "Loading", "The factory's walls, and smooth edges",
-"Adding a map" and "Abandoned Port".
+"Adding a map", "Fighters stand upright", "Dark corners on Ultra", "What fell off the buildings" and "Abandoned Port".
 
 Still open:
 
@@ -1246,10 +1246,41 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 
 | Share of the drawn head inside the boxes (five fighters) | before | after |
 |---|---|---|
-| Crouched, still | 17 to 63 % | 97 to 100 % |
-| Crouched, walking | 0 % | 77 to 100 % |
-| Standing | 59 to 87 % | 90 to 100 % |
-| Running ahead | 23 to 50 % | 90 to 100 % |
+| Crouched, still | 17 to 63 % | 99 to 100 % |
+| Crouched, walking | 0 % | 84 to 100 % |
+| Standing | 59 to 87 % | 94 to 100 % (firing 92 to 99) |
+| Running ahead | 23 to 50 % | 100 % |
+| Running back or sideways | not measured | 83 to 100 % |
+
+("After" is as measured on 2026-12-30, with the upright posture below.)
+
+### Fighters stand upright (2026-12-30, asked for by the user)
+
+The straightening of 2026-12-29 (`TALL`) dealt only with neck and upper back, forward and back. Measured in the recorded standing clip: the upper back hung 22
+degrees over to the gun's side, the head 35 to 44 degrees, the hips stood beside the feet, the knees were bent (thighs 29 degrees forward).
+
+- `TALL` has two more numbers: how far back and head are turned upright sideways. While firing or reloading half of it, those clips hang over less.
+  The arms make up for it (`ARMS`), so the gun points where it did (up 6 to 10 degrees as before).
+- `node tools/hips.mjs` (was `lower_crouch.mjs`) also works on `anim_idle.glb`: hips up to 0.972 m and above the middle of the feet, legs worked out anew.
+- `SIZE`: upright, helmets reached 1.98 m, above the shot box's 1.84. Each fighter is a little smaller or bigger (0.94 to 1.02) so that all end at 1.84 or 1.85.
+- `MIDDLE` measured again; running back or to a side has its own (`aside`).
+- Left as recorded: the lean ahead while running, and the bent knees running back or sideways.
+
+### Dark corners on Ultra (2026-12-30, asked for by the user)
+
+Close to containers, crates and barriers their edges went black, on Ultra only: `post.js` darkens corners (contact shading), and it reached 1.1 m far and all the way to
+black. Now 0.6 m, a corner keeps at least half its light, and what lies in full sun is darkened a third less. The other levels never had it.
+Also: the floors of the open containers were blue ribbed sheet whatever the container's colour, now rusty steel plate (`catwalk` in `world.js`); the factory's
+pallets and planks had blue and purple blotches from the model's picture, now weathered wood (`wood` in `factory_v2.js`).
+
+### What fell off the buildings (2026-12-30, asked for by the user)
+
+`fallen_walls.js`: 33 heaps of broken concrete and dust at the feet of the factory's buildings and the hall, with bricks, lumps, slabs with bent bars and planks on them.
+Drawn only: no collision, nothing above 0.46 m. A heap needs tall solid wall behind its whole length and open ground before it, so none lies in a door or on
+the metro's stairs. One mesh of heaps and one of pieces for each 32 m of ground, about 124,000 triangles in all.
+After a change here: `node tools/bake_shots.mjs factory` (shots meet the pieces too).
+Cost on Medium, shown and hidden in turn on one page at four places: +0.9, +3.5, -1.6 and -1.1 ms a frame, which is noise (the laptop ran on its battery, at half its usual
+frame rate, so a match with bots could not be compared that day).
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 
