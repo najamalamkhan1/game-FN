@@ -618,7 +618,7 @@ function tryFire() {
   if (scoped || !vm) muzzleWorld.copy(o).addScaledVector(tmpV.set(...dirs[0]), 1.2).y -= .06;
   G.shotN = (G.shotN | 0) + 1;
   dirs.forEach((d, i) => {
-    const hit = raycastMap(MAP.boxes, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
+    const hit = raycastMap(MAP.shots, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
     const dist = hit ? hit.t : w.range;
     effects.bullet(muzzleWorld, tmpV.set(o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist), w.pellets > 1 ? i % 3 === 0 : G.shotN % 3 === 0 || w.scope);
   });

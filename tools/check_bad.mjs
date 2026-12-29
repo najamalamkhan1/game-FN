@@ -86,10 +86,13 @@ async function accounts() {
 }
 // the rules of a match, asked of a room directly: a wall 0.5 m thick on an empty field, then every thin wall of both maps
 async function rules() {
-  const maps = [await loadMap('factory'), await loadMap('port')], field = { ...maps[0], floor: 0, boxes: Object.assign([[-20, 0, -.5, 20, 4, 0]], { floor: 0 }) };
+  const maps = [await loadMap('factory'), await loadMap('port')], field = { ...maps[0], floor: 0, boxes: Object.assign([[-20, 0, -.5, 20, 4, 0]], { floor: 0 }) }; field.shots = field.boxes;
   const room = (mode, map = field) => { const r = new Room({ code: 'R', map: maps[0], mode, isPrivate: true, botCount: 0 }); clearTimeout(r.timer); r.map = map; return r; };
   const join = (r, id, team) => { const got = {}, p = r.addHuman({ id, name: id, ws: { readyState: 1, bufferedAmount: 0, send(d) { const m = JSON.parse(d); got[m.t] = m; } } }, team); p.got = got; return p; };
   const put = (p, x, z) => { Object.assign(p.body, { x, y: 0, z, vx: 0, vz: 0, crouch: false }); Object.assign(p, { history: [], spawnedAt: -99, alive: true, hp: 100, reserve: 25, ground0: 0, inAir: 0, nextFireAt: 0, nextNadeAt: 0, frags: 2 }); p.mags[p.primary] = WEAPONS[p.primary].mag; };
+  // a jump ends a slide, with its speed; not under something low
+  const slideJump = (boxes) => { const b = makeBody(0, 0, 0); let top = 0; for (let i = 0; i < 90; i++) { stepBody(b, { mx: 0, mz: 1, jump: i === 15, crouch: false, slide: i === 5, speedMult: 1 }, 1 / 60, Object.assign(boxes, { floor: 0 })); top = Math.max(top, b.y); } return top; };
+  ok('one can jump out of a slide', slideJump([]) > 1); ok('but not under something low', slideJump([[-9, 1.4, -9, 9, 2, 9, 'x']]) === 0);
   const r = room('ffa'), a = join(r, 'a'), b = join(r, 'b');
   const shot = (z, foe) => { put(a, 0, 1); put(b, 0, foe); const o = [0, 1.62, z], d = [0, 1 - 1.62, foe - z]; r.handle(a, { t: 'shoot', weapon: a.primary, o, d: [d] }); return 100 - b.hp; };
   ok('nobody shoots from the other side of a wall', shot(-.8, -6) === 0); ok('and past no wall a shot still counts', shot(.9, 6) > 0);

@@ -80,6 +80,8 @@ export function fitter(T, root) {
   }
   return fit;
 }
+// drums lying on their side: [x, z, yaw]; nearly along the box that stops one
+export const lyingDrums = (boxes) => boxes.filter((b) => b[6] === 'fallen' && b[3] - b[0] < 1.2).map(([x0, , z0, x1, , z1]) => { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; return [x, z, (x1 - x0 > z1 - z0 ? 0 : Math.PI / 2) + 0.12 * Math.sin(x * 7 + z * 3)]; });
 export const along = (b, n, fn) => { // split a box into n equal parts along its long axis
   const [x0, y0, z0, x1, y1, z1] = b, longX = x1 - x0 >= z1 - z0;
   for (let i = 0; i < n; i++) {

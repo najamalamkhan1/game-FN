@@ -16,7 +16,7 @@ function way(ping, uneven, stall, to) {
 let n = 0, bad = 0;
 async function line(name, ping, uneven, stall, least) {
   const page = await import(`../public/js/others_motion.js?${++n}`), room = new Room({ code: 'LINE' + n, map, mode: 'tdm', isPrivate: true, botCount: 0 }), OWN = 500; // the page's clock is another one
-  room.map = { ...map, floor: 0, boxes: Object.assign([], { floor: 0 }) }; // (the street itself: nobody may hang in the air)
+  room.map = { ...map, floor: 0, boxes: Object.assign([], { floor: 0 }) }; room.map.shots = room.map.boxes; // (the street itself: nobody may hang in the air)
   const buf = []; let hits = 0, counted = 0, me, you, fired = 0; const clock = () => now() + OWN;
   const toMe = way(ping, uneven, stall, (s) => {
     const m = JSON.parse(s);

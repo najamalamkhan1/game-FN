@@ -320,7 +320,7 @@ export class Room {
     if (![ox, oy, oz].every(Number.isFinite)) return;
     const eyeY = p.body.y + eyeHeight(p.body);
     if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
-    if (!hasLineOfSight(this.map.boxes, p.body.x, eyeY, p.body.z, ox, oy, oz)) { ox = p.body.x; oy = eyeY; oz = p.body.z; } // said to be beyond a wall: from the eye, then
+    if (!hasLineOfSight(this.map.shots, p.body.x, eyeY, p.body.z, ox, oy, oz)) { ox = p.body.x; oy = eyeY; oz = p.body.z; } // said to be beyond a wall: from the eye, then
     const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets).filter(Array.isArray) : [];
     if (!dirs.length) return;
     // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
@@ -342,7 +342,7 @@ export class Room {
       const len = Math.hypot(dx, dy, dz);
       if (!Number.isFinite(len) || len < 0.5) continue;
       dx /= len; dy /= len; dz /= len;
-      const mh = raycastMap(this.map.boxes, ox, oy, oz, dx, dy, dz, w.range);
+      const mh = raycastMap(this.map.shots, ox, oy, oz, dx, dy, dz, w.range);
       let bestT = mh ? mh.t : w.range, bestP = null, head = false;
       for (const q of this.players.values()) {
         if (q === p || !q.alive) continue;
@@ -478,7 +478,7 @@ export class Room {
         const dist = Math.hypot(q.body.x - n.x, cy - n.y, q.body.z - n.z);
         if (dist > g.radius) continue;
         if (this.mode === 'tdm' && owner && q !== owner && q.team === owner.team) continue;
-        if (!hasLineOfSight(this.map.boxes, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
+        if (!hasLineOfSight(this.map.shots, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
         let dmg = g.damage * Math.pow(1 - dist / g.radius, 0.7);
         if (q === owner) dmg *= 0.6;
         this.damage(q, Math.round(dmg), owner || null, 'frag', false);
@@ -523,7 +523,7 @@ export class Room {
         const ang = Math.abs(angleDiff(Math.atan2(-dx, -dz), p.yaw));
         if (d > 18 && ang > 1.3) continue; // outside field of view
         const qy = q.body.y + (q.body.crouch ? 0.8 : 1.2);
-        if (!hasLineOfSight(this.map.boxes, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
+        if (!hasLineOfSight(this.map.shots, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
         if (this.smokeBlocks(b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
         best = q; bestD = d;
       }

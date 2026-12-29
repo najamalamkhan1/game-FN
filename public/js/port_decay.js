@@ -2,7 +2,8 @@
 // from the roof, scrap. Only to be seen: nothing here is solid, and nothing standing where one can walk is above 0.5 m.
 // Every mark has its cause in the map: roof holes (port_shape.js), walls, torn hull, drums, rails.
 import * as THREE from 'three';
-import { MAP_BOXES, SPAWNS } from '/shared/port.js';
+import { MAP_BOXES } from '/shared/port.js';
+import { lyingDrums } from './prop_kit.js';
 import { intoTheGrain, multiply, potholes } from './ground_marks.js';
 import { dice, graffitiAtlas, planes, vineTexture } from './metro_decay.js';
 import { roofHoles } from './port_shape.js';
@@ -19,7 +20,6 @@ const blocked = (x, z, r) => SOLID.some((b) => x > b[0] - r && x < b[3] + r && z
 const hall = (x, z) => x > -46.9 && x < -22.5 && Math.abs(z) < 22.5, hold = (x, z) => x > 30.5 && x < 39 && Math.abs(z) < 21.5;
 const inside = (x, z) => x > -46.9 && x < 39.8 && Math.abs(z) < 46.9, open = (x, z) => inside(x, z) && !hall(x, z) && !hold(x, z) && !(x < -22 && Math.abs(z) < 23) && !(x > 30 && Math.abs(z) < 22);
 const RAILS = [20.4, 28.2], asphalt = (x, z) => open(x, z) && x < 18.8, quay = (x, z) => open(x, z) && x > 21.8 && x < 38.5 && Math.abs(x - 28.2) > 1.4;
-const home = [...SPAWNS.A, ...SPAWNS.B, ...SPAWNS.FFA], clear = (zone) => (x, z) => zone(x, z) && home.every((s) => Math.hypot(s[0] - x, s[1] - z) > 1.8); // nobody starts inside a drum
 const pick = (zone, n, r) => { const out = []; for (let k = 0; k < n; k++) for (let t = 0; t < 60; t++) { const x = range(-47, 40), z = range(-47, 47); if (zone(x, z) && !blocked(x, z, r)) { out.push([x, z]); break; } } return out; };
 // along the foot of everything standing: fn(x, z, normal x, normal z, box), about every `step` metres, `off` metres away from it
 const feet = (step, off, fn) => { for (const b of SOLID) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const [a0, a1] = nx ? [b[2], b[5]] : [b[0], b[3]];
@@ -36,7 +36,7 @@ export function footMap() {
 }
 
 // drums that have fallen over and leaked: [x, z, yaw] (the models are placed with the other props)
-export const DRUMS = [...pick(clear(open), 7, 0.9), ...pick(clear(hall), 3, 0.9), ...pick(clear(hold), 1, 0.9)].map(([x, z]) => [x, z, rnd() * 6.3]);
+export const DRUMS = lyingDrums(MAP_BOXES);
 
 // ---------- pieces that go into the big merged meshes of port_build.js
 const lay = (P, mat, g, x, y, z, rx = 0, ry = 0, rz = 0) => P.put(mat, g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1))), x, z);
@@ -141,7 +141,7 @@ export function scatter(root) {
 
   // ---------- weeds: where dirt has gathered, along kerb and rails, under the holes of the roof
   const weeds = [], weed = (x, z, s, dry = 0.45) => { if (inside(x, z) && !blocked(x, z, 0.02)) weeds.push([x, z, s, rnd() < dry]); }, clump = (x, z, r, n, s, dry) => { for (let k = 0; k < n; k++) { const a = rnd() * 6.3, d = r * rnd(); weed(x + Math.cos(a) * d, z + Math.sin(a) * d, s * range(0.55, 1) * (1 - 0.35 * d / r), dry); } };
-  feet(0.3, 0.2, (x, z, nx, nz, b) => { if (!open(x, z) || /^(step|drum|bin)$/.test(b[6])) return; const thick = lumps(x * 0.3 + 5, z * 0.3) + 0.25 * lumps(x * 1.3, z * 1.3); if (thick < (b[4] > 4 ? 0.48 : 0.56)) return; clump(x + nx * 0.06, z + nz * 0.06, 0.16, thick > 0.75 ? 4 : 2, range(0.65, 1.05) * Math.min(1, thick * 1.25)); });
+  feet(0.3, 0.2, (x, z, nx, nz, b) => { if (!open(x, z) || /^(step|drum|fallen|bin)$/.test(b[6])) return; const thick = lumps(x * 0.3 + 5, z * 0.3) + 0.25 * lumps(x * 1.3, z * 1.3); if (thick < (b[4] > 4 ? 0.48 : 0.56)) return; clump(x + nx * 0.06, z + nz * 0.06, 0.16, thick > 0.75 ? 4 : 2, range(0.65, 1.05) * Math.min(1, thick * 1.25)); });
   for (let z = -46.5; z < 46.5; z += 0.22) { for (const x of [...RAILS, 19.6, 39.75]) if (lumps(x * 3 + 1, z * 0.28) > 0.5 && rnd() < 0.8) weed(x + range(-0.09, 0.09) * (x > 39 ? 0.6 : 1), z, range(0.35, 0.8)); }
   for (const [x, z] of pick(asphalt, 40, 0.5)) clump(x, z, range(0.25, 0.8), 9, 0.7, 0.6);
   for (const [x0, z0, x1, z1] of roofHoles()) clump((x0 + x1) / 2, (z0 + z1) / 2, 1.3, 10, 0.7, 0.2);

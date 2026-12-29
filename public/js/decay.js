@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { grain, intoTheGrain, multiply, potholes } from './ground_marks.js';
 import { MAP_BOXES } from '/shared/map.js';
+import { lyingDrums } from './prop_kit.js';
 
 // the perimeter wall is drawn this much taller than its 5 m collision (district.js); nothing can get up there
 export const WALL_EXTRA = 2.5;
@@ -88,7 +89,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   for (const [x0, , z0, x1, , z1, type] of MAP_BOXES) if (type === 'drum' && d++ % 2 === 0)
     add('oil', (x0 + x1) / 2 + range(-0.4, 0.4), (z0 + z1) / 2 + range(-0.4, 0.4), range(1.4, 2.4));
   // crushed drums lying in their own oil
-  const fallen = [...pick(inHall, 5, 0.55), ...pick(outside, 9, 0.55)];
+  const fallen = lyingDrums(MAP_BOXES);
   for (const [x, z] of fallen) add('oil', x + range(-0.5, 0.5), z + range(-0.5, 0.5), range(1.8, 2.8), Math.floor(rnd() * 3));
 
   // ---------------------------------------------------------------- ground decals
@@ -300,7 +301,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   if (drum) {
     const box = drum.box, size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     const len = 0.88, dia = 0.47; // squashed: a 0.58 m drum flattened to 0.47
-    for (const [x, z] of fallen) {
+    for (const [x, z, yaw] of fallen) {
       const o = drum.scene.clone(true);
       o.position.set(-c.x, -c.y, -c.z);
       const tip = new THREE.Group(); tip.add(o);
@@ -308,7 +309,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       tip.rotation.z = Math.PI / 2; // on its side
       tip.position.y = dia / 2;
       const holder = new THREE.Group(); holder.add(tip);
-      holder.rotation.y = rnd() * Math.PI * 2;
+      holder.rotation.y = yaw;
       holder.position.set(x, 0, z);
       holder.traverse((m) => {
         if (!m.isMesh) return;

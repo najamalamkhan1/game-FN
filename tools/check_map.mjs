@@ -18,7 +18,7 @@ const lost = open.filter((p) => !seen.has(key(...p))); console.log('   open grou
 const off = all.filter(([x, z]) => !nav.findPath(x, z, ...A[0])); say(!off.length, 'every spawn connected', JSON.stringify(off));
 open.splice(0, open.length, ...open.filter((p) => seen.has(key(...p)))); // from here on only ground one can get to
 const ways = A.flatMap((a) => Bs.map((b) => len(nav.findPath(...a, ...b), a))).sort((a, b) => a - b); say(ways.at(-1) < Infinity, 'spawn to spawn', `${ways[0].toFixed(0)} to ${ways.at(-1).toFixed(0)} m`);
-const mid = open.filter((p, i) => i % 40 === 0), near = (S) => mid.map((m) => Math.min(...S.filter((p, i) => i % 3 === 0).map((s) => len(nav.findPath(...s, ...m), s)))), nA = near(A), nB = near(Bs), sum = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+const mid = open.filter((p, i) => i % 23 === 0), near = (S) => mid.map((m) => Math.min(...S.filter((p, i) => i % 3 === 0).map((s) => len(nav.findPath(...s, ...m), s)))), nA = near(A), nB = near(Bs), sum = (v) => v.reduce((a, b) => a + b, 0) / v.length;
 const box = (b, s) => [b[0], b[1], s > 0 ? b[2] : -b[5], b[3], b[4], s > 0 ? b[5] : -b[2]].map((v) => Math.round(v * 1000) || 0).join() + b[6], had = new Set(B.map((b) => box(b, 1)));
 console.log('   boxes', B.length, '; without a mirror image on the other side', B.filter((b) => !had.has(box(b, -1))).length);
 say(Math.abs(sum(nA) - sum(nB)) < 5, 'both teams have as far to go', `${sum(nA).toFixed(1)} and ${sum(nB).toFixed(1)} m on average`);
