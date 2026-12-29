@@ -16,7 +16,7 @@ const REWIND = 0.5; // seconds: a shot is judged by what the shooter saw, but ne
 const BUNCH = 0.2; // seconds: an uneven line brings shots in bunches. One may come this much too early; over time nobody shoots faster
 const BEHIND = 4096; // bytes that a line has not taken yet: positions are left out until it has, it would only bring old ones
 // What a page says about its own player is believed only as far as a body can move (measured: 7.8 m/s over 1.5 s, sliding all the time).
-const PACE = 8.2, RESERVE = 12; // m/s, and metres saved up while a line stood still
+const PACE = 8.2, RESERVE = 25; // m/s, and metres saved up while a line stood still (3 s of it)
 const LEAP = 1.75; // metres above the last ground: a jump and a step
 const LOW = 0.45; // metres: so near above the ground counts as on it
 const BOT_NAMES = ['Hawk', 'Viper', 'Raven', 'Cobra', 'Falcon', 'Tiger', 'Wolf', 'Shadow', 'Blaze', 'Storm', 'Ghost', 'Ace', 'Rocket', 'Bolt', 'Nova', 'Fury', 'Titan', 'Jinx', 'Rex', 'Echo'];

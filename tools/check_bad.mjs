@@ -63,20 +63,21 @@ async function accounts() {
 }
 // ten honest players on a map, each on a line of their own, moved as main.js moves them
 async function honest(id) {
-  const map = await loadMap(id), nav = navOf(map), room = new Room({ code: 'H' + id, map, mode: 'ffa', isPrivate: true, botCount: 0 }), all = []; let back = 0, metres = 0, highest = 0; const where = [];
+  const map = await loadMap(id), nav = navOf(map), room = new Room({ code: 'H' + id, map, mode: 'ffa', isPrivate: true, botCount: 0 }), all = []; let back = 0, metres = 0, highest = 0, lowest = 0; const where = [];
   for (let i = 0; i < 10; i++) {
-    const [ping, uneven, stall] = [[.02, .005, 0], [.12, .03, 0], [.3, .08, 0], [.12, .03, .3], [.1, .05, .9]][i % 5], fps = [20, 60, 144][i % 3], w = { path: [], k: 0 }; let last = 0; const t0 = performance.now();
-    const up = (m) => { let at = performance.now() / 1000 + ping / 2 + Math.random() * uneven; const k = (at - t0 / 1000 + i * .3) % 3; if (k < stall) at += stall - k; last = Math.max(at, last); line.push([last, m]); };
+    const [ping, uneven, stall] = [[.02, .005, 0], [.12, .03, 0], [.3, .08, 0], [.12, .03, .3], [.1, .05, 2.8]][i % 5], fps = [20, 60, 144][i % 3], w = { path: [], k: 0 }; let last = 0; const t0 = performance.now();
+    const up = (m) => { let at = performance.now() / 1000 + ping / 2 + Math.random() * uneven; const k = (at - t0 / 1000 + i * .3) % 7; if (k < stall) at += stall - k; last = Math.max(at, last); line.push([last, m]); };
     const line = []; w.arrive = () => { while (line.length && line[0][0] <= performance.now() / 1000) room.handle(w.p, line.shift()[1]); }; // in the order they were sent, as a real line does
     w.p = room.addHuman({ id: 'h' + i, name: 'h' + i, ws: { readyState: 1, bufferedAmount: 0, send(d) { const m = JSON.parse(d); if (m.t === 'spawn') w.b = makeBody(m.x, m.y, m.z); if (m.t === 'correct') { back++; where.push([i, w.b.x, w.b.y, w.b.z, m.x, m.y, m.z].map((v) => +v.toFixed(2)).join(' ')); Object.assign(w.b, { x: m.x, y: m.y, z: m.z, vx: 0, vz: 0 }); } } } }, 'F');
     let then = performance.now(), sent = 0, free = 0; w.move = () => {
       const t = performance.now(); if (t - then < 1000 / fps) return; let dt = Math.min(.09, (t - then) / 1000); then = t; const b = w.b;
+      if (w.under && (!w.path || w.k >= w.path.length)) { w.ends.reverse(); w.path = [w.ends[1]]; w.k = 0; }
       if (!w.path || w.k >= w.path.length) { const g = nav.randomOpenPoint(); w.path = nav.findPath(b.x, b.z, ...g) || [g]; w.k = 0; }
       if (Math.random() < dt * .25) free = t + 1500 * Math.random(), w.a = Math.random() * 7; // off the path: against walls, up on things, down the stairs
       const [gx, gz] = w.path[w.k], d = Math.hypot(gx - b.x, gz - b.z); if (d < .8) w.k++; if (Math.random() < dt * .1) w.path = null;
       const [mx, mz] = t < free ? [Math.sin(w.a), Math.cos(w.a)] : [(gx - b.x) / (d || 1), (gz - b.z) / (d || 1)], input = { mx, mz, jump: Math.random() < dt * 1.5, crouch: Math.random() < dt, slide: Math.random() < dt * 2, speedMult: 1.05 }, x = b.x, z = b.z;
       for (; dt > 0; dt -= 1 / 60) { stepBody(b, input, Math.min(dt, 1 / 60), map.boxes); input.slide = false; }
-      metres += Math.hypot(b.x - x, b.z - z); highest = Math.max(highest, b.y);
+      metres += Math.hypot(b.x - x, b.z - z); highest = Math.max(highest, b.y); lowest = Math.min(lowest, b.y);
       if (t - sent > 1000 / 30) { sent = t; up({ t: 'state', x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3), yaw: 0, pitch: 0, c: b.crouch || b.slideT > 0 ? 1 : 0, g: b.onGround ? 1 : 0, at: t / 1000 }); }
     };
     all.push(w);
@@ -84,8 +85,12 @@ async function honest(id) {
   // and one drops from the highest place there is (well inside: beyond the edge of the map everybody is put back)
   const tall = [...map.boxes].filter((b) => b[3] - b[0] > 1 && b[5] - b[2] > 1 && b[4] < 25 && Math.max(-b[0], b[3], -b[2], b[5]) < map.half - 8 && !bodyCollides(map.boxes, (b[0] + b[3]) / 2, b[4] + .01, (b[2] + b[5]) / 2, PLAYER.height)).sort((a, b) => b[4] - a[4])[0], w = all[0];
   Object.assign(w.b, { x: (tall[0] + tall[3]) / 2, y: tall[4] + .001, z: (tall[2] + tall[5]) / 2 }); Object.assign(w.p.body, { x: w.b.x, y: w.b.y, z: w.b.z }); w.p.ground0 = w.b.y;
+  // three go to and fro through the station under the street, up and down its stairs; one of them on the worst line
+  const tunnel = map.bots.tunnel; if (tunnel) for (const i of [2, 4, 7]) {
+    const q = all[i]; q.under = true; q.ends = [[tunnel.x, tunnel.out], [tunnel.x, -tunnel.out]]; Object.assign(q.b, makeBody(tunnel.x, 0, tunnel.out)); Object.assign(q.p.body, { x: q.b.x, y: 0, z: q.b.z }); q.path = [q.ends[1]]; q.k = 0;
+  }
   const T = setInterval(() => all.forEach((q) => { q.move(); q.arrive(); }), 4); await wait(22000); clearInterval(T); await wait(1300); room.destroy();
-  ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, up to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
+  ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, from ${lowest.toFixed(1)} to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
 }
 try { await Promise.all([broken(), cheats(), accounts(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
 for (const p of servers) p.kill(); await wait(300); fs.rmSync(temp, { recursive: true, force: true });

@@ -25,7 +25,7 @@ try {
       ok('all three in', l.got.party.members.length === 3 && a.got.party.code === code);
       ok('nobody is told another\'s key', new Set([l, a, b].map((x) => x.got.party.seat)).size === 3);
       const twin = await page('port', seat); ok('a seat in use is not given away', twin.got.party.code === null && l.got.party.members.length === 3);
-      await l.away(4001); ok('friends see the leader on the way', a.got.party.members[0].away && a.got.party.leaderId === l.id);
+      await l.away(4001); for (let i = 0; i < 100 && !a.got.party.members[0].away; i++) await wait(20); ok('friends see the leader on the way', a.got.party.members[0].away && a.got.party.leaderId === l.id);
       const L = await page('port', seat);
       ok('back: same party, name, lead', L.got.party.code === code && L.name === l.name && L.got.party.leaderId === L.id && names(L) === names(a), L.got.party);
       ok('friends are told the map', a.got.party.map === 'port');

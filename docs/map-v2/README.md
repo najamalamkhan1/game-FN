@@ -937,9 +937,10 @@ A page can be changed by whoever opens it, so the server believes it only as far
 - A message that makes no sense fails alone. Before, one of three kinds (longer than 16 KB, a shot without a direction, a chat text that is no text) ended the server and all matches.
 - Angles are brought within one turn (`around` in `server/room.js`; `angDiff` in `main.js` no longer counts turns). One huge number froze everybody else's page; an endless one in a
   grenade made health "not a number" and players immortal.
-- Moving: `PACE` 8.2 m/s with up to `RESERVE` 12 m saved up while a line stood still (sliding all the time makes 7.8). Not higher than `LEAP` 1.75 m above the last ground, and who hangs
+- Moving: `PACE` 8.2 m/s with up to `RESERVE` 25 m saved up while a line stood still, 3 s of it (sliding all the time makes 7.8; with 12 m
+  honest players on a line standing still 2.8 s were pulled back). The price: a changed page that sent nothing for 3 s can cover those 25 m at once (up to 9 m in its first message, then 1.4 m a message). Not higher than `LEAP` 1.75 m above the last ground, and who hangs
   in the air for over a second is set down. Before, a changed page flew 50 m in 0.8 s at a height of 28 m.
-- Honest players used to be put back as well, some 20 times in 2.5 km: whole millimetres counted as standing inside the wall they walked along. Now not once.
+- Honest players used to be put back as well, some 20 times in 2.5 km: whole millimetres counted as standing inside the wall they walked along. Now not once, on both maps, in the metro and on bad lines (simulated players).
 - A gun chosen again in the same life has the rounds it was left with. Before, B and the same gun was a reload in half a second.
 - Accounts: a damaged `users.json` is set aside (`users.json.damaged-...`), not written over; if it cannot be saved the server goes on and tries again. Through the tunnel the limit
   of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
