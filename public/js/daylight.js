@@ -77,7 +77,11 @@ const GROUND = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 up = mix(vec3(0.1, 0.085, 0.075), vec3(0.4, 0.49, 0.6), smoothstep(0.08, 0.32, ry)) * (0.35 + 0.65 * d.r);
       reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, up, gWet * (0.04 + 0.8 * g)); reflectedLight.indirectDiffuse *= 1.0 - gWet * 0.8 * g; } }`;
 const FAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz;
-    const float see = 1.0, open = 1.0; reflectedLight.indirectDiffuse *= vec3(1.38, 1.54, 1.8);`;
+    const float see = 1.0, open = 1.0;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.06, 1.0, 0.93), 0.45);   // (for the sheen)
+    { vec3 g = vec3(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11))); reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, g * vec3(1.06, 1.0, 0.93), 0.45);
+      g = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11))); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, g, 0.45) + vec3(0.012, 0.015, 0.019); } // years of dust on it, and the air between
+    reflectedLight.indirectDiffuse *= vec3(1.38, 1.54, 1.8);`;
 const NEAR = `{ vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, wN = (vec4(normal, 0.0) * viewMatrix).xyz, wP = cameraPosition - toEye;
     vec3 d = texture2D(dayMap, (wP.xz + wN.xz * 0.35) * PER_METRE + 0.5).rgb;
     float up = max(wN.y, 0.0), side = 1.0 - up, see = mix(mix(d.r, d.g, saturate(wP.y * 0.4)), 1.0, saturate(wP.y * 0.133 - 0.333));

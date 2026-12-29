@@ -16,9 +16,11 @@ before that date. When a developer pulls and asks where the old map went, tell t
 
 ## Rules for map v2 work
 
-- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 786 boxes); server and client
+- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 1439 boxes); server and client
   share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
-  2026-12-21), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
+  2026-12-21, walls and lying drums on 2026-12-29), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
+- Shots have boxes of their own, `shared/shots/<map>.js` (README, "Boxes for shots"). After a change of collision, props or their fitting, on any map:
+  `node tools/bake_shots.mjs factory|port`, then `node tools/check_shots.mjs factory|port`.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.
 - Plan, phases, checks, FPS numbers and screenshots: `docs/map-v2/README.md`. Read it before changing
@@ -33,16 +35,16 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js`, `ground_marks.js` (holes, oil; the port's too) |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
-| Light in the metro: daylight from the mouths, the tube, fighters down there | `public/js/station_light.js` |
+| Light in the metro: daylight from the mouths, emergency lamps, the tube, fighters down there | `public/js/station_light.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
-| Smooth edges on High and Ultra (README, "The factory's walls, and smooth edges") | `public/js/edges.js` |
+| Smooth edges on every level (README, "The factory's walls, and smooth edges") | `public/js/edges.js` |
 | Changing the graphics level in a match: its shaders are built beforehand (README, "Changing the graphics level") | `public/js/next_level.js`, `chooseLevel` in `main.js` |
 | What is not sent to the card because it cannot be seen (a mesh that moves: README, "What is not drawn") | `public/js/unseen.js` |
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |
 | The page keeps the models' pictures as small files, not unpacked (same README section) | `public/js/picture_files.js` |
-| How others move: time and place, legs, looking up and down (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
+| How others move: time and place, legs, looking up and down, upright posture (`TALL`) (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
 | Fighters: seen is the outfit `hf_*.glb`; `models/characters/` holds only bones for the movements (`tools/mapv2/bones_only.mjs`) | `characterModels.js`, `retarget.js` in `public/js/` |
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |

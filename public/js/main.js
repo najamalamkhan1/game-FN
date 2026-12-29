@@ -163,7 +163,8 @@ function applyLevel(made) { // everything a level changes besides the resolution
   sharpen(scene, L.sharp, renderer);
   effects.useLight(L.light);
   if (!G.mapReady || shadows.light.shadow.mapSize.x !== L.shadow) shadows.redraw(L.shadow);
-  if (L.smooth) edges ||= new Edges(); else if (edges) { edges.dispose(); edges = null; }
+  if (edges && edges.soft !== (L.smooth === 'soft')) { edges.dispose(); edges = null; }
+  edges ||= new Edges(L.smooth === 'soft');
   if (L.post && !post) post = made || new Post(); else if (!L.post && post) { post.dispose(); post = null; }
 }
 

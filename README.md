@@ -43,12 +43,15 @@ Phir http://localhost:3177 kholein. Pehli dafa load hone mein der lagti hai.
 Free for all mein sab se zyada kills wala jeetta hai (barabar hon to points). Match ke beech team badalna aik death gina jata hai: 4 second baad
 nayi team mein wapsi.
 
+Slide ke dauran Space dabane se slide se seedha jump lagta hai.
+
 Guns: assault rifle, SMG, machine gun, shotgun, sniper rifle, aur pistol hamesha saath.
 
 ## Graphics
 
 Settings mein (ya match ke dauran Esc dabakar) Low, Medium, High ya Ultra. Shuru mein Medium hota hai. Level foran badalta hai, page refresh nahi
 karna parta. Laptop ke andar wale graphics (jaise Intel UHD) ke liye Low ya Medium behtar hai; High aur Ultra achhe card ke liye hain.
+Low aur Medium par bhi ab kinare hamwar hain (seerhi jaise daant nahi).
 
 ## Dosto ke saath khelna (public link)
 
@@ -78,5 +81,6 @@ toot jaye to player khud usi match aur team mein wapas aata hai, magar us ke kil
 
 - `CLAUDE.md`: kaunsi cheez kis file mein hai, aur kis tabdeeli ke baad kaunsi jaanch chalani hai.
 - `docs/map-v2/README.md`: dono maps ki poori tafseel, naya map kaise banta hai ("Adding a map"), kya abhi baqi hai.
+- `docs/naya-map-idea.md`: agle, chote map ka idea (abhi bana nahi).
 
 3D models ke credits: `public/credits.html` (game mein `/credits.html`). Yeh file game ke saath rehni chahiye.

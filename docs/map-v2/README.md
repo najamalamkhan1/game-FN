@@ -13,11 +13,12 @@ Still open:
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
   changed page fire a few rounds at once or reload 0.2 s sooner: fine among
   friends, to be looked at before a public server.
-- Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
+- Looks: black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
-- Where one stops before what is drawn ("Air before the props"): still up to 0.2 to 0.3 m at the factory's own walls and fences (their collision is on a
-  0.32 m grid), beside the truck cabs and the upper half of road barriers. The walls need new collision boxes, which is a gameplay change.
+- Where one stops before what is drawn ("Air before the props"): 0.13 to 0.15 m at the factory's walls (grid of 0.16 m now), still 0.2 to 0.5 m beside
+  truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they have boxes of their own ("Boxes for shots").
+- A small third map: only an idea so far, `docs/naya-map-idea.md`.
 
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
 Gameplay must stay exactly the same: `shared/map.js` (collision boxes, spawns) is not changed.
@@ -549,8 +550,8 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
-| share of the usual resolution | 0.7 | 1 | up to the screen's own | same |
-| edge smoothing (MSAA) | no | no | 4 samples, 2 once the resolution has gone down | same |
+| share of the usual resolution | 0.85 | 1 | up to the screen's own | same |
+| edge smoothing | in the finished picture (FXAA) | same | 4 samples (MSAA), 2 once the resolution has gone down | same |
 | textures sharp at an angle | 2x | 2x | 8x | 16x |
 | sun's shadow map | 2048 | 2048 | 4096 | 4096 |
 | shots and explosions light up the map | no | no | yes | yes |
@@ -560,7 +561,7 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
 In a bot match at 1440x810 on the Intel UHD 620 (`PARTS=play`, three parts of a run, browser's normal limit of 60):
 Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
-at the least to 0.8 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
+at the least to 0.66 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
 High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
 visible contact shadows and crisper surfaces.
 Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
@@ -582,6 +583,35 @@ All levels also gained from `smallPieces()`: the 3600 crumbs of rubble and dirt 
 one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the shadow map still gets them all.
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
+
+### Boxes for shots, walls, lying drums, slide and jump (2026-12-29)
+
+User request (a gameplay change): shots at the air beside trucks and containers hit something, one walked through lying drums, no jump out of a slide.
+
+- A map has two lists: `boxes` (walking, spawns, the bots' ways) and `shots` (what stops a shot, a blast and a bot's sight; a flying grenade bounces off `boxes`). `shots` is every box
+  that `COARSE` in `shared/maps.js` does not name, plus small boxes that follow the drawn models, baked into `shared/shots/<map>.js`.
+  **After a change of boxes, props or how props are fitted: `node tools/bake_shots.mjs factory` (or `port`), then `node tools/check_shots.mjs`.**
+  The file knows the boxes it was made for; if they changed, game and server warn and use `boxes`.
+- 6000 shots a map, "air" = nothing drawn within 25 cm of the hit: trailers 79 to 94 of about 150 before, walls 382 of 1305; now 0.4 % of all shots in the factory (22 of 23 at the outer boundary), none on the port.
+- `raycastMap` goes through squares of 4 m along the ray instead of all boxes: 35 to 100 times faster, 0 of 3000 rays different.
+- Walls (`shared/walls.js`, made by `tools/walls.mjs`) on a grid of 0.16 m, not 0.32: 1152 boxes for 514; the way through the map is the same.
+- Lying drums are boxes of the type `fallen` (14 in the factory, 11 on the port); the drawn drum is laid on its box (`lyingDrums`). Bots step over them.
+- Factory: 1439 boxes, fingerprint rewritten, both light maps baked anew.
+- Jump out of a slide: `stepBody` in `shared/physics.js`; highest point 1.12 m. `check_bad` tests it.
+
+### Metro light, dark iron, cracks, posture, Low (2026-12-29)
+
+User request: the metro was pitch dark, hits could not be seen on black strips, cracks looked drawn, fighters walked hunched, Low looked like a cartoon.
+
+- Metro: five dim emergency lamps along the ceiling (`emergencyLamps`, `LAMP`), always on, and a stronger rest of light; the tube still stutters. Fighters down
+  there are lit by the same function.
+- Deep shade 0.5 of the light instead of 0.34 (`daylight.js`), rust on containers half as bright again, the hall's black iron and chains lifted
+  (`hall_lifted` in `district.js`), and a brighter torn rim round a bullet hole in metal (`effects.js`).
+- Pieces knocked out of brick show the wall's rough core with a soft shadow (`knockedOut`), potholes are no longer black with a black outline, and the craters in the
+  factory's concrete lost their thin dark line, which read as a drawn crack.
+- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back.
+- Low and Medium: edges are found in the finished picture and blended (`soft` in `edges.js`). Low starts at 0.85 of the usual resolution, not 0.7; its lowest is as before.
+- The city outside is less orange, with some haze.
 
 ### Air before the props (2026-12-29)
 

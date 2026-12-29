@@ -21,11 +21,11 @@ vec3 stationLight(vec3 p, vec3 n) {
   if (dz < 0.0) return vec3(wellLight(p.y));
   float s = max(abs(p.x - 6.0) - 2.0, 0.0), e = dz + 0.4;                                 // s: beside the mouth, not in front of it
   float day = 0.42 * e / ((1.0 + 0.03 * dz * dz) * (e + 1.3 * s)) * (0.5 + 0.5 * max(0.45 * n.y + 0.9 * n.z * sign(p.z), 0.0));
-  vec3 light = vec3(0.27, 0.272, 0.28) + day * vec3(0.9, 0.98, 1.06);
+  vec3 light = vec3(0.34, 0.345, 0.355) + day * vec3(0.9, 0.98, 1.06);
   float row = clamp(floor(p.z / LAMP_STEP + 0.5), -2.0, 2.0); vec3 l = vec3(LAMP_X, LAMP_Y, row * LAMP_STEP) - p; // the nearest lamp, and the ones on either side of it
   float glow = 0.0; for (int i = -1; i <= 1; i++) { vec3 k = l + vec3(0.0, 0.0, float(i) * LAMP_STEP); if (abs(row + float(i)) > 2.5) continue; float k2 = dot(k, k);
     glow += (0.86 + 0.14 * sin((row + float(i)) * 2.4)) / (1.0 + 0.2 * k2) * (0.45 + 0.55 * max(dot(n, k) * inversesqrt(k2 + 0.001), 0.0)); }
-  light += glow * 1.6 * vec3(1.0, 0.9, 0.72);
+  light += glow * 2.0 * vec3(1.0, 0.93, 0.8);
   if (tubeI < 0.01) return light;                                                          // (dead half of the time)
   vec3 ab = tubeB - tubeA, q = tubeA + ab * clamp(dot(p - tubeA, ab) * 0.53, 0.0, 1.0) - p; float d2 = dot(q, q);   // (0.53: 1 / its length squared)
   float lit = tubeI * 2.3 / (1.0 + 0.3 * d2) * (0.4 + 0.6 * max(dot(n, q) * inversesqrt(d2 + 0.001), 0.0));
