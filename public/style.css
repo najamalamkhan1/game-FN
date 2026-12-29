@@ -283,7 +283,5 @@ body.over :is(#topBar, #timer, #crosshair, #reddot, #scope, #hitmarker, #killfee
 #loading { z-index: 60; background: var(--ink); transition: opacity 340ms; } #loading.away { opacity: 0; pointer-events: none; }
 #introFilm { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; } #loading.film #introFilm { display: block; } #loading.film .still { display: none; }
 @media (max-aspect-ratio: 14/10) { #introFilm { object-fit: contain; } }
-.ask-click { position: absolute; left: 0; right: 0; bottom: 17rem; text-align: center; display: none; } #loading.ask { cursor: pointer; } #loading.ask .ask-click { display: block; }
-.ask-click b { display: inline-block; padding: 1.8rem 4.4rem 2.1rem; background: var(--orange); color: var(--ink); font-size: max(17px, 4.2rem); font-weight: 820; font-stretch: 122%; letter-spacing: -.01em; line-height: 1; } #loading.ask:hover b { background: var(--orange-2); }
 .still { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 3.6rem; } .still .mark { width: 86rem; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0s !important; } }
