@@ -243,8 +243,9 @@ function lean(model, c, state) {
   // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
   back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i]]));
   chest.copy(at);
-  onChest(c, c.throat, [RIGHT, c.chin]);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + c.chin * 0.5]);
+  const chin = c.chin * (1 - 0.9 * Math.min(1, Math.max(0, c.look))); // (looking up lifts it already)
+  onChest(c, c.throat, [RIGHT, chin]);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + chin * 0.5]);
   for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp - c.tall]);
 }
 

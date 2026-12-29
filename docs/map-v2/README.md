@@ -560,7 +560,7 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
 In a bot match at 1440x810 on the Intel UHD 620 (`PARTS=play`, three parts of a run, browser's normal limit of 60):
-Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
+(2026-12-22; Low has more pixels since 2026-12-29) Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
 at the least to 0.66 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
 High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
 visible contact shadows and crisper surfaces.
@@ -609,8 +609,10 @@ User request: the metro was pitch dark, hits could not be seen on black strips, 
   (`hall_lifted` in `district.js`), and a brighter torn rim round a bullet hole in metal (`effects.js`).
 - Pieces knocked out of brick show the wall's rough core with a soft shadow (`knockedOut`), potholes are no longer black with a black outline, and the craters in the
   factory's concrete lost their thin dark line, which read as a drawn crack.
-- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back.
+- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back. How low one runs with
+  bent knees comes from the clips themselves. The spare magazine of the assault rifle no longer hangs in the air behind others (`buildTpTemplate`).
 - Low and Medium: edges are found in the finished picture and blended (`soft` in `edges.js`). Low starts at 0.85 of the usual resolution, not 0.7; its lowest is as before.
+  Factory walk at 1440x900, 9 s each, old/new/new/old: Low 43.9/42.8/42.8/51.0 fps, Medium 32.9/36.4/37.6/35.7.
 - The city outside is less orange, with some haze.
 
 ### Air before the props (2026-12-29)
@@ -1079,6 +1081,7 @@ A new map needs:
    written at the top of `public/js/maps.js`. Its modules may not import `maps.js` or `effects.js` (they would wait for each other for ever).
 3. One line in `MAPS` (`shared/maps.js`) and one in `LOOKS` (`public/js/maps.js`), with `open: false` until it is ready.
 4. `public/images/maps/<id>.webp`, 640x230, its picture on the card in the lobby.
+5. Boxes for shots: `node tools/bake_shots.mjs <id>`, a `shots` loader and a line in `COARSE` (`shared/maps.js`). Without them `boxes` stop the shots.
 
 - A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. The lobby shows a card for each open map.
 - `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.

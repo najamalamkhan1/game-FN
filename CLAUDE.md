@@ -6,8 +6,8 @@ Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `share
 ## Maps
 
 List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
-Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port` and
-`node tools/bake_port_light.mjs`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`,
+`node tools/bake_port_light.mjs` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
 Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
 Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
 Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
