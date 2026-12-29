@@ -22,8 +22,8 @@ async function serve(prepare) {
   s.post = (at, body, headers) => fetch(`http://127.0.0.1:${P}/api/${at}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return s;
 }
-async function page(s, token) {
-  const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`), c = { ws, got: {}, all: [], send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
+async function page(s, token, headers) {
+  const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`, { headers }), c = { ws, got: {}, all: [], send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
   ws.on('error', () => {}); ws.on('message', (d) => { const m = JSON.parse(d); c.got[m.t] = m; if (m.t !== 'snap') c.all.push(m); });
   await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory', token }); await until(() => c.got.welcome);
   c.seen = (o = c) => c.got.snap.p.find((p) => p[0] === o.got.welcome.id); return c;
@@ -52,6 +52,21 @@ async function cheats() {
   const guns = async (c, w, d, each, ms) => { let shots = 0; const me = c.got.spawn, on = (m) => { if (JSON.parse(m).t === 'shot') shots++; }; c.send({ t: 'loadout', primary: w }); await wait(600); c.ws.on('message', on); for (const t0 = performance.now(); performance.now() - t0 < ms; await wait(each)) { const p = c.seen(); c.send({ t: 'shoot', weapon: w, o: [p[1], p[2] + 1.62, p[3]], d }); await wait(20); c.send({ t: 'loadout', primary: w }); } c.ws.off('message', on); return shots; };
   const shots = await guns(a, 'sniper', [[0, 1, 0]], 330, 8000); ok('choosing the gun again is no reload', shots <= 6, `${shots} sniper shots in 8 s`);
 }
+// one page, or one address, wants everything at once
+async function floods() {
+  const s = await serve(), [a, b] = await duel(s), count = (c, t) => c.all.filter((m) => m.t === t).length;
+  a.all.length = 0; for (let i = 0; i < 100; i++) b.send({ t: 'chat', text: 'x' + i }); await wait(600);
+  const lines = count(a, 'chat'); ok('chat cannot be flooded', lines >= 3 && lines <= 7, `${lines} of 100 lines`);
+  const c = await page(s), d = await page(s); d.send({ t: 'quick', mode: 'ffa' }); await until(() => d.got.joined); d.all.length = 0;
+  for (let i = 0; i < 200; i++) c.send({ t: 'quick', mode: 'ffa' }); await wait(600);
+  ok('nor Play', c.got.joined && count(d, 'chat') < 40, `${count(d, 'chat')} lines for the others of 200 times Play`);
+  const cf = { 'cf-connecting-ip': '203.0.113.7' }, many = []; for (let i = 0; i < 20; i++) many.push(await page(s, undefined, cf));
+  const ends = (h) => new Promise((r) => { const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`, { headers: h }); ws.on('error', () => {}); ws.on('close', (code) => r(code)); setTimeout(() => { r(0); ws.close(); }, 500); });
+  const [more, other] = await Promise.all([ends(cf), ends({ 'cf-connecting-ip': '203.0.113.8' })]); ok('one address opens 20 pages, others come in', more === 4029 && other === 0, `${more} ${other}`);
+  many[0].ws.close(); await wait(200); ok('and one more when one is closed', await ends(cf) === 0);
+  const r = await fetch(`http://127.0.0.1:${s.P}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' }), said = await r.text();
+  ok('a broken request is told nothing about this computer', r.status === 400 && said.length < 60, said.slice(0, 60));
+}
 async function accounts() {
   const s = await serve((d) => fs.writeFileSync(d + '/users.json', '{"users":{"old_one":{"name":"old_one"')); await s.post('register', { name: 'checker', password: 'test-pass' }); await wait(500);
   ok('a damaged accounts file is kept', fs.readdirSync(s.dir).some((f) => f.includes('damaged') && fs.readFileSync(path.join(s.dir, f), 'utf8').includes('old_one')), fs.readdirSync(s.dir).join());
@@ -60,6 +75,8 @@ async function accounts() {
   for (let i = 0; i < 40 && h.seen()[6] & 1; i++) { h.send({ t: 'nade', kind: 'frag', yaw: 0, pitch: -1.5 }); await wait(250); } // (too soon costs none)
   h.send({ t: 'restart' }); h.send({ t: 'restart' }); let me; for (let i = 0; i < 50 && !me?.deaths; i++) { await wait(40); me = await (await fetch(`http://127.0.0.1:${s.P}/api/me`, { headers: { 'x-token': token } })).json(); }
   ok('a match begun anew keeps its kills and deaths, once', me.deaths === 1 && me.matches === 1, JSON.stringify(me));
+  for (let i = 0; i < 3; i++) { h.all.length = 0; h.send({ t: 'leave' }); h.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => h.all.some((m) => m.t === 'joined')); } h.send({ t: 'leave' }); await wait(200);
+  me = await (await fetch(`http://127.0.0.1:${s.P}/api/me`, { headers: { 'x-token': token } })).json(); ok('to come and go is no match played', me.matches === 1, `${me.matches} matches`);
   const twice = await Promise.all([1, 2].map(() => s.post('register', { name: 'same_name', password: 'test-pass' }))); ok('one name, asked for twice at once, is given once', twice.filter((r) => r.status === 200).length === 1, twice.map((r) => r.status).join());
   for (let i = 0; i < 25; i++) await s.post('login', { name: 'nobody_x', password: 'x' }, { 'cf-connecting-ip': '203.0.113.1' });
   const other = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.2' }), same = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.1' });
@@ -122,6 +139,6 @@ async function honest(id) {
   const T = setInterval(() => all.forEach((q) => { q.move(); q.arrive(); }), 4); await wait(22000); clearInterval(T); await wait(1300); room.destroy();
   ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, from ${lowest.toFixed(1)} to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
 }
-try { await Promise.all([broken(), cheats(), accounts(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
+try { await Promise.all([broken(), cheats(), accounts(), floods(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
 for (const p of servers) p.kill(); await wait(300); fs.rmSync(temp, { recursive: true, force: true });
 console.log(bad ? `${bad} wrong` : 'nothing gets through'); process.exit(bad ? 1 : 0);

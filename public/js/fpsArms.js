@@ -256,10 +256,6 @@ export function playFps(vm, name, duration) {
   vm.oneShotName = name;
 }
 
-export function stopFps(vm, name) {
-  if (vm.oneShot && (!name || vm.oneShotName === name)) { vm.oneShot.stop(); vm.oneShot = null; }
-}
-
 // advance the animations; `adsT` softens the fire animation while aiming
 export function updateFps(vm, dt, adsT) {
   if (vm.oneShot) {

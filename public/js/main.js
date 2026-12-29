@@ -202,12 +202,12 @@ function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
   quiet = 0; ws.onmessage = (e) => { quiet = 0; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     if (G.inGame) backTo = { code: G.room.code, team: G.team, until: performance.now() + 40e3 };
     G.party = null; G.joining = false; // the server tells anew
     if (G.inGame) exitGame();
     $('loading').classList.remove('hidden');
-    $('loading').querySelector('.hint').textContent = 'Connection lost, reconnecting';
+    $('loading').querySelector('.hint').textContent = e?.code === 4029 ? 'Too many pages of the game are open on your network. Close some.' : 'Connection lost, reconnecting';
     setTimeout(connect, 1500);
   };
 }
@@ -1442,6 +1442,11 @@ $('toggleAds').checked = settings.toggleAds;
 $('toggleAds').onchange = (e) => { settings.toggleAds = e.target.checked; saveSettings(); };
 
 // auth modal
+// what the server answers; without one an error to show, like any it sends
+async function ask(url, body) {
+  try { return await fetch(url, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()); }
+  catch { return { error: 'The server is not answering. Try again.' }; }
+}
 let authTab = 'register';
 function openAuth(tab) {
   authTab = tab;
@@ -1463,7 +1468,7 @@ $('authName').oninput = () => {
   const name = $('authName').value.trim();
   if (!name) { $('nameCheck').textContent = ''; return; }
   nameCheckT = setTimeout(async () => {
-    const r = await fetch('/api/check-name?name=' + encodeURIComponent(name)).then((x) => x.json());
+    const r = await ask('/api/check-name?name=' + encodeURIComponent(name));
     $('nameCheck').textContent = r.ok ? 'Available' : r.error;
     $('nameCheck').style.color = r.ok ? 'var(--positive)' : 'var(--negative)';
   }, 300);
@@ -1471,7 +1476,7 @@ $('authName').oninput = () => {
 $('authPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('authSubmit').click(); });
 $('authSubmit').onclick = async () => {
   const body = { name: $('authName').value.trim(), password: $('authPass').value };
-  const r = await fetch('/api/' + (authTab === 'register' ? 'register' : 'login'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
+  const r = await ask('/api/' + (authTab === 'register' ? 'register' : 'login'), body);
   if (r.error) { $('authError').textContent = r.error; return; }
   localStorage.setItem('fl_token', r.token);
   $('auth').classList.add('hidden'); $('authPass').value = '';
@@ -1479,7 +1484,7 @@ $('authSubmit').onclick = async () => {
 };
 $('btnLogout').onclick = async () => {
   const token = localStorage.getItem('fl_token');
-  await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+  await ask('/api/logout', { token });
   localStorage.removeItem('fl_token');
   ws.close();
 };

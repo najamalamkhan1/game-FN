@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { Room } from './room.js';
+import { Room, allowance } from './room.js';
 import { MAPS, FIRST_MAP, isMap, loadMap } from '../shared/maps.js';
 import * as accounts from './accounts.js';
 import { createParties, MOVING } from './parties.js';
@@ -24,9 +24,14 @@ app.use(express.static(path.join(ROOT, 'public')));
 
 // --- accounts API ---
 const attempts = new Map(); // ip -> {n, t}
+const HERE = /^(::ffff:)?127\.|^::1$/;
+// Whose request it is. Through a tunnel on this computer everybody has its address: Cloudflare says whose it is.
+function addressOf(req) {
+  const ip = req.socket.remoteAddress || '', from = (HERE.test(ip) && req.headers['cf-connecting-ip']) || ip;
+  return from.includes(':') && !from.includes('.') && !HERE.test(from) ? from.split(':').slice(0, 4).join(':') : from; // (one home has a whole block of the long addresses)
+}
 function limited(req) {
-  let ip = req.socket.remoteAddress; // through a tunnel on this computer everybody has its address: Cloudflare says whose it is
-  if (/^(::ffff:)?127\.|^::1$/.test(ip)) ip = req.get('cf-connecting-ip') || ip;
+  const ip = addressOf(req);
   if (attempts.size > 5000) attempts.clear();
   const a = attempts.get(ip) || { n: 0, t: Date.now() };
   if (Date.now() - a.t > 60000) { a.n = 0; a.t = Date.now(); }
@@ -117,7 +122,18 @@ function leaveRoom(c) {
   c.room = null;
 }
 
+// One address may have so many pages open. This computer itself is not counted: tests, or a proxy that does not say who is behind it.
+const PAGES = 20, open = new Map(); // address -> pages
+const LOBBY = new Set(['quick', 'create', 'joinCode', 'leave', 'partyCreate', 'partyJoin', 'partyLeave', 'partyKick']);
+
 wss.on('connection', (ws, req) => {
+  const from = addressOf(req);
+  if (!HERE.test(from)) {
+    if ((open.get(from) || 0) >= PAGES) { ws.on('error', () => {}); return ws.close(4029); } // (main.js says why)
+    open.set(from, (open.get(from) || 0) + 1);
+    ws.on('close', () => { const n = open.get(from) - 1; if (n) open.set(from, n); else open.delete(from); });
+  }
+  const lobby = allowance(3, 12);
   const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
   clients.set(c.id, c); c.heard = performance.now(); ws.on('pong', () => { c.heard = performance.now(); });
   ws.on('error', () => {}); // a message too long or no message at all: ws closes the line by itself, but without this the server would end
@@ -141,6 +157,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (!c.name) return;
+    if (LOBBY.has(m.t) && !lobby()) return ws.send(JSON.stringify({ t: 'error', text: 'Too fast. Wait a moment and try again.' }));
     if (m.t === 'quick') {
       const mode = m.mode === 'ffa' ? 'ffa' : 'tdm';
       const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
@@ -212,6 +229,14 @@ setInterval(() => {
 
 app.get('/api/status', (req, res) => {
   res.json({ online: clients.size, rooms: [...rooms.values()].filter((r) => r.openToPublic).map((r) => ({ map: r.map.id, mode: r.mode, players: r.humanCount() })) });
+});
+
+// what express cannot read is answered in one line: its own page shows the folders of this computer
+app.use((e, req, res, next) => {
+  if (res.headersSent) return next(e);
+  const status = e.status >= 400 && e.status < 500 ? e.status : 500;
+  if (status === 500) console.error('request:', e);
+  res.status(status).json({ error: status === 500 ? 'That did not work, please try again' : 'Bad request' });
 });
 
 server.listen(PORT, process.env.FIRELINE_HOST || undefined, () => {

@@ -68,9 +68,9 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
 - Match with bots, freezes, shaders built too late: `node tools/mapv2/bench_match.mjs` (README, "A match with bots").
 - After a change of shots, ping or messages (`server/room.js`): `node tools/check_line.mjs` (shots over good and bad lines, 10 s).
-- After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, accounts; honest players must not be put back; 30 s).
+- After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, floods, match rules, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
-- `npm test` runs `check_bad`, `check_line` and `check_party` one after the other (1 min).
+- `npm test` runs those three, `check_map port`, and `metro-test` and `test-district` (ways through the factory's metro and streets), one after the other (1 min).
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

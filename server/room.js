@@ -8,6 +8,8 @@ import { addStats } from './accounts.js';
 
 export const TICK = 20;
 const DT = 1 / TICK;
+// so many a second, and a few at once: true as long as there is one left
+export function allowance(rate, most) { let left = most, then = now(); return () => { const t = now(); left = Math.min(most, left + (t - then) * rate); then = t; return left >= 1 && !!left--; }; }
 const MAX_PLAYERS = 10;
 const MATCH_TIME = 6 * 60;
 const SCORE_LIMIT = { tdm: 60, ffa: 30 };
@@ -203,7 +205,9 @@ export class Room {
       case 'nade': return this.onNade(p, m);
       case 'chat': {
         const text = String(m.text || '').slice(0, 120).trim();
-        if (text) this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
+        if (!text) return;
+        if (!(p.mayChat ||= allowance(1, 5))()) return this.send(p, { t: 'toast', text: 'You are writing too fast' });
+        this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
         return;
       }
       case 'team': {
@@ -649,7 +653,7 @@ export class Room {
     this.flip = !this.flip; this.fought = false; this.used = [];
     for (const p of this.players.values()) { p.alive = false; p.diedAt = null; } // everyone starts anew: nobody keeps clear of where others stood
     for (const p of this.players.values()) {
-      if (p.accountKey && !p.statsSaved && p.kills + p.deaths) addStats(p.accountKey, p.kills, p.deaths); // the host began anew in the middle of a match
+      if (p.accountKey && !p.statsSaved) addStats(p.accountKey, p.kills, p.deaths); // the host began anew in the middle of a match
       p.statsSaved = false;
       p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0;
       this.spawn(p);
