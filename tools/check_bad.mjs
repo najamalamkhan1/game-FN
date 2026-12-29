@@ -22,10 +22,10 @@ async function serve(prepare) {
   s.post = (at, body, headers) => fetch(`http://127.0.0.1:${P}/api/${at}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return s;
 }
-async function page(s) {
+async function page(s, token) {
   const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`), c = { ws, got: {}, all: [], send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
   ws.on('error', () => {}); ws.on('message', (d) => { const m = JSON.parse(d); c.got[m.t] = m; if (m.t !== 'snap') c.all.push(m); });
-  await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory' }); await until(() => c.got.welcome);
+  await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory', token }); await until(() => c.got.welcome);
   c.seen = (o = c) => c.got.snap.p.find((p) => p[0] === o.got.welcome.id); return c;
 }
 async function duel(s) { const a = await page(s), b = await page(s); a.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => a.got.joined); b.send({ t: 'joinCode', map: 'factory', code: a.got.joined.room.code }); await until(() => b.got.joined && b.got.snap && a.seen(b)); return [a, b]; }
@@ -55,6 +55,12 @@ async function cheats() {
 async function accounts() {
   const s = await serve((d) => fs.writeFileSync(d + '/users.json', '{"users":{"old_one":{"name":"old_one"')); await s.post('register', { name: 'checker', password: 'test-pass' }); await wait(500);
   ok('a damaged accounts file is kept', fs.readdirSync(s.dir).some((f) => f.includes('damaged') && fs.readFileSync(path.join(s.dir, f), 'utf8').includes('old_one')), fs.readdirSync(s.dir).join());
+  // the host of a private room begins the match anew: what was played counts for the account all the same
+  const { token } = await (await s.post('login', { name: 'checker', password: 'test-pass' })).json(), h = await page(s, token); h.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => h.got.spawn && h.got.snap);
+  await wait(1200); for (let i = 0; i < 2; i++) { h.send({ t: 'nade', kind: 'frag', yaw: 0, pitch: -1.5 }); await wait(900); } await until(() => h.got.snap.p.some((p) => p[0] === h.got.welcome.id && !(p[6] & 1)));
+  h.send({ t: 'restart' }); await wait(200); h.send({ t: 'restart' }); await wait(200); const me = await (await fetch(`http://127.0.0.1:${s.P}/api/me`, { headers: { 'x-token': token } })).json();
+  ok('a match begun anew keeps its kills and deaths, once', me.deaths === 1 && me.matches === 1, JSON.stringify(me));
+  const twice = await Promise.all([1, 2].map(() => s.post('register', { name: 'same_name', password: 'test-pass' }))); ok('one name, asked for twice at once, is given once', twice.filter((r) => r.status === 200).length === 1, twice.map((r) => r.status).join());
   for (let i = 0; i < 25; i++) await s.post('login', { name: 'nobody_x', password: 'x' }, { 'cf-connecting-ip': '203.0.113.1' });
   const other = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.2' }), same = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.1' });
   ok('through the tunnel one guesser shuts out only themselves', other.status === 200 && same.status === 429, `${other.status} ${same.status}`);

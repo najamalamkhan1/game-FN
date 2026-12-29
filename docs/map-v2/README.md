@@ -13,13 +13,11 @@ Still open:
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
   changed page fire a few rounds at once or reload 0.2 s sooner, and nobody checks yet whether somebody walks through a thin wall between two messages: fine among
   friends, to be looked at before a public server.
-- From the audit of 2026-12-29, not done yet: `data/` is missing in `.gitignore`; a host's restart loses the match's kills and deaths for accounts; logging in
-  stops all matches for some 50 to 90 ms; about 30 MB of models and pictures nobody loads (`models/test`, `tex/*_arm.jpg`), old test scripts, `fbx2gltf`.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
 
-Goal: rebuild the look of the whole map in the style of the test street (`/street.html`).
+Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
 Gameplay must stay exactly the same: `shared/map.js` (collision boxes, spawns) is not changed.
 Every phase only replaces visuals, loads behind `?map=v2`, and is compared with this baseline.
 
@@ -816,7 +814,7 @@ A new decoration needs nothing: static meshes are found by themselves after `wor
 `frustumCulled = false`, or be added to the scene later (as fighters, guns and effects are), or it vanishes at its old place.
 Check: `node tools/mapv2/check_unseen.mjs` (about a minute). It looks for holes in the `SOLID` walls and compares pictures (800x450) with
 and without the cut from random places: none differed in over 900, on Medium and Ultra. Run it after a change of collision, factory,
-hall or metro stairs. `SOLID`, `OPEN` and `DOOR` belong to this map: another map needs its own. `bench.mjs`, `shots.mjs` and `render-test.mjs` draw the same way as the game.
+hall or metro stairs. `SOLID`, `OPEN` and `DOOR` belong to this map: another map needs its own. `bench.mjs` and `shots.mjs` draw the same way as the game.
 
 **Ultra on slow cards.** The adaptive resolution may now go down to Medium's (1440x810 on a 1080p screen) and smooths edges with 2
 samples there; below 24 fps it goes there in one step. A fast card stays at full size.
@@ -944,6 +942,11 @@ A page can be changed by whoever opens it, so the server believes it only as far
 - A gun chosen again in the same life has the rounds it was left with. Before, B and the same gun was a reload in half a second.
 - Accounts: a damaged `users.json` is set aside (`users.json.damaged-...`), not written over; if it cannot be saved the server goes on and tries again. Through the tunnel the limit
   of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
+- Passwords are checked on another thread (`crypto.scrypt`): a login no longer stops all matches for 50 to 90 ms. A host who begins a match anew no longer loses its kills and
+  deaths for the accounts. `data/` (password hashes, login tokens) is in `.gitignore`.
+- `npm test` runs `check_bad.mjs`, `check_line.mjs` and `check_party.mjs`, about 1 minute.
+- Deleted, as nothing loaded them (30 MB; in git history before 2026-12-29): the test street with its models and build scripts, 15 old `.jpg` pictures in `mapv2/tex/` (the game loads the
+  `.webp` ones), a fence model, the pages `fpslab.html` and `gunlab2.html`, three old test scripts at the top, the package `fbx2gltf`.
 
 ### Long frames on High (2026-12-24)
 

@@ -1,7 +1,7 @@
 """Building rows from the Poly Haven "hidden alley" modular kits (apartment plaster and factory brick).
 
 Shared by the Map v2 city ring (build_mapv2_city.py). Same assembly rules as the test street
-(build_alley.py): 3 m wall tiles with matching windows/doors, piers between buildings, dado,
+it began with (deleted on 2026-12-29): 3 m wall tiles with matching windows/doors, piers between buildings, dado,
 cornice and crown bands, a dark interior plane behind the glass, a plain hull and roof.
 Blender axes here (Z up). Facade pieces in the kit face -Y.
 

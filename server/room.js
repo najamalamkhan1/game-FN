@@ -645,7 +645,8 @@ export class Room {
     this.flip = !this.flip; this.fought = false; this.used = [];
     for (const p of this.players.values()) { p.alive = false; p.diedAt = null; } // everyone starts anew: nobody keeps clear of where others stood
     for (const p of this.players.values()) {
-      if (p.statsSaved) p.statsSaved = false;
+      if (p.accountKey && !p.statsSaved && p.kills + p.deaths) addStats(p.accountKey, p.kills, p.deaths); // the host began anew in the middle of a match
+      p.statsSaved = false;
       p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0;
       this.spawn(p);
     }

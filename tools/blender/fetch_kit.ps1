@@ -1,8 +1,6 @@
-# Downloads the Poly Haven (CC0) assets that build_alley.py assembles, into a folder outside the repo.
+# Downloads the Poly Haven (CC0) assets that map v2 is built from (tools/mapv2/build.sh), into a folder outside the repo.
 # Usage:  powershell -File tools\blender\fetch_kit.ps1 -Out C:\temp\ph-kit
 # Then:   node tools\blender\variants.cjs C:\temp\ph-kit C:\temp\variants
-#         & "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b --python tools\blender\build_alley.py -- C:\temp\ph-kit C:\temp\alley_raw.glb C:\temp\variants
-#         gltf-transform: dedup -> instance --min 2 -> prune -> webp --quality 82 -> meshopt --level high  => public\models\test\alley.glb
 param([Parameter(Mandatory = $true)][string]$Out)
 $h = @{ "User-Agent" = "Mozilla/5.0" }
 $ProgressPreference = 'SilentlyContinue'

@@ -33,14 +33,15 @@ function limited(req) {
   a.n++; attempts.set(ip, a);
   return a.n > 20;
 }
-app.post('/api/register', (req, res) => {
+const failed = (e) => { console.error('account:', e); return { error: 'That did not work, please try again' }; }; // (express 4 does not catch it, and the server would end)
+app.post('/api/register', async (req, res) => {
   if (limited(req)) return res.status(429).json({ error: 'Too many attempts, wait a minute' });
-  const r = accounts.register(req.body?.name, req.body?.password);
+  const r = await accounts.register(req.body?.name, req.body?.password).catch(failed);
   res.status(r.error ? 400 : 200).json(r);
 });
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   if (limited(req)) return res.status(429).json({ error: 'Too many attempts, wait a minute' });
-  const r = accounts.login(req.body?.name, req.body?.password);
+  const r = await accounts.login(req.body?.name, req.body?.password).catch(failed);
   res.status(r.error ? 400 : 200).json(r);
 });
 app.post('/api/logout', (req, res) => { accounts.logout(req.body?.token); res.json({ ok: true }); });

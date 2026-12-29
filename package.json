@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Browser multiplayer FPS - 5v5 / FFA, two maps, grenades, bots, private rooms",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node tools/check_bad.mjs && node tools/check_line.mjs && node tools/check_party.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -13,7 +14,6 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "@gltf-transform/cli": "^4.5.1",
-    "fbx2gltf": "^0.9.7-p1"
+    "@gltf-transform/cli": "^4.5.1"
   }
 }

@@ -1,4 +1,6 @@
 node_modules/
+# accounts: password hashes and login tokens
+/data/
 .env
 .env.*
 *.log

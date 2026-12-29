@@ -124,9 +124,6 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     }
     renderer.shadowMap.needsUpdate=true;
   });
-  // dev-only preview of the Blender-built street: open the game with ?street and fly to x=140 (see window.__fly)
-  const streetTest=new URLSearchParams(location.search).has('street')
-    ? gltf.loadAsync('/models/test/street.glb').then(({scene:s})=>{s.position.set(140,0,0);s.traverse(o=>{if(o.isMesh&&o.material.map)o.material.map.anisotropy=8;});scene.add(s);}) : null;
   const v2Ground=gltf.loadAsync('/models/mapv2/ground.glb').then(({scene:g})=>{
     g.traverse(o=>{
       if(!o.isMesh)return;
@@ -192,7 +189,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     photoSurfaces(c,BUILDING_PHOTOS);
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   });
-  const ready=Promise.all([v2Ground,v2City,v2Hall,streetTest,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
+  const ready=Promise.all([v2Ground,v2City,v2Hall,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
   nearestFirst(renderer, scene);
   const lid=streetLid();scene.add(lid);
   ready.catch(err=>console.error('District asset failed',err));

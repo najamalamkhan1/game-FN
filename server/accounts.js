@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 const FILE = path.join(DATA_DIR, 'users.json');
@@ -43,9 +44,9 @@ export function validateName(name) {
   return null;
 }
 
-function hash(password, salt) {
-  return crypto.scryptSync(password, salt, 32).toString('hex');
-}
+// heavy on purpose (some 50 to 90 ms), so on another thread: the matches go on meanwhile
+const scrypt = promisify(crypto.scrypt);
+const hash = async (password, salt) => (await scrypt(password, salt, 32)).toString('hex');
 
 function newToken(key) {
   const token = crypto.randomBytes(24).toString('hex');
@@ -54,23 +55,25 @@ function newToken(key) {
   return token;
 }
 
-export function register(name, password) {
+export async function register(name, password) {
   const err = validateName(name);
   if (err) return { error: err };
   if (typeof password !== 'string' || password.length < 6 || password.length > 100) return { error: 'Password must be at least 6 characters' };
   const key = name.toLowerCase();
   if (db.users[key]) return { error: 'This username is already taken' };
   const salt = crypto.randomBytes(16).toString('hex');
-  db.users[key] = { name, salt, hash: hash(password, salt), created: Date.now(), kills: 0, deaths: 0, matches: 0 };
+  const h = await hash(password, salt);
+  if (db.users[key]) return { error: 'This username is already taken' }; // by somebody else, meanwhile
+  db.users[key] = { name, salt, hash: h, created: Date.now(), kills: 0, deaths: 0, matches: 0 };
   save();
   return { token: newToken(key), name };
 }
 
-export function login(name, password) {
+export async function login(name, password) {
   if (typeof name !== 'string' || typeof password !== 'string') return { error: 'Wrong username or password' };
   const u = db.users[name.toLowerCase()];
   if (!u) return { error: 'Wrong username or password' };
-  const h = hash(password, u.salt);
+  const h = await hash(password, u.salt);
   if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(u.hash, 'hex'))) return { error: 'Wrong username or password' };
   return { token: newToken(name.toLowerCase()), name: u.name };
 }
