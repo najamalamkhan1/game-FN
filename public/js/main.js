@@ -655,7 +655,7 @@ function switchTo(wid) {
 }
 function chooseLoadout(primary) {
   G.primary = primary;
-  G.mags[primary] = WEAPONS[primary].mag;
+  G.mags[primary] ??= WEAPONS[primary].mag; // as the server: a gun had before in this life comes back as it was left
   send({ t: 'loadout', primary, skin: skinFor(primary) });
   if (G.alive) { G.weapon = primary; G.reloadEnd = 0; G.switchUntil = nowS() + 0.5; buildViewmodel(); A.playSwitch(); }
   localStorage.setItem('fl_primary', primary);
@@ -1483,7 +1483,7 @@ $('btnLogout').onclick = async () => {
 
 // ---------------- helpers ----------------
 function fmtTime(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+function angDiff(a, b) { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function dirFromYaw(yaw) { return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); }
 function panFor(p) {

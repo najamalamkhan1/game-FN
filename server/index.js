@@ -25,7 +25,9 @@ app.use(express.static(path.join(ROOT, 'public')));
 // --- accounts API ---
 const attempts = new Map(); // ip -> {n, t}
 function limited(req) {
-  const ip = req.socket.remoteAddress;
+  let ip = req.socket.remoteAddress; // through a tunnel on this computer everybody has its address: Cloudflare says whose it is
+  if (/^(::ffff:)?127\.|^::1$/.test(ip)) ip = req.get('cf-connecting-ip') || ip;
+  if (attempts.size > 5000) attempts.clear();
   const a = attempts.get(ip) || { n: 0, t: Date.now() };
   if (Date.now() - a.t > 60000) { a.n = 0; a.t = Date.now(); }
   a.n++; attempts.set(ip, a);
@@ -117,7 +119,10 @@ function leaveRoom(c) {
 wss.on('connection', (ws, req) => {
   const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
   clients.set(c.id, c); c.heard = performance.now(); ws.on('pong', () => { c.heard = performance.now(); });
-  ws.on('message', (data) => {
+  ws.on('error', () => {}); // a message too long or no message at all: ws closes the line by itself, but without this the server would end
+  // whatever a page sends, only that message may fail, never the server with everybody's matches
+  let told = false; ws.on('message', (data) => { try { onMessage(data); } catch (e) { if (!told) console.error('message not understood:', e); told = true; } });
+  const onMessage = (data) => {
     c.heard = performance.now(); let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
@@ -181,7 +186,7 @@ wss.on('connection', (ws, req) => {
       const p = c.room.players.get(c.id);
       if (p) c.room.handle(p, m);
     }
-  });
+  };
   ws.on('close', (code) => {
     leaveRoom(c);
     if (!parties.away(c, code === MOVING) && c.guestN) usedGuestNumbers.delete(c.guestN);

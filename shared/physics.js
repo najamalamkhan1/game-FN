@@ -46,9 +46,15 @@ function overlapsAny(boxes, x0, y0, z0, x1, y1, z1) {
   return hit;
 }
 
-export function bodyCollides(boxes, x, y, z, h) {
-  const r = PLAYER.radius;
+export function bodyCollides(boxes, x, y, z, h, r = PLAYER.radius) {
   return overlapsAny(boxes, x - r, y, z - r, x + r, y + h, z + r);
+}
+
+// The height of what somebody at this place stands on, or would fall onto.
+export function groundUnder(boxes, x, y, z) {
+  const r = PLAYER.radius + 0.01; let top = boxes.floor;
+  for (const b of localBoxes(boxes, x, z, x, z)) if (b[4] > top && b[4] <= y + 0.02 && x + r > b[0] && x - r < b[3] && z + r > b[2] && z - r < b[5]) top = b[4];
+  return top;
 }
 
 // input: { mx, mz (world-space wish dir, length <= 1), jump, crouch, slide, speedMult }

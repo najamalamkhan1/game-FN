@@ -1,7 +1,7 @@
 // One match room on one map (loadMap in shared/maps.js): players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
 import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, damageAtDistance } from '../shared/weapons.js';
 import { SKINS, validSkin } from '../shared/skins.js';
-import { bodyCollides, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
+import { bodyCollides, groundUnder, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
 import { navOf } from './nav.js';
 import { prepareSpawns, chooseSpawn, lookFrom, homeSide } from './spawns.js';
 import { addStats } from './accounts.js';
@@ -15,6 +15,10 @@ const INTERP_DELAY = 0.12; // as DELAY in public/js/others_motion.js
 const REWIND = 0.5; // seconds: a shot is judged by what the shooter saw, but never by something older. Enough for a ping of 350 ms
 const BUNCH = 0.2; // seconds: an uneven line brings shots in bunches. One may come this much too early; over time nobody shoots faster
 const BEHIND = 4096; // bytes that a line has not taken yet: positions are left out until it has, it would only bring old ones
+// What a page says about its own player is believed only as far as a body can move (measured: 7.8 m/s over 1.5 s, sliding all the time).
+const PACE = 8.2, RESERVE = 12; // m/s, and metres saved up while a line stood still
+const LEAP = 1.75; // metres above the last ground: a jump and a step
+const LOW = 0.45; // metres: so near above the ground counts as on it
 const BOT_NAMES = ['Hawk', 'Viper', 'Raven', 'Cobra', 'Falcon', 'Tiger', 'Wolf', 'Shadow', 'Blaze', 'Storm', 'Ghost', 'Ace', 'Rocket', 'Bolt', 'Nova', 'Fury', 'Titan', 'Jinx', 'Rex', 'Echo'];
 const now = () => performance.now() / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -50,7 +54,7 @@ export class Room {
   // way in each, so with this time (sent as ts) they move evenly on the players' screens.
   next() {
     this.at += DT; if (now() - this.at > 0.25) this.at = now();
-    this.timer = setTimeout(() => { try { this.tick(); } finally { if (!this.gone) this.next(); } }, Math.max(0, (this.at - now()) * 1000));
+    this.timer = setTimeout(() => { try { this.tick(); } catch (e) { console.error(`room ${this.code}:`, e); } finally { if (!this.gone) this.next(); } }, Math.max(0, (this.at - now()) * 1000));
   }
   // how old a player's last position is (seconds): players send theirs at their own times
   age(p) { return p.bot || !p.alive ? 0 : Math.max(-0.05, Math.min(0.2, this.at - (p.madeAt ?? p.lastStateAt))); }
@@ -176,6 +180,7 @@ export class Room {
     p.weapon = p.primary; p.reloadUntil = 0; p.nextFireAt = 0;
     p.frags = GRENADES.frag.perLife; p.smokes = GRENADES.smoke.perLife;
     p.damagers.clear(); p.history = [];
+    p.reserve = 2; p.ground0 = p.body.y; p.inAir = 0;
     if (p.ai) { p.ai.target = null; p.ai.path = null;
       const mates=[...this.players.values()].filter(q=>q.bot && q.team===p.team);
       p.ai.crossing=mates.indexOf(p)%3===0 || Math.random()<.18;
@@ -234,22 +239,30 @@ export class Room {
   onState(p, m) {
     if (!p.alive) return;
     const t = now();
-    const dt = Math.max(0.016, Math.min(0.5, t - p.lastStateAt));
+    const gone = t - p.lastStateAt, dt = Math.max(0.016, Math.min(0.5, gone));
     p.lastStateAt = t;
     const x = +m.x, y = +m.y, z = +m.z;
     if (![x, y, z].every(Number.isFinite)) return;
     const b = p.body;
     const horiz = Math.hypot(x - b.x, z - b.z);
-    const maxMove = PLAYER.slideSpeed * 1.35 * dt + 0.6;
-    // Allow rounding at stair edges, reject positions inside a solid wall.
-    const inside = bodyCollides(this.map.boxes,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012);
-    if (inside || horiz > maxMove || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
+    const maxMove = PLAYER.slideSpeed * 1.35 * dt + 1.1; // (the longest frame of a slow computer, sliding, is 0.95 m; how fast in all is up to `reserve`)
+    p.reserve = Math.min(RESERVE, p.reserve + PACE * gone);
+    // Nobody hangs in the air: from half a second on (an uneven line) the highest place possible comes down as a body falls.
+    const under = groundUnder(this.map.boxes, x, y, z), stands = y - under < LOW; // who jumps on landing is never seen right on the ground
+    const air = stands ? 0 : p.inAir + Math.min(gone, 0.25), fall = Math.max(0, air - 0.5 - PLAYER.jumpVel / PLAYER.gravity);
+    const floats = !stands && y > p.ground0 + LEAP - PLAYER.gravity / 2 * fall * fall;
+    const leaps = stands && under > p.ground0 + LEAP;
+    // Allow rounding at stair edges and along walls (a page sends whole millimetres), reject positions inside a solid wall.
+    const inside = bodyCollides(this.map.boxes,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012,PLAYER.radius-.003);
+    if (inside || horiz > maxMove || horiz > p.reserve || floats || leaps || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
+      if (floats) { b.y = p.ground0 = groundUnder(this.map.boxes, b.x, b.y, b.z); p.inAir = 0; } // down to the ground, not left hanging
       this.send(p, { t: 'correct', x: b.x, y: b.y, z: b.z });
       return;
     }
+    p.reserve -= horiz; p.inAir = air; if (stands) p.ground0 = under;
     b.x = x; b.y = y; b.z = z;
     b.crouch = !!m.c;
-    p.yaw = +m.yaw || 0; p.pitch = Math.max(-1.55, Math.min(1.55, +m.pitch || 0));
+    p.yaw = around(+m.yaw) ?? 0; p.pitch = Math.max(-1.55, Math.min(1.55, +m.pitch || 0));
     p.ads = !!m.ads; p.ground = m.g !== 0;
     // when they were there, by their own clock: the line brings the messages unevenly, the quickest tells the difference
     const o = t - m.at; if (Number.isFinite(o)) { p.clock = p.clock === undefined || Math.abs(o - p.clock) > 1 || o < p.clock ? o : p.clock + (o - p.clock) * 0.01; p.madeAt = Math.max(t - 0.2, Math.min(t, m.at + p.clock)); }
@@ -265,8 +278,8 @@ export class Room {
     p.primary = primary;
     p.skin = validSkin(FIGHTERS[primary].id, String(skin || ''));
     this.rosterDirty = true;
-    p.mags[primary] = WEAPONS[primary].mag;
-    p.weapon = primary; p.reloadUntil = 0; p.nextFireAt = now() + 0.5;
+    p.mags[primary] ??= WEAPONS[primary].mag; // a gun had before in this life comes back as it was left: choosing is no reload
+    p.weapon = primary; p.reloadUntil = 0; p.nextFireAt = Math.max(p.nextFireAt, now() + 0.5);
     this.send(p, { t: 'loadout', primary, mag: p.mags[primary] });
     this.rosterDirty = true;
   }
@@ -301,7 +314,7 @@ export class Room {
     if (![ox, oy, oz].every(Number.isFinite)) return;
     const eyeY = p.body.y + eyeHeight(p.body);
     if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
-    const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets) : [];
+    const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets).filter(Array.isArray) : [];
     if (!dirs.length) return;
     // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
     const guess = t - (p.ping / 2000) - INTERP_DELAY, seen = +m.seen;
@@ -361,7 +374,7 @@ export class Room {
   }
 
   damage(q, dmg, attacker, weapon, head) {
-    if (!q.alive || dmg <= 0) return;
+    if (!q.alive || !(dmg > 0)) return; // (nor what is no number)
     if (now() - q.spawnedAt < 1.5 && attacker && attacker !== q) return; // short spawn protection
     q.hp -= dmg;
     q.lastDamage = now();
@@ -403,7 +416,7 @@ export class Room {
     const t = now();
     if (t < p.nextNadeAt) return;
     if (kind === 'frag' ? p.frags <= 0 : p.smokes <= 0) return;
-    const d = dirFromAngles(+m.yaw || p.yaw, +m.pitch || p.pitch);
+    const pitch = +m.pitch, d = dirFromAngles(around(+m.yaw) ?? p.yaw, Number.isFinite(pitch) ? Math.max(-1.55, Math.min(1.55, pitch)) : p.pitch);
     this.throwNade(p, kind, d);
   }
   throwNade(p, kind, d) {
@@ -702,6 +715,8 @@ export class Room {
   }
 }
 
+// an angle within one turn; nothing if it is none (a page may send any number)
+const around = (a) => (Number.isFinite(a) ? Math.atan2(Math.sin(a), Math.cos(a)) : undefined);
 function angleDiff(a, b) {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;

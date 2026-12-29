@@ -8,20 +8,29 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 const FILE = path.join(DATA_DIR, 'users.json');
 
 let db = { users: {}, tokens: {} };
-try {
-  if (fs.existsSync(FILE)) db = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-} catch (e) {
-  console.error('Could not read users.json, starting empty:', e.message);
+if (fs.existsSync(FILE)) {
+  const text = fs.readFileSync(FILE, 'utf8'); // cannot be read at all: the server does not start, or it would write over the accounts
+  try {
+    const was = JSON.parse(text); if (!was?.users || !was.tokens) throw new Error('no users or tokens in it');
+    db = was;
+  } catch (e) {
+    const kept = `${FILE}.damaged-${Date.now()}`; fs.renameSync(FILE, kept);
+    console.error(`users.json is damaged (${e.message}). It is kept as ${kept}; starting without accounts.`);
+  }
 }
 
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db));
-    fs.renameSync(tmp, FILE);
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmp = FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(db));
+      fs.renameSync(tmp, FILE);
+    } catch (e) { // disk full, or another program holds the file: the matches go on
+      console.error('Accounts not saved, trying again in 5 s:', e.message); saveTimer = setTimeout(save, 5000);
+    }
   }, 200);
 }
 

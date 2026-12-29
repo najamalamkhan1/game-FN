@@ -11,7 +11,10 @@ Still open:
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
-  changed page fire a few rounds at once or reload 0.2 s sooner: fine among friends, to be looked at before a public server.
+  changed page fire a few rounds at once or reload 0.2 s sooner, and nobody checks yet whether somebody walks through a thin wall between two messages: fine among
+  friends, to be looked at before a public server.
+- From the audit of 2026-12-29, not done yet: `data/` is missing in `.gitignore`; a host's restart loses the match's kills and deaths for accounts; logging in
+  stops all matches for some 50 to 90 ms; about 30 MB of models and pictures nobody loads (`models/test`, `tex/*_arm.jpg`), old test scripts, `fbx2gltf`.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
@@ -927,6 +930,19 @@ In a match (`server/room.js`, checked by `node tools/check_line.mjs`: ping 40 to
 
 Tried in the real game through a small proxy: 8 Mbit and 150 ms, Play after 56 s on the first visit and 9 s on the second; 16 broken downloads in one load, Play still opened;
 line cut for 20 s in a match, back in the same room and team.
+
+### What a page may not do (2026-12-29)
+
+A page can be changed by whoever opens it, so the server believes it only as far as it can be true. Checked by `node tools/check_bad.mjs`.
+- A message that makes no sense fails alone. Before, one of three kinds (longer than 16 KB, a shot without a direction, a chat text that is no text) ended the server and all matches.
+- Angles are brought within one turn (`around` in `server/room.js`; `angDiff` in `main.js` no longer counts turns). One huge number froze everybody else's page; an endless one in a
+  grenade made health "not a number" and players immortal.
+- Moving: `PACE` 8.2 m/s with up to `RESERVE` 12 m saved up while a line stood still (sliding all the time makes 7.8). Not higher than `LEAP` 1.75 m above the last ground, and who hangs
+  in the air for over a second is set down. Before, a changed page flew 50 m in 0.8 s at a height of 28 m.
+- Honest players used to be put back as well, some 20 times in 2.5 km: whole millimetres counted as standing inside the wall they walked along. Now not once.
+- A gun chosen again in the same life has the rounds it was left with. Before, B and the same gun was a reload in half a second.
+- Accounts: a damaged `users.json` is set aside (`users.json.damaged-...`), not written over; if it cannot be saved the server goes on and tries again. Through the tunnel the limit
+  of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
 
 ### Long frames on High (2026-12-24)
 

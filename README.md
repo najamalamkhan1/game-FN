@@ -37,7 +37,7 @@ Phir http://localhost:3177 kholein. Pehli dafa load hone mein der lagti hai.
 | Shift | Slide | C | Crouch |
 | R | Reload | Q | Pistol / bari gun |
 | G | Grenade | T | Smoke |
-| B | Gun badalna | Tab | Scoreboard |
+| B | Gun badalna (goliyan utni hi rehti hain) | Tab | Scoreboard |
 | Enter | Chat | Esc | Menu |
 
 Guns: assault rifle, SMG, machine gun, shotgun, sniper rifle, aur pistol hamesha saath.

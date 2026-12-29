@@ -1,0 +1,92 @@
+// What a page must not be able to do, and what an honest one must still be able to: node tools/check_bad.mjs   (about 30 s)
+// Broken messages, cheats and a damaged accounts file against servers of its own (own ports, own data folder); then honest
+// players running, sliding, jumping and climbing over both maps on good and bad lines: none of them may be put back.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WebSocket } from 'ws';
+import { Room } from '../server/room.js';
+import { navOf } from '../server/nav.js';
+import { loadMap } from '../shared/maps.js';
+import { makeBody, stepBody, bodyCollides } from '../shared/physics.js';
+import { PLAYER } from '../shared/weapons.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fireline-')), servers = [];
+const until = async (is) => { for (let i = 0; i < 250 && !is(); i++) await wait(20); }; // (a busy computer takes its time)
+let bad = 0, port = 39400; const ok = (name, is, more = '') => { if (!is) bad++; console.log(is ? 'ok ' : 'BAD', name, more); };
+async function serve(prepare) {
+  const P = port++, dir = path.join(temp, String(P)); fs.mkdirSync(dir); prepare?.(dir);
+  const p = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: P, FIRELINE_HOST: '127.0.0.1', DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] }), s = { P, dir, p, ended: false, said: '' };
+  servers.push(p); p.on('exit', () => { s.ended = true; }); p.stderr.on('data', (d) => { s.said += d; }); await new Promise((r) => p.stdout.once('data', r));
+  s.post = (at, body, headers) => fetch(`http://127.0.0.1:${P}/api/${at}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return s;
+}
+async function page(s) {
+  const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`), c = { ws, got: {}, all: [], send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
+  ws.on('error', () => {}); ws.on('message', (d) => { const m = JSON.parse(d); c.got[m.t] = m; if (m.t !== 'snap') c.all.push(m); });
+  await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory' }); await until(() => c.got.welcome);
+  c.seen = (o = c) => c.got.snap.p.find((p) => p[0] === o.got.welcome.id); return c;
+}
+async function duel(s) { const a = await page(s), b = await page(s); a.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => a.got.joined); b.send({ t: 'joinCode', map: 'factory', code: a.got.joined.room.code }); await until(() => b.got.joined && b.got.snap && a.seen(b)); return [a, b]; }
+
+async function broken() {
+  const s = await serve(), [a, b] = await duel(s), at = a.got.spawn, o = [at.x, at.y + 1.62, at.z];
+  a.send({ t: 'shoot', weapon: 'ar', o, d: [null] }); a.send('{"t":"chat","text":{"toString":1,"valueOf":1}}'); a.send('{"t":"joinCode","code":{"toString":1,"valueOf":1}}'); a.send('null'); a.send('[]'); a.send('{');
+  (await page(s)).ws.send('x'.repeat(20000)); await wait(400);
+  ok('broken messages do not end the server', !s.ended, s.ended ? s.said.match(/\w*Error.*/)?.[0] : '');
+  if (s.ended) return;
+  for (const yaw of ['1e300', '1e999', '"x"', '-50']) { a.send(`{"t":"state","x":${at.x},"y":${at.y},"z":${at.z},"yaw":${yaw},"pitch":0}`); await wait(120); const y = b.seen(a)[4]; ok(`looking ${yaw}: the others get an angle`, Number.isFinite(y) && Math.abs(y) < 3.2, y); }
+  await wait(900); a.send('{"t":"nade","kind":"frag","yaw":1e999,"pitch":1e999}'); await wait(2700);
+  ok('a grenade thrown nowhere leaves everybody mortal', [a, b].every((c) => Number.isFinite(b.seen(c)[7])), JSON.stringify(b.got.snap.p.map((p) => p[7])));
+  b.send({ t: 'nade', kind: 'frag', yaw: 0, pitch: -1.5 }); await wait(2500); ok('and grenades still hurt', b.seen()[7] < 100 || !(b.seen()[6] & 1), b.seen()[7]);
+}
+async function cheats() {
+  const s = await serve(), [a, b] = await duel(s), up = a.got.spawn, put = (c) => c.all.filter((m) => m.t === 'correct').length;
+  a.send({ t: 'state', x: up.x, y: 28, z: up.z, yaw: 0, pitch: 0 }); await wait(120); ok('nobody flies up', a.seen()[2] < 2, a.seen()[2]);
+  const spot = b.got.spawn, dir = spot.x > 0 ? -1 : 1; let x = spot.x, far = 0; // 0.3 m at a time, 120 times a second: four times too fast
+  for (let t0 = performance.now(), n = 0; performance.now() - t0 < 1500;) { while (n < (performance.now() - t0) * 0.12) { x += dir * 0.3; n++; b.send({ t: 'state', x, y: 0, z: spot.z, yaw: 0, pitch: 0 }); } await wait(5); }
+  await wait(120); far = Math.abs(b.seen()[1] - spot.x); ok('nobody runs at 36 m/s', far < 25, `${far.toFixed(0)} m in 1.5 s, put back ${put(b)} times`);
+  let y = a.seen()[2]; for (let i = 0; i < 60; i++) { y = Math.min(up.y + 1.2, y + 0.2); a.send({ t: 'state', x: up.x, y, z: up.z, yaw: 0, pitch: 0 }); await wait(33); }
+  ok('nobody hangs in the air', put(a) > 1, `put back ${put(a) - 1} times in 2 s`);
+  const guns = async (c, w, d, each, ms) => { let shots = 0; const me = c.got.spawn, on = (m) => { if (JSON.parse(m).t === 'shot') shots++; }; c.send({ t: 'loadout', primary: w }); await wait(600); c.ws.on('message', on); for (const t0 = performance.now(); performance.now() - t0 < ms; await wait(each)) { const p = c.seen(); c.send({ t: 'shoot', weapon: w, o: [p[1], p[2] + 1.62, p[3]], d }); await wait(20); c.send({ t: 'loadout', primary: w }); } c.ws.off('message', on); return shots; };
+  const shots = await guns(a, 'sniper', [[0, 1, 0]], 330, 8000); ok('choosing the gun again is no reload', shots <= 6, `${shots} sniper shots in 8 s`);
+}
+async function accounts() {
+  const s = await serve((d) => fs.writeFileSync(d + '/users.json', '{"users":{"old_one":{"name":"old_one"')); await s.post('register', { name: 'checker', password: 'test-pass' }); await wait(500);
+  ok('a damaged accounts file is kept', fs.readdirSync(s.dir).some((f) => f.includes('damaged') && fs.readFileSync(path.join(s.dir, f), 'utf8').includes('old_one')), fs.readdirSync(s.dir).join());
+  for (let i = 0; i < 25; i++) await s.post('login', { name: 'nobody_x', password: 'x' }, { 'cf-connecting-ip': '203.0.113.1' });
+  const other = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.2' }), same = await s.post('login', { name: 'checker', password: 'test-pass' }, { 'cf-connecting-ip': '203.0.113.1' });
+  ok('through the tunnel one guesser shuts out only themselves', other.status === 200 && same.status === 429, `${other.status} ${same.status}`);
+  const f = await serve((d) => fs.mkdirSync(d + '/users.json.tmp')); await f.post('register', { name: 'checker', password: 'test-pass' }); await wait(500); ok('accounts that cannot be saved do not end the server', !f.ended);
+  fs.rmdirSync(f.dir + '/users.json.tmp'); await wait(5600); ok('and are saved as soon as they can be', fs.existsSync(f.dir + '/users.json'));
+}
+// ten honest players on a map, each on a line of their own, moved as main.js moves them
+async function honest(id) {
+  const map = await loadMap(id), nav = navOf(map), room = new Room({ code: 'H' + id, map, mode: 'ffa', isPrivate: true, botCount: 0 }), all = []; let back = 0, metres = 0, highest = 0; const where = [];
+  for (let i = 0; i < 10; i++) {
+    const [ping, uneven, stall] = [[.02, .005, 0], [.12, .03, 0], [.3, .08, 0], [.12, .03, .3], [.1, .05, .9]][i % 5], fps = [20, 60, 144][i % 3], w = { path: [], k: 0 }; let last = 0; const t0 = performance.now();
+    const up = (m) => { let at = performance.now() / 1000 + ping / 2 + Math.random() * uneven; const k = (at - t0 / 1000 + i * .3) % 3; if (k < stall) at += stall - k; last = Math.max(at, last); line.push([last, m]); };
+    const line = []; w.arrive = () => { while (line.length && line[0][0] <= performance.now() / 1000) room.handle(w.p, line.shift()[1]); }; // in the order they were sent, as a real line does
+    w.p = room.addHuman({ id: 'h' + i, name: 'h' + i, ws: { readyState: 1, bufferedAmount: 0, send(d) { const m = JSON.parse(d); if (m.t === 'spawn') w.b = makeBody(m.x, m.y, m.z); if (m.t === 'correct') { back++; where.push([i, w.b.x, w.b.y, w.b.z, m.x, m.y, m.z].map((v) => +v.toFixed(2)).join(' ')); Object.assign(w.b, { x: m.x, y: m.y, z: m.z, vx: 0, vz: 0 }); } } } }, 'F');
+    let then = performance.now(), sent = 0, free = 0; w.move = () => {
+      const t = performance.now(); if (t - then < 1000 / fps) return; let dt = Math.min(.09, (t - then) / 1000); then = t; const b = w.b;
+      if (!w.path || w.k >= w.path.length) { const g = nav.randomOpenPoint(); w.path = nav.findPath(b.x, b.z, ...g) || [g]; w.k = 0; }
+      if (Math.random() < dt * .25) free = t + 1500 * Math.random(), w.a = Math.random() * 7; // off the path: against walls, up on things, down the stairs
+      const [gx, gz] = w.path[w.k], d = Math.hypot(gx - b.x, gz - b.z); if (d < .8) w.k++; if (Math.random() < dt * .1) w.path = null;
+      const [mx, mz] = t < free ? [Math.sin(w.a), Math.cos(w.a)] : [(gx - b.x) / (d || 1), (gz - b.z) / (d || 1)], input = { mx, mz, jump: Math.random() < dt * 1.5, crouch: Math.random() < dt, slide: Math.random() < dt * 2, speedMult: 1.05 }, x = b.x, z = b.z;
+      for (; dt > 0; dt -= 1 / 60) { stepBody(b, input, Math.min(dt, 1 / 60), map.boxes); input.slide = false; }
+      metres += Math.hypot(b.x - x, b.z - z); highest = Math.max(highest, b.y);
+      if (t - sent > 1000 / 30) { sent = t; up({ t: 'state', x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3), yaw: 0, pitch: 0, c: b.crouch || b.slideT > 0 ? 1 : 0, g: b.onGround ? 1 : 0, at: t / 1000 }); }
+    };
+    all.push(w);
+  }
+  // and one drops from the highest place there is (well inside: beyond the edge of the map everybody is put back)
+  const tall = [...map.boxes].filter((b) => b[3] - b[0] > 1 && b[5] - b[2] > 1 && b[4] < 25 && Math.max(-b[0], b[3], -b[2], b[5]) < map.half - 8 && !bodyCollides(map.boxes, (b[0] + b[3]) / 2, b[4] + .01, (b[2] + b[5]) / 2, PLAYER.height)).sort((a, b) => b[4] - a[4])[0], w = all[0];
+  Object.assign(w.b, { x: (tall[0] + tall[3]) / 2, y: tall[4] + .001, z: (tall[2] + tall[5]) / 2 }); Object.assign(w.p.body, { x: w.b.x, y: w.b.y, z: w.b.z }); w.p.ground0 = w.b.y;
+  const T = setInterval(() => all.forEach((q) => { q.move(); q.arrive(); }), 4); await wait(22000); clearInterval(T); await wait(1300); room.destroy();
+  ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, up to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
+}
+try { await Promise.all([broken(), cheats(), accounts(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
+for (const p of servers) p.kill(); await wait(300); fs.rmSync(temp, { recursive: true, force: true });
+console.log(bad ? `${bad} wrong` : 'nothing gets through'); process.exit(bad ? 1 : 0);
