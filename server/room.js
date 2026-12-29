@@ -638,6 +638,7 @@ export class Room {
     if (this.mode === 'tdm' && (this.teamScore.A >= lim || this.teamScore.B >= lim)) over = true;
     if (this.mode === 'ffa') for (const p of this.players.values()) if (p.kills >= lim) over = true;
     if (!over) return;
+    const why = gone ? 'left' : now() >= this.endsAt ? 'time' : 'kills';
     this.state = 'ended';
     this.restartAt = 0; this.endedAt = now(); for (const p of this.players.values()) p.ready = false;
     let winner;
@@ -647,7 +648,7 @@ export class Room {
       winner = top ? top.id : null;
     }
     for (const p of this.players.values()) if (!p.bot && p.accountKey) { addStats(p.accountKey, p.kills, p.deaths); p.statsSaved = true; }
-    this.broadcast({ t: 'matchEnd', winner, teamScore: this.teamScore, roster: this.roster(), left: gone });
+    this.broadcast({ t: 'matchEnd', winner, teamScore: this.teamScore, roster: this.roster(), left: gone, why });
   }
 
   // is there somebody to play against?

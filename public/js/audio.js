@@ -220,6 +220,18 @@ export function playSwitch() {
   if (!ctx) return;
   noise(out(0.25), { dur: 0.06, freq: 2500, type: 'highpass', vol: 0.7 });
 }
+// a match is won: three steps up to a held chord, over one hit
+export function playVictory() {
+  if (!ctx) return; const o = out(.5), s = ctx.createGain(); s.gain.value = .5; o.connect(s); s.connect(verb);
+  noise(o, { dur: .5, freq: 260, vol: .9, attack: .004 }); tone(o, { f0: 95, f1: 42, dur: .6, vol: .9 });
+  for (const [at, dur, notes] of [[.10, .24, [196, 293.7]], [.30, .24, [261.6, 392]], [.50, 2.4, [130.8, 261.6, 329.6, 392, 523.3]]]) for (const f of notes) for (const d of [.997, 1.003]) tone(o, { f0: f * d, f1: f * d, dur, type: 'triangle', vol: .20, delay: at });
+}
+// and lost: two steps down, and the ground under it
+export function playDefeat() {
+  if (!ctx) return; const o = out(.5), s = ctx.createGain(); s.gain.value = .5; o.connect(s); s.connect(verb);
+  noise(o, { dur: 1.6, freq: 150, vol: .9, attack: .01 }); tone(o, { f0: 70, f1: 34, dur: 1.8, vol: .9 });
+  for (const [at, dur, notes] of [[.10, .55, [220, 261.6]], [.60, .55, [196, 233.1]], [1.10, 2.2, [82.4, 164.8, 196]]]) for (const f of notes) for (const d of [.996, 1.004]) tone(o, { f0: f * d, f1: f * d * .995, dur, type: 'triangle', vol: .22, delay: at });
+}
 export function playUi() {
   if (!ctx) return;
   tone(out(0.2), { f0: 700, f1: 900, dur: 0.06, type: 'triangle', vol: 0.4 });

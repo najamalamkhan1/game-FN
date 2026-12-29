@@ -74,7 +74,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - After a change of shots, ping or messages (`server/room.js`): `node tools/check_line.mjs` (shots over good and bad lines, 10 s).
 - After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
-- After a change of bots, the course of a match or who meets whom (`server/room.js`, `server/index.js`): `node tools/check_match.mjs` (45 s). The rules, the user's own: alone you play with bots; friends who come as a team never meet bots (the match waits for another team); the next match begins only when the players press Play again.
+- After a change of bots, the course of a match or who meets whom (`server/room.js`, `server/index.js`): `node tools/check_match.mjs` (45 s). The rules, the user's own: alone you play with bots; friends who come as a team never meet bots (the match waits for another team); the next match begins only when the players press Play again. A match that is decided shows Victory or Defeat for 5.5 s (`OUTCOME` in `main.js`) before the results.
 - `npm test` runs `check_match`, `check_bad`, `check_line` and `check_party` one after the other (2 min).
 - Look at the result in the real game, and check the browser console for errors.
 

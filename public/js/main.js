@@ -277,14 +277,14 @@ function onMsg(m) {
     case 'chat': addChat(m.from, m.text, m.team); break;
     case 'toast': toast(m.text); break;
     case 'matchEnd': onMatchEnd(m); break;
-    case 'matchStart': G.room = m.room; G.matchEnded = false; updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting') toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
+    case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting') toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
     case 'ping': send({ t: 'pong', ts: m.ts }); break;
   }
 }
 
 // ---------------- entering / leaving ----------------
 function enterGame(room, you) {
-  G.inGame = true; G.room = room; G.team = you.team; G.matchEnded = false;
+  G.inGame = true; G.room = room; G.team = you.team; G.matchEnded = false; showReady.last = null; outcomeOver();
   qualityHoldUntil = performance.now() + 5000; lowStreak = highStreak = 0;
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
   $('menuError').textContent = '';
@@ -302,7 +302,7 @@ function enterGame(room, you) {
   if (room.isPrivate) toast(`Room ${room.code} is ready, press Esc to copy the invite link`, 5000);
 }
 function exitGame() {
-  G.inGame = false; G.alive = false;
+  G.inGame = false; G.alive = false; outcomeOver(); clearInterval(showReady.iv);
   for (const r of G.remotes.values()) scene.remove(r.model);
   G.remotes.clear();
   effects.syncSmokes([]); effects.syncNades([]); hurt.clear();
@@ -856,9 +856,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!G.inGame) return;
-  if (NOLOCK && e.key === 'Escape') { if ($('pause').classList.contains('hidden')) showPause(); else $('pause').classList.add('hidden'); return; }
+  if (NOLOCK && e.key === 'Escape' && !G.matchEnded) { if ($('pause').classList.contains('hidden')) showPause(); else $('pause').classList.add('hidden'); return; }
   if (e.code === 'Tab') { e.preventDefault(); renderBoard($('board')); $('board').classList.remove('hidden'); return; }
   if (e.code === 'Enter') { openChat(); e.preventDefault(); return; }
+  if (G.matchEnded) return;
   if (e.code === 'KeyB') { if ($('loadout').classList.contains('hidden')) openLoadout(); else closeLoadout(); return; }
   if (!$('loadout').classList.contains('hidden') && /^Digit[1-5]$/.test(e.code)) { chooseLoadout(PRIMARIES[+e.code.slice(5) - 1]); return; }
   if (!G.alive && !G.matchEnded && /^Digit[1-5]$/.test(e.code)) { chooseLoadout(PRIMARIES[+e.code.slice(5) - 1]); return; }
@@ -1202,40 +1203,56 @@ function renderBoard(el, roster = G.roster) {
 const fighterPicture = (w) => `/images/fighters/${fighterOf(w)}.webp`;
 function readyPictures() { if (G.inGame) for (const w of PRIMARIES) new Image().src = fighterPicture(w); }
 
+// The match is decided: first the moment itself, for OUTCOME seconds, in the match that has stopped; then the results.
+const OUTCOME = 5.5;
 function onMatchEnd(m) {
-  G.matchEnded = true; G.firing = false;
+  G.matchEnded = true; G.firing = G.adsHeld = G.adsToggled = false; for (const k in keys) keys[k] = false;
+  const tdm = G.room.mode === 'tdm', mine = m.teamScore[G.team], theirs = m.teamScore[G.team === 'A' ? 'B' : 'A'];
+  const how = m.winner === 'draw' ? 'draw' : m.winner === (tdm ? G.team : myId) ? 'win' : 'loss', by = m.roster.find((p) => p.id === m.winner);
+  if (tdm) showScore(mine, theirs);
+  const el = $('outcome'), word = $('ocWord'), [us, them] = G.score || [1, 1];
+  el.className = how; el.style.setProperty('--from', frontAt(us, them)); el.style.setProperty('--to', { win: 1, loss: 0, draw: .5 }[how]);
+  word.textContent = how === 'draw' ? 'Draw' : how === 'win' ? 'Victory' : 'Defeat';
+  $('ocScore').innerHTML = tdm ? `<span class="us">${mine}</span><i></i><span class="them">${theirs}</span>` : '';
+  $('ocWhy').textContent = m.why === 'left' ? 'The other side has left the match' : !tdm && how === 'loss' ? `${by ? by.name : 'Nobody'} wins with ${by ? by.k : 0} kills`
+    : m.why === 'time' ? (how === 'draw' ? 'Time is up, nobody is ahead' : 'Time is up') : how === 'win' ? `You reached ${tdm ? 60 : 30} kills first` : 'They reached 60 kills first';
+  document.body.classList.add('over'); document.body.classList.remove('dead'); $('loadout').classList.add('hidden'); $('death').classList.add('hidden'); $('pause').classList.add('hidden');
+  if (how === 'win') A.playVictory(); else A.playDefeat();
+  clearTimeout(onMatchEnd.t); onMatchEnd.t = setTimeout(() => { showResults(m, how); el.classList.add('gone'); onMatchEnd.t = setTimeout(outcomeOver, 280); }, OUTCOME * 1000);
+}
+function outcomeOver() { clearTimeout(onMatchEnd.t); $('outcome').className = 'hidden'; document.body.classList.remove('over'); }
+function showResults(m, how) {
   const el = $('matchEnd'), tdm = G.room.mode === 'tdm', all = [...m.roster].sort((x, y) => (tdm ? 0 : y.k - x.k) || y.s - x.s); // free for all is won by kills
-  const me = m.roster.find((p) => p.id === myId) || { k: 0, d: 0, a: 0, s: 0 }, best = all[0];
-  // who stands where: rem from the left of their half, height, how far below its edge the feet are
-  const [OURS, THEIRS] = [[[33, 94, 33], [7, 80, 25], [64, 82, 26]], [[6, 71, 20], [42, 69, 19]]];
+  const me = m.roster.find((p) => p.id === myId) || { k: 0, d: 0, a: 0, s: 0 }, best = all[0], won = how === 'win', draw = how === 'draw';
+  // who stands where: rem from the middle of their half, height, how far below its edge the feet are. The winners are three
+  const THREE = [[-21, 94, 33], [-49, 80, 25], [12, 82, 26]], TWO = [[-37, 76, 22], [0, 73, 21]];
   const varied = (list) => { const had = new Set(); return [...list.filter((p) => !had.has(p.w) && had.add(p.w)), ...list.filter((p) => { const one = had.delete(p.w); return !one; })]; }; // the best, and different fighters as far as there are
-  const people = (list, spots) => varied(list).slice(0, spots.length).map((p, i) => `<img src="${fighterPicture(p.w)}" alt="" style="left:${spots[i][0]}rem;height:${spots[i][1]}rem;bottom:-${spots[i][2]}rem">`).reverse().join('');
-  let title, field, score;
+  const praise = `<div class="best"${tdm ? '' : ' style="margin-left:22rem"'}><b>${best?.id === myId ? 'You were the best player' : `${esc(best?.name || '')} was the best player`}</b>${best?.k} kills, ${best?.s.toLocaleString('en')} points</div>`;
+  const half = (side, list, spots, lost) => `<div class="half ${side}${lost ? ' lost' : ''}"><div class="wall"></div><div>${varied(list).slice(0, spots.length).map((p, i) => `<img src="${fighterPicture(p.w)}" alt="" style="left:${spots[i][0]}rem;height:${spots[i][1]}rem;bottom:-${spots[i][2]}rem">`).reverse().join('')}</div>${best?.s > 0 && list.includes(best) ? praise : ''}</div>`;
+  let title = draw ? 'Draw' : won ? 'Victory' : 'Defeat', field, score = '';
   if (tdm) {
-    const us = m.teamScore[G.team], them = m.teamScore[G.team === 'A' ? 'B' : 'A'], won = m.winner === G.team, draw = m.winner === 'draw'; showScore(us, them);
-    title = draw ? 'Draw' : won ? 'Victory' : 'Defeat'; el.style.setProperty('--at', draw ? '50%' : won ? '57%' : '46%');
-    field = `<div class="half ours ${won || draw ? '' : 'lost'}"><div class="wall"></div>${people(all.filter((p) => p.team === G.team), won ? OURS : OURS.slice(0, 2))}</div><div class="half theirs ${won ? 'lost' : ''}"><div class="wall"></div>${people(all.filter((p) => p.team !== G.team), THEIRS)}</div><div class="end-front"></div>`;
-    score = `<div class="end-score num"><b>${us}</b><i></i><span>${them}</span></div>`;
+    el.style.setProperty('--at', draw ? '50%' : won ? '57%' : '43%');
+    field = half('ours', all.filter((p) => p.team === G.team), won ? THREE : TWO, how === 'loss') + half('theirs', all.filter((p) => p.team !== G.team), how === 'loss' ? THREE : TWO, won) + '<div class="end-front"></div>';
+    score = `<div class="end-score num"><b>${m.teamScore[G.team]}</b><i></i><span>${m.teamScore[G.team === 'A' ? 'B' : 'A']}</span></div>`;
   } else {
     const w = m.roster.find((p) => p.id === m.winner), place = all.findIndex((p) => p.id === myId) + 1;
-    title = m.winner === myId ? 'You win' : `${w ? esc(w.name) : 'Nobody'} wins`; el.style.setProperty('--at', '100%');
-    field = `<div class="half ours"><div class="wall"></div>${people([w, ...all.filter((p) => p !== w)].filter(Boolean), [[92, 88, 28], [62, 74, 21], [128, 74, 21]])}</div>`;
-    score = ''; if (place > 1) title += `<small style="display:block;margin-top:2rem;font-size:5rem;letter-spacing:0;line-height:1">You came ${place}${['th', 'st', 'nd', 'rd'][place] || 'th'} of ${all.length}</small>`;
+    title = won ? 'You win' : `${w ? esc(w.name) : 'Nobody'} wins`; el.style.setProperty('--at', '100%');
+    field = half('ours', [w, ...all.filter((p) => p !== w)].filter(Boolean), [[2, 88, 28], [-34, 74, 21], [40, 74, 21]]);
+    if (place > 1) title += `<small style="display:block;margin-top:2rem;font-size:5rem;letter-spacing:0;line-height:1">You came ${place}${['th', 'st', 'nd', 'rd'][place] || 'th'} of ${all.length}</small>`;
   }
-  const praise = best && best.s > 0 ? `<div class="best"${tdm ? '' : ' style="left:108rem"'}><b>${best.id === myId ? 'You were the best player' : `${esc(best.name)} was the best player`}</b>${best.k} kills, ${best.s.toLocaleString('en')} points</div>` : '';
-  el.innerHTML = `${field}<h1 class="${title === 'Defeat' ? 'lost' : ''}">${title}</h1>${score}${praise}
+  el.innerHTML = `${field}<h1 class="${how === 'loss' && tdm ? 'lost' : ''}">${title}</h1>${score}
     <div class="rail"><div class="end-me num"><div><b>${me.k}</b>kills</div><div><b>${me.d}</b>deaths</div><div><b>${me.a}</b>assists</div><div><b>${me.s.toLocaleString('en')}</b>points</div></div>
       <div class="end-more"><span class="hint"><kbd>Tab</kbd> Scoreboard</span><button id="endLeave" class="btn">Back to lobby</button></div></div>
-    <button id="endStay" class="play go"><b>Play again</b><span id="endSays" class="num">${m.left ? 'The other team has left' : 'The next match starts when you are ready'}</span></button>`;
+    <button id="endStay" class="play go"><b>Play again</b><span id="endSays" class="num">Starts when you are ready</span></button>`;
   $('endLeave').onclick = () => send({ t: 'leave' });
   $('endStay').onclick = () => { $('endStay').firstElementChild.textContent = 'Ready'; send({ t: 'again' }); lockPointer(); }; // (the mouse is caught again by this click)
-  el.classList.remove('hidden'); $('loadout').classList.add('hidden'); $('death').classList.add('hidden');
+  el.classList.remove('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
-  clearInterval(showReady.iv);
+  if (showReady.last) showReady(showReady.last);
 }
 // who of the others is ready, and how long the rest has
 function showReady(m) {
-  if (!G.matchEnded) return; let left = m.left;
+  if (!G.matchEnded) return; let left = m.left; showReady.last = m;
   const say = () => { const t = $('endSays'); if (t && m.n) t.textContent = `${m.n} of ${m.of} ready, starts in ${Math.max(0, left)} s at the latest`; };
   say(); clearInterval(showReady.iv); showReady.iv = setInterval(() => { left--; say(); if (left <= 0 || !G.matchEnded) clearInterval(showReady.iv); }, 1000);
 }
