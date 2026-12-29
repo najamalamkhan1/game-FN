@@ -68,7 +68,8 @@ export const PLAYER = {
   slideTime: 0.75,
   slideCooldown: 1.1,
   height: 1.8,
-  crouchHeight: 1.15,
+  crouchHeight: 1.15, // what fits below something
+  crouchTop: 1.36,    // what a shot hits: as high as a crouched fighter is drawn
   eye: 1.62,
   crouchEye: 1.0,
   radius: 0.32,

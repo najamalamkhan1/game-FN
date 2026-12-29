@@ -230,7 +230,7 @@ export function hasLineOfSight(boxes, ax, ay, az, bx, by, bz) {
 
 // Hitboxes for a player state {x,y,z,crouch}
 export function hitboxes(p) {
-  const h = p.crouch ? PLAYER.crouchHeight : PLAYER.height;
+  const h = p.crouch ? PLAYER.crouchTop : PLAYER.height;
   const headBottom = h - 0.38;
   return {
     head: [p.x - 0.2, p.y + headBottom, p.z - 0.2, p.x + 0.2, p.y + h + 0.04, p.z + 0.2],

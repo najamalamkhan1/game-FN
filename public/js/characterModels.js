@@ -233,6 +233,9 @@ function onChest(c, bone, ...by) { // a bone some way above the chest
 // The recorded movements hold the rifle hunched: shoulders round, the head pushed forward and down. A trained soldier stands tall
 // behind the gun, chin up. How far [the back, the neck] are straightened, standing, running and crouching; the arms give the back's
 // part back, so the gun stays level.
+// Behind a rifle the head is right of the middle and ahead of it; the box for shots is in the middle (hitboxes in shared/physics.js).
+// The whole fighter is drawn this far to the left and back, metres [left, back].
+const MIDDLE = { stand: [0.13, 0], run: [0.17, 0.09], crouch: [0.12, 0.12], creep: [0.17, 0.18] };
 const TALL = { stand: [0.04, 0.3], run: [0.02, 0.3], crouch: [0.16, 0.3] };
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
@@ -242,6 +245,8 @@ function lean(model, c, state) {
   const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
   const tall = window.__tall ?? TALL;
   const want = !alive ? [0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
+  const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? MIDDLE.run : MIDDLE.stand;
+  if (alive) { const p = c.inner.position; p.x += (-to[0] - p.x) * k; p.z += (to[1] - p.z) * k; }
   c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k;
   if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003) return;
   model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face);
