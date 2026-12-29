@@ -19,7 +19,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 - Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 1439 boxes); server and client
   share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
   2026-12-21, walls and lying drums on 2026-12-29), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
-- Shots have boxes of their own, `shared/shots/<map>.js` (README, "Boxes for shots"). After a change of collision, props or their fitting, on any map:
+- Shots stop at the drawn surfaces, baked in `shared/shots/<map>.js`, read by `shared/surface.js` (README, "Shots stop at what is drawn"). After a change of collision, props or their fitting, on any map:
   `node tools/bake_shots.mjs factory|port`, then `node tools/check_shots.mjs factory|port`.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.

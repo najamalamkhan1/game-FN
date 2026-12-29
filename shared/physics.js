@@ -188,9 +188,11 @@ function quick(o, inv, b, maxT) {
   return near;
 }
 
+const SEEN = [0, 0, 0, 0, 0, 0, 'surface'];
 // Nearest map hit. Returns { t, box, normal } or null.
 export function raycastMap(boxes, ox, oy, oz, dx, dy, dz, maxT) {
-  let best = maxT, bestBox = null;
+  const seen = boxes.surface?.ray(ox, oy, oz, dx, dy, dz, maxT); // (only a map's `shots` have one: surface.js)
+  let best = seen ? seen.t : maxT, bestBox = null;
   // square by square along the ray (thousands of small boxes stop a shot), until a hit lies in the square just done
   const o = [ox, oy, oz], inv = [1 / dx, 1 / dy, 1 / dz];
   let i = Math.floor(ox / 4), j = Math.floor(oz / 4), from = 0;
@@ -208,7 +210,7 @@ export function raycastMap(boxes, ox, oy, oz, dx, dy, dz, maxT) {
     const tg = (boxes.floor - oy) / dy;
     if (tg >= 0 && tg < best) return { t: tg, box: null, normal: [0, 1, 0] };
   }
-  if (!bestBox) return null;
+  if (!bestBox) return seen ? { t: best, box: SEEN, normal: seen.normal } : null;
   const px = ox + dx * best, py = oy + dy * best, pz = oz + dz * best;
   const e = 0.01;
   let normal = [0, 1, 0];

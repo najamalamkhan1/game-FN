@@ -74,6 +74,7 @@ export async function addRealProps(scene) {
     const wx = Math.abs(x) > Math.abs(z);
     holder.rotation.y = wx ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : (z > 0 ? Math.PI : 0);
     holder.position.set(wx ? Math.sign(x) * (H - 0.05) : x, y, wx ? z : Math.sign(z) * (H - 0.05));
+    if (name === 'old_tyre') { holder.rotation.order = 'YXZ'; holder.rotation.x = -Math.PI / 2; holder.translateY(-h - 0.12); } // lying: standing up, from afar it looked like a bullet hole in the wall
     root.add(holder);
   }
   // street lamps along the long walls

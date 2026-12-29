@@ -1,13 +1,13 @@
 // Does a shot stop where one sees something? node tools/check_shots.mjs [factory|port] [rows, 25]
 // 6000 shots from places a player can stand: where the shot ends (raycastMap) against the first thing drawn there. "air": the hit
-// shows where nothing is drawn within 25 cm; "through": the shot flies through something drawn. By box type and by model.
+// shows where nothing is drawn within 5 cm (25 until 2026-12-29, which hid marks beside things); "through": the shot flies through something drawn. By box type and by model.
 import { withDrawn } from './drawn.mjs';
 const id = process.argv[2] || 'factory';
 const r = await withDrawn(id, { plain: true, port: 39182 }, (p) => p.evaluate(() => {
   const { map, physics: F, look, hit, PLAYER, THREE, cells } = window.drawn, B = map.shots || map.boxes, W = map.boxes, H = map.half - 1; let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  // is anything drawn within 25 cm of this point
+  // is anything drawn within 5 cm of this point
   const P = new THREE.Vector3(), Q = new THREE.Vector3(), T = new THREE.Triangle();
-  const near = (x, y, z) => { P.set(x, y, z); for (let i = Math.floor(x - .25); i <= x + .25; i++) for (let k = Math.floor(z - .25); k <= z + .25; k++) for (const t of cells.get(i * 1000 + k) || []) { T.set(t[0], t[1], t[2]); if (T.closestPointToPoint(P, Q).distanceToSquared(P) < .0625) return true; } return false; };
+  const near = (x, y, z) => { P.set(x, y, z); for (let i = Math.floor(x - .05); i <= x + .05; i++) for (let k = Math.floor(z - .05); k <= z + .05; k++) for (const t of cells.get(i * 1000 + k) || []) { T.set(t[0], t[1], t[2]); if (T.closestPointToPoint(P, Q).distanceToSquared(P) < .0025) return true; } return false; };
   const by = {}, thru = {}, spots = {}; let n = 0, air = 0, through = 0;
   while (n < 6000) {
     const x = (rnd() - .5) * 2 * H, z = (rnd() - .5) * 2 * H, y = F.groundUnder(W, x, rnd() < .2 && map.floor < -1 ? -3.5 : rnd() < .2 ? 4 : .3, z); if (F.bodyCollides(W, x, y + .01, z, PLAYER.height - .02) || (y < -.1 && (y > map.floor + .1 || Math.abs(x - 6) > 3))) continue; // (under the street there is only the station)

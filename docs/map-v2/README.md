@@ -17,7 +17,7 @@ Still open:
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
 - Where one stops before what is drawn ("Air before the props"): 0.13 to 0.15 m at the factory's walls (grid of 0.16 m now), still 0.2 to 0.5 m beside
-  truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they have boxes of their own ("Boxes for shots").
+  truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they stop at what is drawn ("Shots stop at what is drawn").
 - Fighters running back or sideways still use the recorded clips with bent knees ("The run, and boots on the ground").
 - A small third map: only an idea so far, `docs/naya-map-idea.md`.
 
@@ -585,12 +585,25 @@ one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the s
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
 
+### Shots stop at what is drawn (2026-12-29)
+
+The user saw "a bullet mark in the air above the barrier". That ring was an old tyre standing by the wall 17 m behind it (hidden, the ring was gone):
+the three tyres now lie flat (`props.js`). But looking for it showed that marks really did hang in the air: shots stopped at small boxes of 10 to 16 cm, and more than
+half of the marks on walls, barriers, crates and shelves were over 5 cm from the surface, at walls up to 20. The old check allowed 25 cm and so never said so.
+
+- `shared/surface.js`: the triangles of what is drawn, baked by `tools/bake_shots.mjs` (corners within 6 cm put together), stop a shot in place of the boxes `COARSE`
+  names; now also containers, drums, the outer walls and the metro's walls. The mark lies along the surface, on slopes too. Server, page, blasts and bots' sight use the same.
+- `check_shots` now allows 5 cm: of 6000 shots a map 2 in the factory and 3 on the port end in the air, all at high roofs.
+- What a shot hit (metal, wood, brick) is still told by the box there (`surfaceAt` in `effects.js`).
+- Cost: a shot or a look of a bot takes 4 to 6 millionths of a second; the baked file is 966 KB packed in the factory, 560 KB on the port; loading it takes under 0.2 s. A match with bots ran at 51 to 58 fps.
+- Still flown through: lamp posts, hanging wires, low heaps of dirt, and what stands beyond the port's quay. They have no box, so nothing stops there.
+
 ### Boxes for shots, walls, lying drums, slide and jump (2026-12-29)
 
 User request (a gameplay change): shots at the air beside trucks and containers hit something, one walked through lying drums, no jump out of a slide.
 
 - A map has two lists: `boxes` (walking, spawns, the bots' ways) and `shots` (what stops a shot, a blast and a bot's sight; a flying grenade bounces off `boxes`). `shots` is every box
-  that `COARSE` in `shared/maps.js` does not name, plus small boxes that follow the drawn models, baked into `shared/shots/<map>.js`.
+  that `COARSE` in `shared/maps.js` does not name, plus (small boxes that followed the drawn models, until later that day; now the drawn surfaces, see above) what is baked into `shared/shots/<map>.js`.
   **After a change of boxes, props or how props are fitted: `node tools/bake_shots.mjs factory` (or `port`), then `node tools/check_shots.mjs`.**
   The file knows the boxes it was made for; if they changed, game and server warn and use `boxes`.
 - 6000 shots a map, "air" = nothing drawn within 25 cm of the hit: trailers 79 to 94 of about 150 before, walls 382 of 1305; now 0.4 % of all shots in the factory (22 of 23 at the outer boundary), none on the port.
@@ -1082,7 +1095,7 @@ A new map needs:
    written at the top of `public/js/maps.js`. Its modules may not import `maps.js` or `effects.js` (they would wait for each other for ever).
 3. One line in `MAPS` (`shared/maps.js`) and one in `LOOKS` (`public/js/maps.js`), with `open: false` until it is ready.
 4. `public/images/maps/<id>.webp`, 640x230, its picture on the card in the lobby.
-5. Boxes for shots: `node tools/bake_shots.mjs <id>`, a `shots` loader and a line in `COARSE` (`shared/maps.js`). Without them `boxes` stop the shots.
+5. Surfaces for shots: `node tools/bake_shots.mjs <id>`, a `shots` loader and a line in `COARSE` (`shared/maps.js`). Without them `boxes` stop the shots.
 
 - A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. The lobby shows a card for each open map.
 - `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.

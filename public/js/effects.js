@@ -12,7 +12,9 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quatern
 // what a bullet hit: the box (for shots) the point lies on tells the material
 const METAL = /^(cont_|drum|fallen|pole|rail|bin|truck|wreck|roof|catwalk)/;
 export function surfaceAt(x, y, z) {
-  for (const b of MAP.shots) if (x > b[0] - .03 && x < b[3] + .03 && y > b[1] - .03 && y < b[4] + .03 && z > b[2] - .03 && z < b[5] + .03)
+  const on = (list, m) => list.find((b) => x > b[0] - m && x < b[3] + m && y > b[1] - m && y < b[4] + m && z > b[2] - m && z < b[5] + m);
+  const b = on(MAP.shots, .03) || on(MAP.boxes, .03) || on(MAP.boxes, .15); // (things are drawn a little beside the box that stops a player)
+  if (b)
     return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : b[6] === 'crate' ? 'wood' : b[6] === 'paving' ? 'ground' : 'concrete';
   return 'ground';
 }
