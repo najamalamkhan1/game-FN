@@ -39,9 +39,10 @@ function ankleAt(leg, f) { // f: moment of the pair of steps, 0 when this foot c
 
 const times = [], out = new Map(), put = (o, v) => { if (!out.has(o)) out.set(o, []); out.get(o).push(...v); }, way = []; let last = new Map(), most = 0; const table = [];
 for (let i = 0; i <= KEYS; i++) {
-  const f = (i % KEYS) / KEYS, step = Math.cos((f - DOWN / 2) * 4 * Math.PI), side = Math.cos((f - 0.02) * 2 * Math.PI); times.push(TIME * i / KEYS);
+  const f = (i / KEYS + 0.5) % 1, step = Math.cos((f - DOWN / 2) * 4 * Math.PI), side = Math.cos((f - 0.02) * 2 * Math.PI); times.push(TIME * i / KEYS);
   const y = tall - 0.052 - 0.018 * step;                         // lowest over the standing foot, highest between the steps
   hips.position.set(0.012 * Math.sin((f + 0.11) * 2 * Math.PI), y, 0); way.push(hips.position.x, y, STRIDE * i / KEYS);
+  // (half a step on, so the right foot is down at the start as in the other directions: the game mixes them at one moment)
   // the left hip goes ahead with the left leg and drops over the swinging one; all of it leans into the run
   hips.quaternion.setFromEuler(new T.Euler(9 * deg, -8 * deg * side, 3 * deg * Math.sin(f * 2 * Math.PI), 'YXZ')); top.updateMatrixWorld(true);
   const line = [f.toFixed(2)];

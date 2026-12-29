@@ -13,7 +13,7 @@ const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'c
 const HEIGHT = 1.8;
 // The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
 const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
-// How far the outfit's boots reach below those soles, in metres on the finished fighter (measured on the lowest corner, standing)
+// Lifts each fighter so that the boots stand on the ground, in metres (measured on the lowest corner, standing: hips are lower there than at rest, and boots differ)
 const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055 };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 

@@ -18,6 +18,9 @@ Still open:
 - About 2 s of pause after Play.
 - Where one stops before what is drawn ("Air before the props"): 0.13 to 0.15 m at the factory's walls (grid of 0.16 m now), still 0.2 to 0.5 m beside
   truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they have boxes of their own ("Boxes for shots").
+- Fighters running back or sideways and walking crouched still use the recorded clips with bent knees ("The run, and boots on the ground").
+- Crouched fighters are drawn taller than the boxes shots hit (`hitboxes` in `shared/physics.js`, top at 1.19 m): kneeling still 1.25 to 1.41 m, walking crouched
+  1.5 to 1.66 m. A shot at the top of the head misses. Changing it is a change of gameplay: ask first.
 - A small third map: only an idea so far, `docs/naya-map-idea.md`.
 
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
@@ -1207,10 +1210,12 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 - `anim_run.glb` (straight ahead) is now made by `node tools/make_run.mjs`: worked out, not recorded, no Blender needed. The old clip ran in a squat with
   2.39 m per pair of steps; the new one is upright and goes 3.2 m, so the legs turn slower (2.0 pairs a second at 6.2 m/s instead of about 2.9). Change the numbers on
   top of the tool, run it, look. The other directions, crouching and jumping are still the recorded clips.
-- The game used to throw away the hips' height with their way. So runners hung 6 to 8 cm above the ground and crouched fighters some 25 cm, with their head
-  far above the box that shots hit. The height is now kept (`clip.hips` in `characterModels.js`), as a share of each skeleton's own.
-- `BOOTS`: how far each outfit's boots reach below the old bodies' soles (3.5 to 9 cm). A new outfit needs its number: the lowest corner of the
-  standing fighter must be at 0.
+- The game used to throw away the hips' height with their way. So runners hung 6 to 8 cm above the ground and crouched fighters some 25 cm.
+  The height is now kept (`clip.hips` in `characterModels.js`), as a share of each skeleton's own.
+- `BOOTS`: how far each fighter is lifted so that its boots stand on the ground (3.5 to 9 cm; about 5 of it is the hips being lower in the standing clip,
+  the rest the outfit's own soles). A new outfit needs its number: the lowest corner of the standing fighter must be at 0.
+- All directions share one moment of the step (`c.phase`): the right foot is down at the start of every clip. A new clip must do the same, or feet
+  swap in the air at each change of direction.
 - Measured on Sarge: the standing foot goes back at 6.1 m/s when running at 6.2, 4.0 at 4, 2.7 at 3. Lowest corner of all five: standing 0 to 0.7 cm,
   running -2.4 to -0.7, crouched -2.5 to 1.3. Running backwards still bends the knees more than the run ahead.
 
