@@ -594,6 +594,10 @@ half of the marks on walls, barriers, crates and shelves were over 5 cm from the
 - `shared/surface.js`: the triangles of what is drawn, baked by `tools/bake_shots.mjs` (corners within 6 cm put together), stop a shot in place of the boxes `COARSE`
   names; now also containers, drums, the outer walls and the metro's walls. The mark lies along the surface, on slopes too. Server, page, blasts and bots' sight use the same.
 - `check_shots` now allows 5 cm: of 6000 shots a map 2 in the factory and 3 on the port end in the air, all at high roofs.
+- `check_shots` measures against the same drawn triangles the surfaces come from, so holes were looked for apart: rays through something solid with the same thing 7 cm
+  to all four sides. That showed the port's lying drums drawn 0.44 m beside their boxes (one could step into one end): now they lie on them (`portWorld.js`). Left: 30 of 14000
+  rays on the port, 42 in the factory, at far hulls, pipes, bin bags and high beams.
+- Real shots through the server on both maps: every mark within 1 cm of the surface but one (7 cm).
 - What a shot hit (metal, wood, brick) is still told by the box there (`surfaceAt` in `effects.js`).
 - Cost: a shot or a look of a bot takes 4 to 6 millionths of a second; the baked file is 966 KB packed in the factory, 560 KB on the port; loading it takes under 0.2 s. A match with bots ran at 51 to 58 fps.
 - Still flown through: lamp posts, hanging wires, low heaps of dirt, and what stands beyond the port's quay. They have no box, so nothing stops there.

@@ -54,7 +54,7 @@ async function props(root) {
   for (const [x, z, n, a] of [[-26.5, 3.5, 3, 0.3], [-40, 19.6, 2, 1.2], [-34.5, -20.5, 3, 0.1], [-17, -6.5, 2, 0.8], [17, 24.5, 3, 0.2], [-24, -29, 2, 1.1], [24.5, -36, 3, 0.5], [-8.5, 24, 1, 0.9], [2.5, -4.5, 1, 0.4]]) for (let j = 0; j < n; j++) {
     const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: a + (j - 1) * 0.16 }); if (h) h.userData.pallet = true; }
   for (const [x, z] of [[29.4, -12.5], [29.35, 3.2], [29.4, 13.4], [38.6, 30.5], [38.7, -38], [-21.3, 21.6], [18.2, -17.5]]) { const h = fit('old_tyre', x - 0.35, 0, z - 0.35, x + 0.35, 0.7, z + 0.35, { uniform: true }); if (h) { h.rotation.x = Math.PI / 2; h.position.y = 0.12; h.position.z -= 0.35; } }
-  for (const [x, z, a] of DRUMS) { const h = fit('Barrel_01', x - 0.235, 0, z - 0.27, x + 0.235, 0.88, z + 0.27); if (h) { h.rotation.set(0, a, Math.PI / 2, 'YXZ'); h.position.y = 0.23; h.userData.drum = true; } } // on its side, squashed: under half a metre
+  for (const [x, z, a] of DRUMS) { const h = fit('Barrel_01', x - 0.235, 0, z - 0.27, x + 0.235, 0.88, z + 0.27); if (h) { h.rotation.set(0, a, Math.PI / 2, 'YXZ'); h.position.y = 0.23; h.translateY(-0.44); h.userData.drum = true; } } // on its side, squashed: under half a metre
   finishProps(g, { cell: 24 });
 }
 
