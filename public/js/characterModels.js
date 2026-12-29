@@ -11,6 +11,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 export const CHARACTER_FILES = { sarge: 'sarge', dash: 'dash', atlas: 'atlas', breach: 'breach', whisper: 'whisper' };
 const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight', 'jump', 'death', 'fire', 'reload'];
 const HEIGHT = 1.8;
+// Standing upright, helmets reached 1.98 m; the box for shots ends at 1.84. So much smaller or bigger, all end near it.
+const SIZE = { sarge: 0.975, dash: 0.945, atlas: 0.94, breach: 1.02, whisper: 0.985 };
 // The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
 const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
 // Lifts each fighter so that the boots stand on the ground, in metres (measured on the lowest corner, standing: hips are lower there than at rest, and boots differ)
@@ -46,7 +48,7 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
     jobs.push(early(id, loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
       const scene = g.scene;
       scene.updateMatrixWorld(true);
-      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: BOOTS[id] * BODY[id][0] / HEIGHT - BODY[id][1] });
+      templates.set(id, { scene, scale: HEIGHT * SIZE[id] / BODY[id][0], offsetY: BOOTS[id] * BODY[id][0] / HEIGHT - BODY[id][1] });
     }).catch((e) => console.warn('character failed', id, e))));
   }
   for (const a of ANIMS) {
@@ -146,7 +148,7 @@ export function makeCharacter(fighter,skin='default') {
   const death = act('death', true);
   const c = {
     mixer, lower, upper, death, inner, bands, fingers,
-    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, armsUp: 1, feet: null, turned: new Map(),
+    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, side: 0, nod: 0, armsUp: 1, feet: null, turned: new Map(),
     hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'), throat: findBone(inner, 'Neck'),
     arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
     rightHand: findBone(inner, 'RightHand'),
@@ -217,7 +219,7 @@ function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
 }
 
 // All of it is worked out with the turns of the bones alone, from the hips up: no matrices, it is done for everybody each frame.
-const Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(), AXIS = new THREE.Vector3();
+const Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(), AHEAD = new THREE.Vector3(), AXIS = new THREE.Vector3();
 const face = Q(), base = Q(), at = Q(), chest = Q(), spin = Q(), sway = Q();
 // `at` is the turn of the bone's parent in the world; becomes the bone's own. by: list of [axis, angle] in the world's terms
 function turnBone(c, bone, ...by) { // (what the animation wrote is put back before its next step)
@@ -235,8 +237,10 @@ function onChest(c, bone, ...by) { // a bone some way above the chest
 // part back, so the gun stays level.
 // Behind a rifle the head is right of the middle and ahead of it; the box for shots is in the middle (hitboxes in shared/physics.js).
 // The whole fighter is drawn this far to the left and back, metres [left, back].
-const MIDDLE = { stand: [0.13, 0], run: [0.17, 0.09], crouch: [0.12, 0.12], creep: [0.17, 0.18] };
-const TALL = { stand: [0.04, 0.3], run: [0.02, 0.3], crouch: [0.16, 0.3] };
+const MIDDLE = { stand: [0, 0], run: [0.06, 0.09], crouch: [0.04, 0.1], creep: [0.07, 0.14], aside: [0.05, 0] }; // aside: running back or to a side
+// The last two: how far back and head are straightened sideways; recorded, the upper back hangs 22 degrees over to the gun's side and the head 40.
+const TALL = { stand: [0.04, 0.3, 0.33, 0.15], run: [0.02, 0.3, 0.33, 0.15], crouch: [0.16, 0.3, 0.2, 0.15] };
+const ARMS = [0.35, 1.3];
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
   c.hip += ((alive ? c.hipTo : 0) - c.hip) * k;
@@ -244,12 +248,12 @@ function lean(model, c, state) {
   c.armsUp += ((alive && !reloading ? 1 : 0.3) - c.armsUp) * k;
   const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
   const tall = window.__tall ?? TALL;
-  const want = !alive ? [0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
-  const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? MIDDLE.run : MIDDLE.stand;
+  const want = !alive ? [0, 0, 0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
+  const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? (c.way === 'Fwd' ? MIDDLE.run : MIDDLE.aside) : MIDDLE.stand;
   if (alive) { const p = c.inner.position; p.x += (-to[0] - p.x) * k; p.z += (to[1] - p.z) * k; }
-  c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k;
-  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003) return;
-  model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face);
+  c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k; c.side += (want[2] * (c.curUpper === 'aim' || c.curUpper === 'crouchAim' ? 1 : 0.5) - c.side) * k; /* firing and reloading hang over less */ c.nod += (want[3] - c.nod) * k;
+  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003 && c.side < 0.003) return;
+  model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face); AHEAD.set(0, 0, 1).applyQuaternion(face);
   let by = 0;
   if (calm >= 0.01) { // running sways and turns the chest, and the gun with it: held nearly as when standing, or it points past the target
     sway.copy(base).multiply(hips.quaternion); for (const b of back) sway.multiply(b.quaternion); // (the hips' turn is taken back below anyway)
@@ -258,12 +262,14 @@ function lean(model, c, state) {
   }
   at.copy(base); turnBone(c, hips, [UP, c.hip]);
   // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
-  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i]]));
+  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i]], [AHEAD, c.side * [0, 0.4, 0.6][i]]));
   chest.copy(at);
   const chin = c.chin * (1 - 0.9 * Math.min(1, Math.max(0, c.look))); // (looking up lifts it already)
-  onChest(c, c.throat, [RIGHT, chin]);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + chin * 0.5]);
-  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp - c.tall]);
+  onChest(c, c.throat, [RIGHT, chin], [AHEAD, c.nod * 0.5]);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + chin * 0.5], [AHEAD, c.nod * 0.5]);
+  // straightened, the shoulders are level: the left one is lower than it was and the right one higher, so the arms make up for it
+  const arms = window.__arms ?? ARMS;
+  c.arms.forEach((b, i) => onChest(c, b, [AHEAD, -c.side], [RIGHT, c.look * 0.65 * c.armsUp - c.tall + c.side * arms[i]]));
 }
 
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vK = new THREE.Vector3();

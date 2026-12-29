@@ -1240,7 +1240,7 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 - A crouched player looks and shoots from 1.18 m (`crouchEye`), not 1.0: as far below the top of the head as standing. Of 129 places behind cover 0.98 to 1.15 m
   high on both maps, one now sees an enemy 8 m away over it in 86, before in 2. No place on either map has a ceiling between 1.15 and 1.4 m (it would cut the view).
 - Bots look for a crouched player at 0.8 m, and now also at the eye, and then aim at the head (`headOnly` in `server/room.js`): who shoots over cover can be shot at.
-- Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/lower_crouch.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
+- Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/hips.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
 - Drawn: behind a rifle the head is right of the middle and ahead of it. `MIDDLE` in `characterModels.js` moves the whole fighter so that the head is in the middle.
 - Head box and outfit belong together: after a change of posture, clip or outfit measure again how much of the drawn head is inside.
 
