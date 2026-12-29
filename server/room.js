@@ -212,7 +212,7 @@ export class Room {
         if (this.teamCount(to, true) >= 5) return this.send(p, { t: 'toast', text: 'That team is full' });
         p.team = to;
         this.balanceBots();
-        this.kill(p, null, 'switch', false, true);
+        if (this.state === 'playing') this.kill(p, null, 'switch', false); // a death like any other: no way out of a fight
         this.rosterDirty = true;
         return;
       }
@@ -254,7 +254,9 @@ export class Room {
     const leaps = stands && under > p.ground0 + LEAP;
     // Allow rounding at stair edges and along walls (a page sends whole millimetres), reject positions inside a solid wall.
     const inside = bodyCollides(this.map.boxes,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012,PLAYER.radius-.003);
-    if (inside || horiz > maxMove || horiz > p.reserve || floats || leaps || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
+    // nor through a wall, from one side of it to the other (at the height of the chest: the way there of somebody who walked is free)
+    const through = !hasLineOfSight(this.map.boxes, b.x, b.y + 1, b.z, x, y + 1, z);
+    if (inside || through || horiz > maxMove || horiz > p.reserve || floats || leaps || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
       if (floats) { b.y = p.ground0 = groundUnder(this.map.boxes, b.x, b.y, b.z); p.inAir = 0; } // down to the ground, not left hanging
       this.send(p, { t: 'correct', x: b.x, y: b.y, z: b.z });
       return;
@@ -310,10 +312,11 @@ export class Room {
     if (p.reloadUntil > t + BUNCH || t < p.nextFireAt - BUNCH) return;
     if (p.reloadUntil) { p.reloadUntil = t; this.finishReloads(); }
     if ((p.mags[m.weapon] | 0) <= 0) { this.send(p, { t: 'ammo', weapon: m.weapon, mag: 0 }); return; }
-    const ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
+    let ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
     if (![ox, oy, oz].every(Number.isFinite)) return;
     const eyeY = p.body.y + eyeHeight(p.body);
     if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
+    if (!hasLineOfSight(this.map.boxes, p.body.x, eyeY, p.body.z, ox, oy, oz)) { ox = p.body.x; oy = eyeY; oz = p.body.z; } // said to be beyond a wall: from the eye, then
     const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets).filter(Array.isArray) : [];
     if (!dirs.length) return;
     // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
@@ -386,11 +389,10 @@ export class Room {
     if (killed) this.kill(q, attacker, weapon, head);
   }
 
-  kill(q, attacker, weapon, head, silent) {
+  kill(q, attacker, weapon, head) {
     if (!q.alive) return;
     q.alive = false; q.hp = 0;
-    q.respawnAt = now() + (silent ? 0.5 : PLAYER.respawnTime);
-    if (silent) { this.rosterDirty = true; return; }
+    q.respawnAt = now() + PLAYER.respawnTime;
     q.deaths++;
     this.fought = true; q.diedAt = [q.body.x, q.body.z];
     const self = !attacker || attacker === q;
@@ -404,7 +406,7 @@ export class Room {
       }
     }
     this.broadcast({ t: 'kill', killer: self ? null : attacker.id, victim: q.id, w: weapon, head: !!head });
-    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), killerWeapon: self ? null : weapon, head: !!head, respawnIn: PLAYER.respawnTime });
+    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), killerWeapon: self ? null : weapon, switched: weapon === 'switch', head: !!head, respawnIn: PLAYER.respawnTime });
     this.rosterDirty = true;
     this.checkWin();
   }
@@ -423,33 +425,35 @@ export class Room {
     if (kind === 'frag') p.frags--; else p.smokes--;
     p.nextNadeAt = now() + 0.8;
     const ey = p.body.y + eyeHeight(p.body);
-    const sp = 17;
+    const sp = 17, ahead = this.solid(p.body.x + d[0] * 0.5, ey - 0.1, p.body.z + d[2] * 0.5) ? 0 : 0.5; // right at a wall: not from inside it
     this.nades.push({
       id: nextEntityId++, kind, owner: p.id, team: p.team,
-      x: p.body.x + d[0] * 0.5, y: ey - 0.1, z: p.body.z + d[2] * 0.5,
+      x: p.body.x + d[0] * ahead, y: ey - 0.1, z: p.body.z + d[2] * ahead,
       vx: d[0] * sp + p.body.vx * 0.5, vy: d[1] * sp + 3, vz: d[2] * sp + p.body.vz * 0.5,
       fuseAt: now() + GRENADES[kind].fuse,
     });
     this.send(p, { t: 'nades', frags: p.frags, smokes: p.smokes });
   }
 
+  // no room for a grenade here
+  solid(x, y, z) {
+    if (y < this.map.floor + 0.08) return true;
+    for (const b of this.map.boxes) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
+    return false;
+  }
+
   stepNades() {
     const t = now();
     const sub = 4, dt = DT / sub;
-    const solid = (x, y, z) => {
-      if (y < this.map.floor + 0.08) return true;
-      for (const b of this.map.boxes) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
-      return false;
-    };
     for (const n of this.nades) {
       for (let i = 0; i < sub; i++) {
         n.vy -= 20 * dt;
         let nx = n.x + n.vx * dt;
-        if (solid(nx, n.y, n.z)) { n.vx *= -0.4; nx = n.x; }
+        if (this.solid(nx, n.y, n.z)) { n.vx *= -0.4; nx = n.x; }
         let nz = n.z + n.vz * dt;
-        if (solid(nx, n.y, nz)) { n.vz *= -0.4; nz = n.z; }
+        if (this.solid(nx, n.y, nz)) { n.vz *= -0.4; nz = n.z; }
         let ny = n.y + n.vy * dt;
-        if (solid(nx, ny, nz)) { n.vy *= -0.35; n.vx *= 0.65; n.vz *= 0.65; ny = n.y; }
+        if (this.solid(nx, ny, nz)) { n.vy *= -0.35; n.vx *= 0.65; n.vz *= 0.65; ny = n.y; }
         n.x = nx; n.y = ny; n.z = nz;
       }
     }
@@ -630,7 +634,7 @@ export class Room {
     let winner;
     if (this.mode === 'tdm') winner = this.teamScore.A === this.teamScore.B ? 'draw' : (this.teamScore.A > this.teamScore.B ? 'A' : 'B');
     else {
-      const top = [...this.players.values()].sort((a, b) => b.score - a.score)[0];
+      const top = [...this.players.values()].sort((a, b) => b.kills - a.kills || b.score - a.score)[0]; // the match is played for kills
       winner = top ? top.id : null;
     }
     for (const p of this.players.values()) if (!p.bot && p.accountKey) { addStats(p.accountKey, p.kills, p.deaths); p.statsSaved = true; }

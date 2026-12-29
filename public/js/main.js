@@ -472,7 +472,8 @@ function onSpawn(m) {
 function onDied(m) {
   G.fallStart=camera.position.y; G.fallPitch=camera.rotation.x; G.fallSign=Math.random()<.5?-1:1; G.alive = false; G.deadAt = nowS(); G.respawnAt = nowS() + m.respawnIn; G.killerId = m.killer;
   G.adsToggled = false; G.firing = false;
-  $('deathBy').textContent = m.killerName || 'yourself';
+  $('deathTitle').textContent = m.switched ? 'You changed team' : 'Eliminated by';
+  $('deathBy').textContent = m.switched ? '' : m.killerName || 'yourself';
   const kw = m.killerWeapon && WEAPONS[m.killerWeapon];
   $('deathWeapon').textContent = kw ? (FIGHTERS[m.killerWeapon] ? FIGHTERS[m.killerWeapon].name + ' · ' : '') + kw.name + (m.head ? ' · headshot' : '') : '';
   $('deathHp').innerHTML = m.killerName ? `<span>HP left</span><b>${m.killerHp}</b><i><u style="width:${Math.max(0, Math.min(100, m.killerHp))}%"></u></i>` : '';
@@ -547,7 +548,7 @@ function onKillFeed(m) {
   const el = document.createElement('div');
   el.className = 'kf' + (m.killer === myId || m.victim === myId ? ' me' : '');
   const name = (p) => `<span class="${teamClass(p)}">${esc(p ? p.name : '?')}</span>`;
-  const wname = m.w === 'frag' ? 'Grenade' : m.w === 'fall' ? 'Fell' : (WEAPONS[m.w] ? WEAPONS[m.w].name : m.w);
+  const wname = m.w === 'frag' ? 'Grenade' : m.w === 'fall' ? 'Fell' : m.w === 'switch' ? 'Changed team' : (WEAPONS[m.w] ? WEAPONS[m.w].name : m.w);
   el.innerHTML = (k ? name(k) : '') + `<span class="w">[${wname}${m.head ? ' • HS' : ''}]</span>` + name(v);
   const kf = $('killfeed');
   kf.prepend(el);
@@ -1173,8 +1174,10 @@ function updateHud() {
   $('reloadHint').classList.toggle('hidden', !G.reloadEnd);
 }
 
+// the best first: free for all is played for kills (as checkWin in server/room.js), in teams the points count
+function ranked(roster) { const ffa = G.room?.mode === 'ffa'; return [...roster].sort((a, b) => (ffa && b.k - a.k) || b.s - a.s); }
 function renderBoard(el, roster = G.roster) {
-  const sorted = [...roster].sort((a, b) => b.s - a.s);
+  const sorted = ranked(roster);
   const row = (p, i) => `<tr class="${p.id === myId ? 'me' : ''}"><td>${i + 1}</td><td class="${teamClass(p)}">${esc(p.name)}${p.bot ? '<span class="bot-tag">bot</span>' : ''}${p.acct ? '<span class="acct-tag">saved</span>' : ''}</td><td>${p.s}</td><td>${p.k}</td><td>${p.d}</td><td>${p.a}</td><td>${FIGHTERS[p.w] ? FIGHTERS[p.w].name + ' · ' + WEAPONS[p.w].name : ''}</td><td>${p.bot ? '–' : p.ping}</td></tr>`;
   const head = '<tr><th>#</th><th>Name</th><th>Score</th><th>K</th><th>D</th><th>A</th><th>Fighter</th><th>Ping</th></tr>';
   if (G.room && G.room.mode === 'tdm') {
@@ -1197,10 +1200,10 @@ function onMatchEnd(m) {
     const w = m.roster.find((p) => p.id === m.winner);
     title = m.winner === myId ? 'You win' : `${w ? esc(w.name) : 'Nobody'} wins`;
     cls = m.winner === myId ? 'win' : 'loss';
-    const place = [...m.roster].sort((x, y) => y.s - x.s).findIndex((p) => p.id === myId) + 1;
+    const place = ranked(m.roster).findIndex((p) => p.id === myId) + 1;
     score = `<div class="end-score">#${place || '–'}<small>of ${m.roster.length} players</small></div>`;
   }
-  const mvp = [...m.roster].sort((x, y) => y.s - x.s)[0];
+  const mvp = ranked(m.roster)[0];
   const mvpLine = mvp ? `<b class="${teamClass(mvp)}">${esc(mvp.name)}${mvp.id === myId ? ' (you)' : ''}</b><span>${mvp.k} kills · ${mvp.s} points${FIGHTERS[mvp.w] ? ' · ' + FIGHTERS[mvp.w].name : ''}</span>` : '<span>No one scored</span>';
   const kd = me.d ? (me.k / me.d).toFixed(2) : me.k.toFixed(2);
   el.innerHTML = `<div class="end-wrap">

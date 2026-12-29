@@ -1,6 +1,6 @@
 # Map v2: realistic rebuild
 
-**Where things stand (2026-12-25).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
+**Where things stand (2026-12-29).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
 diary: sections up to "Phase 8" tell how the factory was built, and what they say about `?map=v1` and `?map=v2` no longer works (the old map was
 deleted on 2026-12-21). For today's state read "Graphics levels", "What is not drawn", "Loading", "The factory's walls, and smooth edges",
 "Adding a map" and "Abandoned Port".
@@ -11,7 +11,7 @@ Still open:
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
-  changed page fire a few rounds at once or reload 0.2 s sooner, and nobody checks yet whether somebody walks through a thin wall between two messages: fine among
+  changed page fire a few rounds at once or reload 0.2 s sooner, and one page can flood a match with chat or the server with connections (no limit yet): fine among
   friends, to be looked at before a public server.
 - Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
@@ -944,6 +944,11 @@ A page can be changed by whoever opens it, so the server believes it only as far
   of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
 - Passwords are checked on another thread (`crypto.scrypt`): a login no longer stops all matches (longest wait for the server during 15 logins: 243 ms before, 18 now). A host who begins a match anew no longer loses its kills and
   deaths for the accounts. `data/` (password hashes, login tokens) is in `.gitignore`.
+- Walls: nobody gets from one side of a wall to the other between two messages (line of sight at chest height, `through` in `onState`), and a shot
+  said to start beyond a wall starts at the eye (`onShoot`). Before, 33 of 35 thin walls of the factory and 25 of 25 of the port let a changed page
+  through. 4 million steps of honest players at 11 to 60 fps: none taken for a cheat.
+- Rules: free for all is won by kills, points only decide a tie (the board is in the same order); changing team in a match is a death, back
+  after 4 s; a grenade thrown right at a wall starts at the thrower, not inside the wall.
 - `npm test` runs `check_bad.mjs`, `check_line.mjs` and `check_party.mjs`, about 1 minute.
 - Deleted, as nothing loaded them (30 MB; in git history before 2026-12-29): the test street with its models and build scripts, 15 old `.jpg` pictures in `mapv2/tex/` (the game loads the
   `.webp` ones), a fence model, the pages `fpslab.html` and `gunlab2.html`, three old test scripts at the top, the package `fbx2gltf`.

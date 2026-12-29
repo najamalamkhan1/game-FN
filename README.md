@@ -40,6 +40,9 @@ Phir http://localhost:3177 kholein. Pehli dafa load hone mein der lagti hai.
 | B | Gun badalna (goliyan utni hi rehti hain) | Tab | Scoreboard |
 | Enter | Chat | Esc | Menu |
 
+Free for all mein sab se zyada kills wala jeetta hai (barabar hon to points). Match ke beech team badalna aik death gina jata hai: 4 second baad
+nayi team mein wapsi.
+
 Guns: assault rifle, SMG, machine gun, shotgun, sniper rifle, aur pistol hamesha saath.
 
 ## Graphics
