@@ -66,6 +66,7 @@ export function wreckedCab(T, crushed = true) {
         v.y -= 0.12 * unit * k * Math.max(0, (v.y - box.min.y) / size.y); // hood sags
         v.x += (v.x - midX) * 0.06 * k * nz(0, v.y / unit, v.x / unit);
       }
+      if (/^Object_300[12]_/.test(o.name)) v.x -= Math.sign(v.x - midX) * 0.17 * unit; // front wheels in under the cab, which is drawn wider (props.js)
       if (tyre && h < 0.2) { v.y = box.min.y + (0.09 + (h - 0.09) * (h < 0.09 ? 0.1 : 1)) * unit; v.x += Math.sign(v.x - midX) * 0.03 * unit * (1 - h / 0.2); } // flat
       aP.setXYZ(i, (v.x - midX) / unit, (v.y - box.min.y) / unit, (v.z - box.max.z) / unit);
       w.copy(v).applyMatrix4(inv); p.setXYZ(i, w.x, w.y, w.z);

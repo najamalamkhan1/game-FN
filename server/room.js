@@ -8,6 +8,8 @@ import { addStats } from './accounts.js';
 
 export const TICK = 20;
 const DT = 1 / TICK;
+// so many a second, and a few at once: true as long as there is one left
+export function allowance(rate, most) { let left = most, then = now(); return () => { const t = now(); left = Math.min(most, left + (t - then) * rate); then = t; return left >= 1 && !!left--; }; }
 const MAX_PLAYERS = 10;
 const MATCH_TIME = 6 * 60;
 const READY_WAIT = 20; // seconds: after the first one wants to play on, the others have this long to say so too
@@ -182,7 +184,7 @@ export class Room {
     p.body = makeBody(best[0] + (Math.random() - 0.5), 0, best[1] + (Math.random() - 0.5));
     p.yaw = this.fought ? lookFrom(this.map, best) : this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
     p.pitch = 0;
-    p.lastDamage = p.keepHp ? now() : 0; p.hp = p.keepHp || PLAYER.maxHp; p.keepHp = 0; p.alive = true; p.spawnedAt = now();
+    p.hp = PLAYER.maxHp; p.alive = true; p.spawnedAt = now(); p.lastDamage = 0;
     p.mags = { [p.primary]: WEAPONS[p.primary].mag, pistol: WEAPONS.pistol.mag };
     p.weapon = p.primary; p.reloadUntil = 0; p.nextFireAt = 0;
     p.frags = GRENADES.frag.perLife; p.smokes = GRENADES.smoke.perLife;
@@ -210,10 +212,9 @@ export class Room {
       case 'nade': return this.onNade(p, m);
       case 'chat': {
         const text = String(m.text || '').slice(0, 120).trim();
-        p.said = (p.said || []).filter((at) => t - at < 6);
-        if (text && p.said.length >= 5) return this.send(p, { t: 'toast', text: 'You are writing too fast' });
-        if (text) p.said.push(t);
-        if (text) this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
+        if (!text) return;
+        if (!(p.mayChat ||= allowance(1, 5))()) return this.send(p, { t: 'toast', text: 'You are writing too fast' });
+        this.broadcast({ t: 'chat', from: p.name, team: p.team, text });
         return;
       }
       case 'team': {
@@ -221,9 +222,10 @@ export class Room {
         const to = p.team === 'A' ? 'B' : 'A';
         if (this.teamCount(to, true) >= 5) return this.send(p, { t: 'toast', text: 'That team is full' });
         if (this.state === 'ended') return;
-        p.team = to; p.keepHp = p.alive ? Math.max(1, Math.round(p.hp)) : 0; // changing sides heals nobody
+        p.team = to;
         this.balanceBots();
-        this.kill(p, null, 'switch', false, true);
+        if (this.state === 'playing') this.kill(p, null, 'switch', false); // a death like any other: no way out of a fight
+        else this.spawn(p); // nobody to fight yet: over to the other side at once
         this.rosterDirty = true;
         return;
       }
@@ -266,7 +268,9 @@ export class Room {
     const leaps = stands && under > p.ground0 + LEAP;
     // Allow rounding at stair edges and along walls (a page sends whole millimetres), reject positions inside a solid wall.
     const inside = bodyCollides(this.map.boxes,x,y+.006,z,(m.c?PLAYER.crouchHeight:PLAYER.height)-.012,PLAYER.radius-.003);
-    if (inside || horiz > maxMove || horiz > p.reserve || floats || leaps || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
+    // nor through a wall, from one side of it to the other (at the height of the chest: the way there of somebody who walked is free)
+    const through = !hasLineOfSight(this.map.boxes, b.x, b.y + 1, b.z, x, y + 1, z);
+    if (inside || through || horiz > maxMove || horiz > p.reserve || floats || leaps || y > 30 || y < this.map.floor - .1 || Math.abs(x) > this.map.half || Math.abs(z) > this.map.half) {
       if (floats) { b.y = p.ground0 = groundUnder(this.map.boxes, b.x, b.y, b.z); p.inAir = 0; } // down to the ground, not left hanging
       this.send(p, { t: 'correct', x: b.x, y: b.y, z: b.z });
       return;
@@ -322,10 +326,11 @@ export class Room {
     if (p.reloadUntil > t + BUNCH || t < p.nextFireAt - BUNCH) return;
     if (p.reloadUntil) { p.reloadUntil = t; this.finishReloads(); }
     if ((p.mags[m.weapon] | 0) <= 0) { this.send(p, { t: 'ammo', weapon: m.weapon, mag: 0 }); return; }
-    const ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
+    let ox = +m.o?.[0], oy = +m.o?.[1], oz = +m.o?.[2];
     if (![ox, oy, oz].every(Number.isFinite)) return;
     const eyeY = p.body.y + eyeHeight(p.body);
     if (Math.hypot(ox - p.body.x, oy - eyeY, oz - p.body.z) > 2.5) return;
+    if (!hasLineOfSight(this.map.shots, p.body.x, eyeY, p.body.z, ox, oy, oz)) { ox = p.body.x; oy = eyeY; oz = p.body.z; } // said to be beyond a wall: from the eye, then
     const dirs = Array.isArray(m.d) ? m.d.slice(0, w.pellets).filter(Array.isArray) : [];
     if (!dirs.length) return;
     // the moment the shooter had on the screen, if it can be true (their ping, what is shown late, a little more)
@@ -347,7 +352,7 @@ export class Room {
       const len = Math.hypot(dx, dy, dz);
       if (!Number.isFinite(len) || len < 0.5) continue;
       dx /= len; dy /= len; dz /= len;
-      const mh = raycastMap(this.map.boxes, ox, oy, oz, dx, dy, dz, w.range);
+      const mh = raycastMap(this.map.shots, ox, oy, oz, dx, dy, dz, w.range);
       let bestT = mh ? mh.t : w.range, bestP = null, head = false;
       for (const q of this.players.values()) {
         if (q === p || !q.alive) continue;
@@ -398,11 +403,10 @@ export class Room {
     if (killed) this.kill(q, attacker, weapon, head);
   }
 
-  kill(q, attacker, weapon, head, silent) {
+  kill(q, attacker, weapon, head) {
     if (!q.alive) return;
     q.alive = false; q.hp = 0;
-    q.respawnAt = now() + (silent ? 0.5 : PLAYER.respawnTime);
-    if (silent) { this.rosterDirty = true; return; }
+    q.respawnAt = now() + PLAYER.respawnTime;
     q.deaths++;
     this.fought = true; q.diedAt = [q.body.x, q.body.z];
     const self = !attacker || attacker === q;
@@ -416,7 +420,7 @@ export class Room {
       }
     }
     this.broadcast({ t: 'kill', killer: self ? null : attacker.id, victim: q.id, w: weapon, head: !!head });
-    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), killerWeapon: self ? null : weapon, head: !!head, respawnIn: PLAYER.respawnTime });
+    this.send(q, { t: 'died', killer: self ? null : attacker.id, killerName: self ? null : attacker.name, killerHp: self ? 0 : Math.max(0, Math.round(attacker.hp)), killerWeapon: self ? null : weapon, switched: weapon === 'switch', head: !!head, respawnIn: PLAYER.respawnTime });
     this.rosterDirty = true;
     this.checkWin();
   }
@@ -435,33 +439,35 @@ export class Room {
     if (kind === 'frag') p.frags--; else p.smokes--;
     p.nextNadeAt = now() + 0.8;
     const ey = p.body.y + eyeHeight(p.body);
-    const sp = 17;
+    const sp = 17, ahead = this.solid(p.body.x + d[0] * 0.5, ey - 0.1, p.body.z + d[2] * 0.5) ? 0 : 0.5; // right at a wall: not from inside it
     this.nades.push({
       id: nextEntityId++, kind, owner: p.id, team: p.team,
-      x: p.body.x + d[0] * 0.5, y: ey - 0.1, z: p.body.z + d[2] * 0.5,
+      x: p.body.x + d[0] * ahead, y: ey - 0.1, z: p.body.z + d[2] * ahead,
       vx: d[0] * sp + p.body.vx * 0.5, vy: d[1] * sp + 3, vz: d[2] * sp + p.body.vz * 0.5,
       fuseAt: now() + GRENADES[kind].fuse,
     });
     this.send(p, { t: 'nades', frags: p.frags, smokes: p.smokes });
   }
 
+  // no room for a grenade here
+  solid(x, y, z) {
+    if (y < this.map.floor + 0.08) return true;
+    for (const b of this.map.boxes) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
+    return false;
+  }
+
   stepNades() {
     const t = now();
     const sub = 4, dt = DT / sub;
-    const solid = (x, y, z) => {
-      if (y < this.map.floor + 0.08) return true;
-      for (const b of this.map.boxes) if (x > b[0] - 0.08 && x < b[3] + 0.08 && y > b[1] - 0.08 && y < b[4] + 0.08 && z > b[2] - 0.08 && z < b[5] + 0.08) return true;
-      return false;
-    };
     for (const n of this.nades) {
       for (let i = 0; i < sub; i++) {
         n.vy -= 20 * dt;
         let nx = n.x + n.vx * dt;
-        if (solid(nx, n.y, n.z)) { n.vx *= -0.4; nx = n.x; }
+        if (this.solid(nx, n.y, n.z)) { n.vx *= -0.4; nx = n.x; }
         let nz = n.z + n.vz * dt;
-        if (solid(nx, n.y, nz)) { n.vz *= -0.4; nz = n.z; }
+        if (this.solid(nx, n.y, nz)) { n.vz *= -0.4; nz = n.z; }
         let ny = n.y + n.vy * dt;
-        if (solid(nx, ny, nz)) { n.vy *= -0.35; n.vx *= 0.65; n.vz *= 0.65; ny = n.y; }
+        if (this.solid(nx, ny, nz)) { n.vy *= -0.35; n.vx *= 0.65; n.vz *= 0.65; ny = n.y; }
         n.x = nx; n.y = ny; n.z = nz;
       }
     }
@@ -482,7 +488,7 @@ export class Room {
         const dist = Math.hypot(q.body.x - n.x, cy - n.y, q.body.z - n.z);
         if (dist > g.radius) continue;
         if (this.mode === 'tdm' && owner && q !== owner && q.team === owner.team) continue;
-        if (!hasLineOfSight(this.map.boxes, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
+        if (!hasLineOfSight(this.map.shots, n.x, n.y + 0.3, n.z, q.body.x, cy, q.body.z)) continue;
         let dmg = g.damage * Math.pow(1 - dist / g.radius, 0.7);
         if (q === owner) dmg *= 0.6;
         this.damage(q, Math.round(dmg), owner || null, 'frag', false);
@@ -526,10 +532,10 @@ export class Room {
         if (d > 85 || d >= bestD) continue;
         const ang = Math.abs(angleDiff(Math.atan2(-dx, -dz), p.yaw));
         if (d > 18 && ang > 1.3) continue; // outside field of view
-        const qy = q.body.y + (q.body.crouch ? 0.8 : 1.2);
-        if (!hasLineOfSight(this.map.boxes, b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
-        if (this.smokeBlocks(b.x, eye, b.z, q.body.x, qy, q.body.z)) continue;
-        best = q; bestD = d;
+        const sees = (h) => hasLineOfSight(this.map.shots, b.x, eye, b.z, q.body.x, q.body.y + h, q.body.z) && !this.smokeBlocks(b.x, eye, b.z, q.body.x, q.body.y + h, q.body.z);
+        const body = sees(q.body.crouch ? 0.8 : 1.2);
+        if (!body && !(q.body.crouch && sees(PLAYER.crouchEye))) continue; // (who looks and shoots over low cover can be seen there)
+        best = q; bestD = d; ai.headOnly = !body;
       }
       if (best && ai.target !== best.id) ai.react = t + 0.3 + Math.random() * 0.45;
       ai.target = best ? best.id : null;
@@ -541,7 +547,7 @@ export class Room {
     if (target && target.alive) {
       const dx = target.body.x - b.x, dz = target.body.z - b.z;
       const dist = Math.hypot(dx, dz);
-      const aimY = target.body.y + (target.body.crouch ? 0.75 : 1.25) + (Math.random() < 0.15 ? 0.4 : 0);
+      const aimY = target.body.y + (!target.body.crouch ? 1.25 : ai.headOnly ? 1.15 : 0.75) + (Math.random() < 0.15 && !ai.headOnly ? 0.4 : 0);
       const wantYaw = Math.atan2(-dx, -dz);
       const wantPitch = Math.atan2(aimY - eye, dist);
       const turn = 7 * DT;
@@ -672,7 +678,7 @@ export class Room {
     this.flip = !this.flip; this.fought = false; this.used = [];
     for (const p of this.players.values()) { p.alive = false; p.diedAt = null; } // everyone starts anew: nobody keeps clear of where others stood
     for (const p of this.players.values()) {
-      if (p.accountKey && !p.statsSaved && p.kills + p.deaths) addStats(p.accountKey, p.kills, p.deaths); // the host began anew in the middle of a match
+      if (p.accountKey && !p.statsSaved) addStats(p.accountKey, p.kills, p.deaths); // the host began anew in the middle of a match
       p.statsSaved = false;
       p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0;
       this.spawn(p);

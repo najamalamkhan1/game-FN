@@ -165,7 +165,8 @@ function applyLevel(made) { // everything a level changes besides the resolution
   sharpen(scene, L.sharp, renderer);
   effects.useLight(L.light);
   if (!G.mapReady || shadows.light.shadow.mapSize.x !== L.shadow) shadows.redraw(L.shadow);
-  if (L.smooth) edges ||= new Edges(); else if (edges) { edges.dispose(); edges = null; }
+  if (edges && edges.soft !== (L.smooth === 'soft')) { edges.dispose(); edges = null; }
+  edges ||= new Edges(L.smooth === 'soft');
   if (L.post && !post) post = made || new Post(); else if (!L.post && post) { post.dispose(); post = null; }
 }
 
@@ -204,12 +205,12 @@ function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
   quiet = 0; ws.onmessage = (e) => { quiet = 0; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     if (G.inGame) backTo = { code: G.room.code, team: G.team, until: performance.now() + 40e3 };
     G.party = null; G.joining = false; // the server tells anew
     if (G.inGame) exitGame();
     $('loading').classList.remove('hidden', 'film', 'away');
-    $('loading').querySelector('.hint').textContent = 'Connection lost, reconnecting';
+    $('loading').querySelector('.hint').textContent = e?.code === 4029 ? 'Too many pages of the game are open on your network. Close some.' : 'Connection lost, reconnecting';
     setTimeout(connect, 1500);
   };
 }
@@ -489,7 +490,8 @@ function onDied(m) {
   G.fallStart=camera.position.y; G.fallPitch=camera.rotation.x; G.fallSign=Math.random()<.5?-1:1; G.alive = false; G.deadAt = nowS(); G.respawnAt = nowS() + m.respawnIn; G.killerId = m.killer;
   G.adsToggled = false; G.firing = false;
   const kw = m.killerWeapon && WEAPONS[m.killerWeapon], by = $('deathBy'), did = Math.round(dealt.get(m.killer) || 0);
-  by.textContent = m.killerName || 'yourself'; by.style.fontSize = by.textContent.length > 9 ? `${Math.max(9, 20 * 9 / by.textContent.length)}rem` : '';
+  $('deathTitle').textContent = m.switched ? 'You changed to the other side' : 'You were taken down by';
+  by.textContent = m.switched ? 'New team' : m.killerName || 'yourself'; by.style.fontSize = by.textContent.length > 9 ? `${Math.max(9, 20 * 9 / by.textContent.length)}rem` : '';
   const gun = kw ? kw.name : m.killerWeapon === 'frag' ? 'Grenade' : '';
   $('deathFacts').innerHTML = m.killerName ? `<div><b class="num">${m.killerHp}</b>health they have left</div><div><b class="num">${did}</b>damage you did to them</div><div><b>${m.head ? 'Headshot' : gun}</b>${m.head ? 'with the ' + gun.toLowerCase() : 'was the weapon'}</div>` : '';
   if (kw) $('deathGun').src = `/images/guns/s_${m.killerWeapon}.webp`; else $('deathGun').removeAttribute('src');
@@ -568,7 +570,7 @@ function onKillFeed(m) {
   el.className = 'kf' + (m.killer === myId || m.victim === myId ? ' me' : '');
   const name = (p) => `<span class="${teamClass(p)}">${esc(p ? p.name : '?')}</span>`;
   const gun = WEAPONS[m.w] ? `<img src="/images/guns/s_${m.w}.webp" alt="${esc(WEAPONS[m.w].name)}">` : '';
-  el.innerHTML = (k ? name(k) : '') + gun + (m.head ? '<small>headshot</small>' : gun ? '' : `<small>${m.w === 'frag' ? 'grenade' : 'fell'}</small>`) + name(v);
+  el.innerHTML = (k ? name(k) : '') + gun + (m.head ? '<small>headshot</small>' : gun ? '' : `<small>${m.w === 'frag' ? 'grenade' : m.w === 'switch' ? 'changed team' : 'fell'}</small>`) + name(v);
   const kf = $('killfeed');
   kf.prepend(el);
   while (kf.children.length > 6) kf.lastChild.remove();
@@ -638,7 +640,7 @@ function tryFire() {
   if (scoped || !vm) muzzleWorld.copy(o).addScaledVector(tmpV.set(...dirs[0]), 1.2).y -= .06;
   G.shotN = (G.shotN | 0) + 1;
   dirs.forEach((d, i) => {
-    const hit = raycastMap(MAP.boxes, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
+    const hit = raycastMap(MAP.shots, o.x, o.y, o.z, d[0], d[1], d[2], w.range);
     const dist = hit ? hit.t : w.range;
     effects.bullet(muzzleWorld, tmpV.set(o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist), w.pellets > 1 ? i % 3 === 0 : G.shotN % 3 === 0 || w.scope);
   });
@@ -1189,8 +1191,10 @@ function updateHud() {
   $('reloadHint').classList.toggle('hidden', !G.reloadEnd);
 }
 
+// the best first: free for all is played for kills (as checkWin in server/room.js), in teams the points count
+function ranked(roster) { const ffa = G.room?.mode === 'ffa'; return [...roster].sort((a, b) => (ffa && b.k - a.k) || b.s - a.s); }
 function renderBoard(el, roster = G.roster) {
-  const ffa = G.room?.mode === 'ffa', all = [...roster].sort((a, b) => (ffa ? b.k - a.k : 0) || b.s - a.s);
+  const ffa = G.room?.mode === 'ffa', all = ranked(roster);
   const row = (p) => `<tr class="${p.id === myId ? 'me' : ''}"><td><b>${p.id === myId ? 'You' : esc(p.name)}</b><span>${FIGHTERS[p.w]?.name || ''}${p.bot ? ', bot' : ''}</span></td><td>${p.k}</td><td>${p.d}</td><td>${p.a}</td><td>${p.s.toLocaleString('en')}</td><td>${p.bot ? '' : p.ping}</td></tr>`;
   const table = (list) => `<table><tr><th>Player</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>Points</th><th>Ping</th></tr>${list.map(row).join('')}</table>`;
   const [us, them] = G.score || [0, 0];
@@ -1222,7 +1226,7 @@ function onMatchEnd(m) {
 }
 function outcomeOver() { clearTimeout(onMatchEnd.t); $('outcome').className = 'hidden'; document.body.classList.remove('over'); }
 function showResults(m, how) {
-  const el = $('matchEnd'), tdm = G.room.mode === 'tdm', all = [...m.roster].sort((x, y) => (tdm ? 0 : y.k - x.k) || y.s - x.s); // free for all is won by kills
+  const el = $('matchEnd'), tdm = G.room.mode === 'tdm', all = ranked(m.roster);
   const me = m.roster.find((p) => p.id === myId) || { k: 0, d: 0, a: 0, s: 0 }, best = all[0], won = how === 'win', draw = how === 'draw';
   // who stands where: rem from the middle of their half, height, how far below its edge the feet are. The winners are three
   const THREE = [[-21, 94, 33], [-49, 80, 25], [12, 82, 26]], TWO = [[-37, 76, 22], [0, 73, 21]];
@@ -1492,6 +1496,11 @@ $('toggleAds').checked = settings.toggleAds;
 $('toggleAds').onchange = (e) => { settings.toggleAds = e.target.checked; saveSettings(); };
 
 // auth modal
+// what the server answers; without one an error to show, like any it sends
+async function ask(url, body) {
+  try { return await fetch(url, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()); }
+  catch { return { error: 'The server is not answering. Try again.' }; }
+}
 let authTab = 'register';
 function openAuth(tab) {
   authTab = tab;
@@ -1513,7 +1522,7 @@ $('authName').oninput = () => {
   const name = $('authName').value.trim();
   if (!name) { $('nameCheck').textContent = ''; return; }
   nameCheckT = setTimeout(async () => {
-    const r = await fetch('/api/check-name?name=' + encodeURIComponent(name)).then((x) => x.json());
+    const r = await ask('/api/check-name?name=' + encodeURIComponent(name));
     $('nameCheck').textContent = r.ok ? 'Available' : r.error;
     $('nameCheck').style.color = r.ok ? 'var(--positive)' : 'var(--negative)';
   }, 300);
@@ -1521,7 +1530,7 @@ $('authName').oninput = () => {
 $('authPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('authSubmit').click(); });
 $('authSubmit').onclick = async () => {
   const body = { name: $('authName').value.trim(), password: $('authPass').value };
-  const r = await fetch('/api/' + (authTab === 'register' ? 'register' : 'login'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
+  const r = await ask('/api/' + (authTab === 'register' ? 'register' : 'login'), body);
   if (r.error) { $('authError').textContent = r.error; return; }
   localStorage.setItem('fl_token', r.token);
   $('auth').classList.add('hidden'); $('authPass').value = '';
@@ -1529,7 +1538,7 @@ $('authSubmit').onclick = async () => {
 };
 $('btnLogout').onclick = async () => {
   const token = localStorage.getItem('fl_token');
-  await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+  await ask('/api/logout', { token });
   localStorage.removeItem('fl_token');
   ws.close();
 };

@@ -6,8 +6,8 @@ Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `share
 ## Maps
 
 List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
-Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port` and
-`node tools/bake_port_light.mjs`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`,
+`node tools/bake_port_light.mjs` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
 Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
 Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
 Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
@@ -16,9 +16,11 @@ before that date. When a developer pulls and asks where the old map went, tell t
 
 ## Rules for map v2 work
 
-- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 786 boxes); server and client
+- Visual work never changes collision or spawns in `shared/map.js` (`MAP_BOXES`, 1439 boxes); server and client
   share that file. Change collision only when the user asks for a gameplay change (as for the climbing crates on
-  2026-12-21), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
+  2026-12-21, walls and lying drums on 2026-12-29), then record it: `node tools/mapv2/fingerprint.mjs --write`, and restart the server.
+- Shots stop at the drawn surfaces, baked in `shared/shots/<map>.js`, read by `shared/surface.js` (README, "Shots stop at what is drawn"). After a change of collision, props or their fitting, on any map:
+  `node tools/bake_shots.mjs factory|port`, then `node tools/check_shots.mjs factory|port`.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
   is not there). The validator checks the built pieces.
 - Plan, phases, checks, FPS numbers and screenshots: `docs/map-v2/README.md`. Read it before changing
@@ -33,16 +35,18 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js`, `ground_marks.js` (holes, oil; the port's too) |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
-| Light in the metro: daylight from the mouths, the tube, fighters down there | `public/js/station_light.js` |
+| Light in the metro: daylight from the mouths, emergency lamps, the tube, fighters down there | `public/js/station_light.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
 | Taller perimeter wall (drawn only), city ring damage: collapsed tops, soot, burnt windows | `public/js/outskirts_v2.js` |
 | Frame rate: cheap materials, noise from a texture, draw order, metro lid, graphics levels (Low/Medium/High/Ultra) | `public/js/perf.js`, `public/js/noise_tex.js` |
-| Smooth edges on High and Ultra (README, "The factory's walls, and smooth edges") | `public/js/edges.js` |
+| Smooth edges on every level (README, "The factory's walls, and smooth edges") | `public/js/edges.js` |
 | Changing the graphics level in a match: its shaders are built beforehand (README, "Changing the graphics level") | `public/js/next_level.js`, `chooseLevel` in `main.js` |
 | What is not sent to the card because it cannot be seen (a mesh that moves: README, "What is not drawn") | `public/js/unseen.js` |
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |
 | The page keeps the models' pictures as small files, not unpacked (same README section) | `public/js/picture_files.js` |
-| How others move: time and place, legs, looking up and down (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
+| How others move: time and place, legs, looking up and down, upright posture (`TALL`) (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
+| The run straight ahead (made by `node tools/make_run.mjs`), boots on the ground (`BOOTS`) (README, "The run, and boots on the ground") | `public/models/characters/anim_run.glb`, `characterModels.js` |
+| Head drawn where shots hit it: `MIDDLE`, crouched walks (`node tools/lower_crouch.mjs`), `crouchTop`, `crouchEye` (README, "The head where shots hit it") | `characterModels.js`, `shared/weapons.js`, `hitboxes` in `shared/physics.js` |
 | Fighters: seen is the outfit `hf_*.glb`; `models/characters/` holds only bones for the movements (`tools/mapv2/bones_only.mjs`) | `characterModels.js`, `retarget.js` in `public/js/` |
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |
@@ -72,10 +76,11 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - Frame time and old/new pictures: `OLD=<commit> node tools/mapv2/bench.mjs` (README, "Frame rate").
 - Match with bots, freezes, shaders built too late: `node tools/mapv2/bench_match.mjs` (README, "A match with bots").
 - After a change of shots, ping or messages (`server/room.js`): `node tools/check_line.mjs` (shots over good and bad lines, 10 s).
-- After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, accounts; honest players must not be put back; 30 s).
+- After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, floods, match rules, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
 - After a change of bots, the course of a match or who meets whom (`server/room.js`, `server/index.js`): `node tools/check_match.mjs` (45 s). The rules, the user's own: alone you play with bots; friends who come as a team never meet bots (the match waits for another team); the next match begins only when the players press Play again. A match that is decided shows Victory or Defeat for 5.5 s (`OUTCOME` in `main.js`) before the results.
-- `npm test` runs `check_match`, `check_bad`, `check_line` and `check_party` one after the other (2 min).
+- `npm test` runs `check_match`, `check_bad`, `check_line`, `check_party`, `check_map port`, and `metro-test` and `test-district` (ways through the factory's metro and streets), one after the other (2 min).
+- After a change of props or of how they are fitted to their boxes: `node tools/check_gaps.mjs factory` and `port` (air between a player and what is drawn; prints a table, no pass or fail).
 - Look at the result in the real game, and check the browser console for errors.
 
 ## Git

@@ -9,10 +9,12 @@ import { Particles, CELL, fbm } from './particles.js';
 const R = Math.random, rr = (a, b) => a + (b - a) * R();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
 
-// what a bullet hit: the box of the map the point lies on tells the material
-const METAL = /^(cont_|drum|pole|rail|bin|truck|wreck|roof|catwalk)/;
+// what a bullet hit: the box (for shots) the point lies on tells the material
+const METAL = /^(cont_|drum|fallen|pole|rail|bin|truck|wreck|roof|catwalk)/;
 export function surfaceAt(x, y, z) {
-  for (const b of MAP.boxes) if (x > b[0] - .03 && x < b[3] + .03 && y > b[1] - .03 && y < b[4] + .03 && z > b[2] - .03 && z < b[5] + .03)
+  const on = (list, m) => list.find((b) => x > b[0] - m && x < b[3] + m && y > b[1] - m && y < b[4] + m && z > b[2] - m && z < b[5] + m);
+  const b = on(MAP.shots, .03) || on(MAP.boxes, .03) || on(MAP.boxes, .15); // (things are drawn a little beside the box that stops a player)
+  if (b)
     return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : b[6] === 'crate' ? 'wood' : b[6] === 'paving' ? 'ground' : 'concrete';
   return 'ground';
 }
@@ -27,9 +29,9 @@ const HOLES = {
     const light = 112 + 70 * fbm(x * 9 + 3, y * 9) + 34 * (y / Math.max(r, .1)) * -1 * sm(hole, crater, r);
     const l = light * (1 - inHole) + 12 * inHole, a = Math.max(inHole, inCrater * .78, crack, sm(1, .2, r) * .16);
     const d = inCrater > .02 || inHole > .02 ? l : 40; return [d, d * .97, d * .92, a]; }],
-  metal: [.085, (x, y) => { // punched through: black hole, bright torn rim, scorched paint
+  metal: [.1, (x, y) => { // punched through: black hole, bright torn rim, scorched paint
     const r = Math.hypot(x, y), t = Math.atan2(y, x), e = .3 + .07 * fbm(Math.cos(t) * 3 + 4, Math.sin(t) * 3);
-    const inHole = sm(e, e - .05, r), rim = sm(e - .04, e + .02, r) * sm(e + .22, e + .1, r), l = 120 + 110 * fbm(x * 7, y * 7) - 60 * y;
+    const inHole = sm(e, e - .05, r), rim = sm(e - .04, e + .02, r) * sm(e + .22, e + .1, r), l = 205 + 60 * fbm(x * 7, y * 7) - 30 * y; // (bright: on dark rust the hole itself is not seen)
     const v = inHole > .5 ? 6 : rim > .15 ? l : 24; return [v, v, v * 1.02, Math.max(inHole, rim * .95, sm(1, .4, r) * .5)]; }],
   wood: [.1, (x, y) => { // torn along the grain
     const n = fbm(x * 9, y * 1.4), r = Math.hypot(x, y * .8), split = sm(.16, .04, Math.abs(x + (n - .5) * .3)) * sm(.95, .3, Math.abs(y)) * n * 1.5, inHole = sm(.24, .16, r);

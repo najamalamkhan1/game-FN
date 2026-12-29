@@ -31,7 +31,8 @@ export async function loadProps(files) {
   await Promise.all(files.map(async (f) => {
     try {
       const g = await loader.loadAsync(`/models/props/${f}.glb`);
-      if (f === 'dumpster') g.scene.traverse((o) => { if (/4Y/.test(o.name)) o.visible = false; }); // the file holds two
+      if (f === 'dumpster') g.scene.traverse((o) => { if (/4Y/.test(o.name)) o.visible = false; if (o.isMesh) o.material.color.setRGB(2.6, 3, 2.7); }); // the file holds two, all but black
+      if (f === 'dumpster') g.scene.rotation.y += 0.24; // and stands askew in it: it sat turned and too small in its box
       if (f === 'metal_trash_can' || f === 'fire_hydrant') { // two variants side by side: keep the first
         const meshes = []; g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
         g.scene.updateMatrixWorld(true);
@@ -40,6 +41,7 @@ export async function loadProps(files) {
         meshes.forEach((m, i) => { if (xs[i] > mid) m.visible = false; });
       }
       g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      if (f === 'container') shallowSides(g.scene);
       T[f] = { scene: g.scene, box: visibleBox(g.scene) };
     } catch (e) { console.warn('prop failed', f, e); }
   }));
@@ -78,6 +80,8 @@ export function fitter(T, root) {
   }
   return fit;
 }
+// drums lying on their side: [x, z, yaw]; nearly along the box that stops one
+export const lyingDrums = (boxes) => boxes.filter((b) => b[6] === 'fallen' && b[3] - b[0] < 1.2).map(([x0, , z0, x1, , z1]) => { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; return [x, z, (x1 - x0 > z1 - z0 ? 0 : Math.PI / 2) + 0.12 * Math.sin(x * 7 + z * 3)]; });
 export const along = (b, n, fn) => { // split a box into n equal parts along its long axis
   const [x0, y0, z0, x1, y1, z1] = b, longX = x1 - x0 >= z1 - z0;
   for (let i = 0; i < n; i++) {
@@ -94,7 +98,8 @@ export function placeBoxes(boxes, T, fit, other = () => {}) {
     const [x0, y0, z0, x1, y1, z1, type] = b;
     const L = Math.max(x1 - x0, z1 - z0);
     if (isSolidContainer(b)) {
-      along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.03, by || 0.006, c + 0.03, d - 0.03, ey, f - 0.03, { tint: TINT[type], turn: (k++ % 2) * Math.PI }));
+      along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + (a > x0 ? -0.035 : 0.01), by || 0.006, c + (c > z0 ? -0.035 : 0.01), d - (d < x1 ? -0.035 : 0.01), ey, f - (f < z1 ? -0.035 : 0.01), { // two in a row stand end to end, a little into each other: no slit to look through
+        tint: TINT[type], turn: (k++ % 2) * Math.PI }));
     } else if (type === 'drum') {
       const h = fit(k++ % 3 ? 'Barrel_01' : 'barrel_03', x0, y0, z0, x1, y1, z1, { uniform: true, turn: k * 1.7 });
       if (h) h.userData.drum = true;
@@ -333,6 +338,28 @@ function withoutEnds(geo) {
   }
   g.setIndex(keep);
   return g;
+}
+
+// The model's corrugated sides, doors and back lie 10 to 21 cm inside its frame (a real container's: 3 to 5 cm). One is stopped at the frame
+// (the collision box), so there was a hand's breadth of air before every container. They are brought out to 30 % of that depth.
+function shallowSides(scene) {
+  const box = visibleBox(scene), v = new THREE.Vector3(), n = new THREE.Vector3(), inv = new THREE.Matrix4(), nm = new THREE.Matrix3(), nb = new THREE.Matrix3();
+  const K = .3, DEPTH = { x: .75, z: .55 }, BACK = 2.2; // units of the model (2.6 to the metre across, about 2.8 along); from DEPTH to BACK times it the way back to what is deeper in
+  const move = (a) => { const mid = (box.min[a] + box.max[a]) / 2, half = (box.max[a] - box.min[a]) / 2, side = Math.sign(v[a] - mid), d = half - Math.abs(v[a] - mid), D = DEPTH[a];
+    const slope = (BACK - K) / (BACK - 1), to = d < D ? d * K : d < D * BACK ? D * K + (d - D) * slope : d;
+    v[a] = mid + side * (half - to); n[a] /= d < D ? K : d < D * BACK ? slope : 1; };
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry = o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, p = new Float32Array(P.count * 3), q = new Float32Array(P.count * 3);
+    inv.copy(o.matrixWorld).invert(); nm.getNormalMatrix(o.matrixWorld); nb.getNormalMatrix(inv);
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); n.fromBufferAttribute(N, i).applyMatrix3(nm);
+      move('x'); move('z');
+      v.applyMatrix4(inv).toArray(p, i * 3); n.applyMatrix3(nb).normalize().toArray(q, i * 3);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+  });
 }
 
 function visibleBox(scene) {

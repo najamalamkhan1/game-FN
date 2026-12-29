@@ -41,6 +41,7 @@ try {
   r.handle(x, { t: 'again' }); await wait(200); ok('one is ready: the other is asked', r.state === 'ended' && y.last('ready')?.n === 1 && y.last('ready').of === 2 && y.last('ready').left === 20);
   r.handle(y, { t: 'again' }); await wait(100); ok('both are: it begins, scores at nothing', r.state === 'playing' && x.kills === 0 && bot.kills === 0 && !!y.last('matchStart'));
   x.kills = 30; r.checkWin(); r.handle(x, { t: 'again' }); r.restartAt = 1; await wait(200); ok('who does not answer goes to the lobby, the others play', gone.join() === 'y' && r.state === 'playing' && r.humanCount() === 1); r.destroy();
-  const q = new Room({ code: 'T', map, mode: 'tdm', isPrivate: true, botCount: 0 }), z = join(q, 'z'); z.hp = 5; q.handle(z, { t: 'team' }); await wait(800); ok('changing sides heals nobody', z.alive && z.hp <= 6, z.hp); q.destroy();
+const q = new Room({ code: 'T', map, mode: 'tdm', isPrivate: true, botCount: 0 }), z = join(q, 'z'), was = z.team; z.hp = 5; q.handle(z, { t: 'team' }); await wait(800);
+  ok('changing sides in a match is a death, not a cure', !z.alive && z.deaths === 1 && z.team !== was && z.last('died')?.switched === true, z.hp, z.deaths); q.destroy();
 } finally { server.kill(); }
 console.log(bad ? `${bad} wrong` : 'matches run as they should'); process.exit(bad ? 1 : 0);

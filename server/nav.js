@@ -18,7 +18,7 @@ function makeNav(map) {
       const z0 = -MAP_HALF + gz * CELL - INFLATE, z1 = z0 + CELL + INFLATE * 2;
       if (shut.some((c) => x1 > c[0] && x0 < c[2] && z1 > c[1] && z0 < c[3])) { blocked[gz * N + gx] = 1; continue; }
       for (const b of MAP_BOXES) {
-        if (b[1] > 1.7 || b[4] < 0.25) continue; // overhead or flat
+        if (b[1] > 1.7 || b[4] < 0.48) continue; // overhead, flat, or low enough to step on (a drum lying on its side)
         if (x1 > b[0] && x0 < b[3] && z1 > b[2] && z0 < b[5]) { blocked[gz * N + gx] = 1; break; }
       }
     }

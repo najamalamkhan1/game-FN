@@ -17,9 +17,9 @@ export function eyeHeight(b) {
 }
 
 // Only visit nearby obstacles for body sweeps. Map boxes are static.
-const grids=new WeakMap();
-function localBoxes(boxes,x0,z0,x1,z1){
-  if(boxes.length<100)return boxes;
+// (squares of 4 m, each with the boxes up to 1 m beyond it)
+const grids=new WeakMap(), NONE=[];
+function gridOf(boxes){
   let grid=grids.get(boxes);
   if(!grid){
     grid=new Map();grids.set(boxes,grid);
@@ -32,7 +32,11 @@ function localBoxes(boxes,x0,z0,x1,z1){
         }
     }
   }
-  return grid.get(Math.floor((x0+x1)/8)*1024+Math.floor((z0+z1)/8))||[];
+  return grid;
+}
+function localBoxes(boxes,x0,z0,x1,z1){
+  if(boxes.length<100)return boxes;
+  return gridOf(boxes).get(Math.floor((x0+x1)/8)*1024+Math.floor((z0+z1)/8))||NONE;
 }
 function overlapsAny(boxes, x0, y0, z0, x1, y1, z1) {
   boxes=localBoxes(boxes,x0,z0,x1,z1);
@@ -59,7 +63,6 @@ export function groundUnder(boxes, x, y, z) {
 
 // input: { mx, mz (world-space wish dir, length <= 1), jump, crouch, slide, speedMult }
 export function stepBody(b, input, dt, boxes) {
-  const h0 = bodyHeight(b);
   b.slideCD = Math.max(0, b.slideCD - dt);
 
   // slide start
@@ -93,7 +96,12 @@ export function stepBody(b, input, dt, boxes) {
   b.vx += (targetVX - b.vx) * t;
   b.vz += (targetVZ - b.vz) * t;
 
-  if (input.jump && b.onGround && b.slideT <= 0) {
+  // Let a jump interrupt the slide after applying its horizontal impulse.
+  // Keep the cooldown and never expand into the underside of cover.
+  const jumpHeight = wantCrouch ? PLAYER.crouchHeight : PLAYER.height;
+  if (input.jump && b.onGround && (b.slideT <= 0 ||
+      !bodyCollides(boxes, b.x, b.y, b.z, jumpHeight + EPS * 2))) {
+    b.slideT = 0;
     b.vy = PLAYER.jumpVel;
     b.onGround = false;
   }
@@ -129,7 +137,6 @@ export function stepBody(b, input, dt, boxes) {
     const below = overlapsAny(boxes, b.x - r, b.y - 0.06, b.z - r, b.x + r, b.y - 0.001, b.z + r);
     if (!below && b.y > boxes.floor + EPS) b.onGround = false;
   }
-  void h0;
 }
 
 function moveAxis(b, axis, d, h, boxes) {
@@ -169,19 +176,41 @@ export function rayBox(ox, oy, oz, dx, dy, dz, b, maxT) {
   return tmin;
 }
 
+// the same as rayBox for many boxes and one ray: nothing is made anew for each box
+function quick(o, inv, b, maxT) {
+  let near = 0, far = maxT;
+  for (let i = 0; i < 3; i++) {
+    if (inv[i] > 1e9 || inv[i] < -1e9) { if (o[i] < b[i] || o[i] > b[i + 3]) return -1; continue; }
+    const p = (b[i] - o[i]) * inv[i], q = (b[i + 3] - o[i]) * inv[i];
+    if (p < q) { if (p > near) near = p; if (q < far) far = q; } else { if (q > near) near = q; if (p < far) far = p; }
+    if (near > far) return -1;
+  }
+  return near;
+}
+
+const SEEN = [0, 0, 0, 0, 0, 0, 'surface'];
 // Nearest map hit. Returns { t, box, normal } or null.
 export function raycastMap(boxes, ox, oy, oz, dx, dy, dz, maxT) {
-  let best = maxT, bestBox = null;
-  for (let i = 0; i < boxes.length; i++) {
-    const t = rayBox(ox, oy, oz, dx, dy, dz, boxes[i], best);
-    if (t >= 0 && t < best) { best = t; bestBox = boxes[i]; }
+  const seen = boxes.surface?.ray(ox, oy, oz, dx, dy, dz, maxT); // (only a map's `shots` have one: surface.js)
+  let best = seen ? seen.t : maxT, bestBox = null;
+  // square by square along the ray (thousands of small boxes stop a shot), until a hit lies in the square just done
+  const o = [ox, oy, oz], inv = [1 / dx, 1 / dy, 1 / dz];
+  let i = Math.floor(ox / 4), j = Math.floor(oz / 4), from = 0;
+  while (from <= best) {
+    for (const b of gridOf(boxes).get(i * 1024 + j) || NONE) {
+      const t = quick(o, inv, b, best);
+      if (t >= 0 && t < best) { best = t; bestBox = b; }
+    }
+    const tx = dx > 0 ? ((i + 1) * 4 - ox) / dx : dx < 0 ? (i * 4 - ox) / dx : Infinity, tz = dz > 0 ? ((j + 1) * 4 - oz) / dz : dz < 0 ? (j * 4 - oz) / dz : Infinity;
+    if (tx < tz) { from = tx; i += dx > 0 ? 1 : -1; } else { from = tz; j += dz > 0 ? 1 : -1; }
+    if (from === Infinity || Math.abs(i) > 64 || Math.abs(j) > 64) break;
   }
   // ground plane
   if (dy < 0) {
     const tg = (boxes.floor - oy) / dy;
     if (tg >= 0 && tg < best) return { t: tg, box: null, normal: [0, 1, 0] };
   }
-  if (!bestBox) return null;
+  if (!bestBox) return seen ? { t: best, box: SEEN, normal: seen.normal } : null;
   const px = ox + dx * best, py = oy + dy * best, pz = oz + dz * best;
   const e = 0.01;
   let normal = [0, 1, 0];
@@ -203,7 +232,7 @@ export function hasLineOfSight(boxes, ax, ay, az, bx, by, bz) {
 
 // Hitboxes for a player state {x,y,z,crouch}
 export function hitboxes(p) {
-  const h = p.crouch ? PLAYER.crouchHeight : PLAYER.height;
+  const h = p.crouch ? PLAYER.crouchTop : PLAYER.height;
   const headBottom = h - 0.38;
   return {
     head: [p.x - 0.2, p.y + headBottom, p.z - 0.2, p.x + 0.2, p.y + h + 0.04, p.z + 0.2],

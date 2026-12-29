@@ -25,7 +25,7 @@ export async function addRealProps(scene) {
     if (type === 'truck_trailer') {
       trailerFrame(T, root, (x0 + x1) / 2, z0, z1, z0 < 0);
       if (z0 < 0) { wreckedTanker(root, (x0 + x1) / 2, z0, z1, tanks++); return; }
-      along([x0, 1.1, z0, x1, y1, z1], L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.04, by, c + 0.02, d - 0.04, ey, f - 0.02, { tint: 0xe0a46a }));
+      along([x0, 1.1, z0, x1, y1, z1], L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.04, by, c + (c > z0 ? -0.02 : 0.02), d - 0.04, ey, f - (f < z1 ? -0.02 : 0.02), { tint: 0xe0a46a }));
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
@@ -34,7 +34,7 @@ export async function addRealProps(scene) {
       const o = t.scene.clone(true), holder = new THREE.Group();
       const c = t.box.getCenter(new THREE.Vector3());
       o.position.set(-c.x, -t.box.min.y, -t.box.max.z); // origin at the front bumper
-      holder.add(o); holder.scale.setScalar(s);
+      holder.add(o); holder.scale.set(s * 1.16, s, s); // the model's width is that of its front wheels: the cab itself was 28 cm narrower on each side than what stops one
       holder.rotation.y = front > 0 ? 0 : Math.PI;
       holder.position.set((x0 + x1) / 2, -t.drop, front > 0 ? z1 : z0);
       if (z0 >= 0) { holder.rotation.z = 0.03; holder.position.y += 0.03; } // flat tyres on one side: leaning over
@@ -43,6 +43,7 @@ export async function addRealProps(scene) {
   });
   for (const [x, z, t] of FORKLIFTS) {
     const h = fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });
+    if (h) { h.scale.x *= 1.35; h.scale.y *= 1.12; } // as wide and high as a real one (1.3 by 2.1 m), and nearly as what stops one
     if (h) { h.userData.wreckPaint = true; h.rotation.x = 0.035 * t; h.position.y -= 0.03; } // v2: abandoned, a tyre gone flat
   }
   for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) {
@@ -73,6 +74,7 @@ export async function addRealProps(scene) {
     const wx = Math.abs(x) > Math.abs(z);
     holder.rotation.y = wx ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : (z > 0 ? Math.PI : 0);
     holder.position.set(wx ? Math.sign(x) * (H - 0.05) : x, y, wx ? z : Math.sign(z) * (H - 0.05));
+    if (name === 'old_tyre') { holder.rotation.order = 'YXZ'; holder.rotation.x = -Math.PI / 2; holder.translateY(-h - 0.12); } // lying: standing up, from afar it looked like a bullet hole in the wall
     root.add(holder);
   }
   // street lamps along the long walls

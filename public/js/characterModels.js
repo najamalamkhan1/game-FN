@@ -13,6 +13,8 @@ const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'c
 const HEIGHT = 1.8;
 // The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
 const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
+// Lifts each fighter so that the boots stand on the ground, in metres (measured on the lowest corner, standing: hips are lower there than at rest, and boots differ)
+const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055 };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
 import {dress} from './retarget.js';
@@ -44,7 +46,7 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
     jobs.push(early(id, loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
       const scene = g.scene;
       scene.updateMatrixWorld(true);
-      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: -BODY[id][1] });
+      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: BOOTS[id] * BODY[id][0] / HEIGHT - BODY[id][1] });
     }).catch((e) => console.warn('character failed', id, e))));
   }
   for (const a of ANIMS) {
@@ -54,8 +56,13 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
       clip.name = a;
       const way = clip.tracks.find((t) => /Hips\.position$/.test(t.name))?.values; // how far a pair of steps goes
       if (way) stride[a] = Math.hypot(way.at(-3) - way[0], way.at(-1) - way[2]);
-      // the game moves the player; keep the hips in place (only death keeps its drop)
-      if (a !== 'death') clip.tracks = clip.tracks.filter((t) => !/Hips\.position$/.test(t.name));
+      // the game moves the player: of the hips' way only their height is kept, as a share of how high they are on that skeleton (death keeps all).
+      // Without it runners' feet are some 8 cm above the ground, those of crouching fighters 20
+      if (a !== 'death') {
+        const t = clip.tracks.find((q) => /Hips\.position$/.test(q.name)); clip.tracks = clip.tracks.filter((q) => q !== t);
+        let high = 0; g.scene.traverse((o) => { if (!high && baseName(o.name) === 'Hips') high = o.position.y; });
+        if (t && a !== 'jump' && high) clip.hips = { times: t.times, high: t.values.filter((_, i) => i % 3 === 1).map((y) => y / high) };
+      }
       clips[a] = clip;
     }).catch((e) => console.warn('animation failed', a, e))));
   }
@@ -88,6 +95,10 @@ function clipsFor(fighter, inner) {
       nt.name = target + t.name.slice(dot);
       full.push(nt);
       (UPPER.test(base) ? upper : lower).push(nt);
+    }
+    if (clip.hips) {
+      const { x, y, z } = findBone(inner, 'Hips').position, t = new THREE.VectorKeyframeTrack(bones.get('Hips') + '.position', clip.hips.times, [...clip.hips.high].flatMap((h) => [x, y * h, z]));
+      full.push(t); lower.push(t);
     }
     out[name] = new THREE.AnimationClip(name, clip.duration, full);
     out[name + ':lower'] = new THREE.AnimationClip(name + ':lower', clip.duration, lower);
@@ -135,8 +146,8 @@ export function makeCharacter(fighter,skin='default') {
   const death = act('death', true);
   const c = {
     mixer, lower, upper, death, inner, bands, fingers,
-    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, armsUp: 1, feet: null, turned: new Map(),
-    hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'),
+    curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, armsUp: 1, feet: null, turned: new Map(),
+    hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'), throat: findBone(inner, 'Neck'),
     arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
     rightHand: findBone(inner, 'RightHand'),
     leftHand: findBone(inner, 'LeftHand'),
@@ -179,19 +190,19 @@ const NONE = {};
 const MOVES = ['run', 'runBack', 'runLeft', 'runRight', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight'], stride = {}; // metres per pair of steps
 const PACE = { run: 1.75, crouch: 1 }, TURN = 0.95; // TURN: standing, the feet stay where they are until the body has turned this far (radians)
 // How much of that way the standing foot really covers (measured on the ground); the rest would be sliding.
-const GRIP = { runFwd: 0.9, runBack: 0.89, runLeft: 0.78, runRight: 0.88, crouchFwd: 0.91, crouchBack: 0.95, crouchLeft: 0.93, crouchRight: 0.93 };
+const GRIP = { runFwd: 0.96, runBack: 0.89, runLeft: 0.78, runRight: 0.88, crouchFwd: 0.91, crouchBack: 0.95, crouchLeft: 0.93, crouchRight: 0.93 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
-  const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', long = (stride[crouch ? 'crouchFwd' : 'run'] || 2) * c.size;
+  const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', longOf = (w) => (stride[kind === 'run' && w === 'Fwd' ? 'run' : kind + w] || 2) * c.size;
   if (air && c.lower.jump) { if (!c.air) c.lower.jump.time = 0; c.air = true; c.hipTo = 0; blendLayer(c.lower, { jump: 1 }, k); return; }
   c.air = false; c.low = crouch;
-  let share = speed < 0.25 ? 0 : Math.min(1, speed / (PACE[kind] * long)), way = c.way || 'Fwd';
+  let share = speed < 0.25 ? 0 : Math.min(1, speed / (PACE[kind] * longOf(c.way || 'Fwd'))), way = c.way || 'Fwd';
   if (share) { // which clip: ahead, back or to a side, each a little beyond its border before it changes
     const to = Math.atan2(vr, vf), off = Math.abs(to), edge = (at, inside) => at + (inside ? 0.12 : -0.12), side = way === 'Left' || way === 'Right';
     way = off < edge(0.98, way === 'Fwd') ? 'Fwd' : off > Math.PI - edge(0.98, way === 'Back') ? 'Back' : side && off > 2.9 ? way : to > 0 ? 'Right' : 'Left';
     c.hipTo = -wrap(to - { Fwd: 0, Back: Math.PI, Left: -Math.PI / 2, Right: Math.PI / 2 }[way]);
     c.way = way; c.feet = null;
-    c.phase += dt * Math.min(3.1, speed / (long * (GRIP[kind + way] || 1) * Math.max(share, 0.3))); // (faster than that looks like a cartoon)
+    c.phase += dt * Math.min(3.1, speed / (longOf(way) * (GRIP[kind + way] || 1) * Math.max(share, 0.3))); // (faster than that looks like a cartoon)
   } else if (yaw !== undefined) { // standing: small steps once the body has turned too far over the feet
     c.feet ??= yaw + c.hip; let d = wrap(c.feet - yaw);
     if (Math.abs(d) > TURN) { c.stepping = true; d = Math.sign(d) * TURN; }
@@ -201,7 +212,8 @@ function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
   if (fresh) { c.feet = null; c.stepping = false; if (!share) c.hipTo = 0; c.hip = c.hipTo; }
   c.phase %= 1; c.going += ((c.way && share && speed >= 0.25 ? share : 0) - c.going) * k;
   for (const n of MOVES) if (c.lower[n]) c.lower[n].time = c.phase * c.lower[n].getClip().duration;
-  blendLayer(c.lower, { [rest]: 1 - share, [kind === 'run' && way === 'Fwd' ? 'run' : kind + way]: share }, k);
+  const ahead = kind === 'run' && way === 'Fwd', much = ahead ? share + 3 * share * (1 - share) ** 4 : share; // (mixed half and half with standing, the run's steps come out shorter than half)
+  blendLayer(c.lower, { [rest]: 1 - much, [ahead ? 'run' : kind + way]: much }, k);
 }
 
 // All of it is worked out with the turns of the bones alone, from the hips up: no matrices, it is done for everybody each frame.
@@ -218,13 +230,25 @@ function onChest(c, bone, ...by) { // a bone some way above the chest
   at.copy(chest); const between = []; for (let b = bone.parent; b && b !== c.back[2]; b = b.parent) between.unshift(b);
   for (const b of between) at.multiply(b.quaternion); turnBone(c, bone, ...by);
 }
+// The recorded movements hold the rifle hunched: shoulders round, the head pushed forward and down. A trained soldier stands tall
+// behind the gun, chin up. How far [the back, the neck] are straightened, standing, running and crouching; the arms give the back's
+// part back, so the gun stays level.
+// Behind a rifle the head is right of the middle and ahead of it; the box for shots is in the middle (hitboxes in shared/physics.js).
+// The whole fighter is drawn this far to the left and back, metres [left, back].
+const MIDDLE = { stand: [0.13, 0], run: [0.17, 0.09], crouch: [0.12, 0.12], creep: [0.17, 0.18] };
+const TALL = { stand: [0.04, 0.3], run: [0.02, 0.3], crouch: [0.16, 0.3] };
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
   c.hip += ((alive ? c.hipTo : 0) - c.hip) * k;
   c.look += ((alive ? Math.max(-1.2, Math.min(1.2, state.pitch || 0)) : 0) - c.look) * (state.fresh ? 1 : 1 - Math.exp(-dt * 20));
   c.armsUp += ((alive && !reloading ? 1 : 0.3) - c.armsUp) * k;
   const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
-  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01) return;
+  const tall = window.__tall ?? TALL;
+  const want = !alive ? [0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
+  const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? MIDDLE.run : MIDDLE.stand;
+  if (alive) { const p = c.inner.position; p.x += (-to[0] - p.x) * k; p.z += (to[1] - p.z) * k; }
+  c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k;
+  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003) return;
   model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face);
   let by = 0;
   if (calm >= 0.01) { // running sways and turns the chest, and the gun with it: held nearly as when standing, or it points past the target
@@ -234,10 +258,12 @@ function lean(model, c, state) {
   }
   at.copy(base); turnBone(c, hips, [UP, c.hip]);
   // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
-  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i]]));
+  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i]]));
   chest.copy(at);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4]);
-  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp]);
+  const chin = c.chin * (1 - 0.9 * Math.min(1, Math.max(0, c.look))); // (looking up lifts it already)
+  onChest(c, c.throat, [RIGHT, chin]);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4 - c.tall + chin * 0.5]);
+  for (const b of c.arms) onChest(c, b, [RIGHT, c.look * 0.65 * c.armsUp - c.tall]);
 }
 
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vK = new THREE.Vector3();

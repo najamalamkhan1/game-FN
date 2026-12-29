@@ -256,10 +256,6 @@ export function playFps(vm, name, duration) {
   vm.oneShotName = name;
 }
 
-export function stopFps(vm, name) {
-  if (vm.oneShot && (!name || vm.oneShotName === name)) { vm.oneShot.stop(); vm.oneShot = null; }
-}
-
 // advance the animations; `adsT` softens the fire animation while aiming
 export function updateFps(vm, dt, adsT) {
   if (vm.oneShot) {
@@ -348,6 +344,10 @@ function buildTpTemplate(id) {
     if (mats.some((m) => ARM_MAT.test(m.name || ''))) return;
     group.add(bakeMesh(o, R));
   });
+  // the spare magazine for the reload waits behind the gun: in first person nobody sees it, on others it hung in the air
+  const size = new THREE.Vector3(), room = (m) => m.geometry.boundingBox.getSize(size).length();
+  const body = group.children.reduce((a, m) => (room(m) > room(a) ? m : a)).geometry.boundingBox.clone().expandByScalar(0.03);
+  for (const m of [...group.children]) if (!body.intersectsBox(m.geometry.boundingBox)) group.remove(m);
   group.userData.leftGrip = L.clone().sub(R);
   group.userData.muzzle = fv.muzzle.clone().sub(R);
   if (group.userData.leftGrip.length() < 0.15) { // both hands in one place: a pistol, held by pistol_hold.js

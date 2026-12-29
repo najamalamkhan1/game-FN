@@ -1,6 +1,6 @@
 # Map v2: realistic rebuild
 
-**Where things stand (2026-12-25).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
+**Where things stand (2026-12-29).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
 diary: sections up to "Phase 8" tell how the factory was built, and what they say about `?map=v1` and `?map=v2` no longer works (the old map was
 deleted on 2026-12-21). For today's state read "Graphics levels", "What is not drawn", "Loading", "The factory's walls, and smooth edges",
 "Adding a map" and "Abandoned Port".
@@ -11,11 +11,15 @@ Still open:
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
-  changed page fire a few rounds at once or reload 0.2 s sooner, and nobody checks yet whether somebody walks through a thin wall between two messages: fine among
+  changed page fire a few rounds at once or reload 0.2 s sooner: fine among
   friends, to be looked at before a public server.
-- Looks: the hall's black inner wall, black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
+- Looks: black city windows, the light on the gun in hand on the port (still the factory's sun), flat warehouse
   panes and a hold floor without mud on the port, Atlas's dark face on Ultra.
 - About 2 s of pause after Play.
+- Where one stops before what is drawn ("Air before the props"): 0.13 to 0.15 m at the factory's walls (grid of 0.16 m now), still 0.2 to 0.5 m beside
+  truck cabs and up to 0.8 m at trailers with tankers. Shots are not concerned: they stop at what is drawn ("Shots stop at what is drawn").
+- Fighters running back or sideways still use the recorded clips with bent knees ("The run, and boots on the ground").
+- A small third map: only an idea so far, `docs/naya-map-idea.md`.
 
 Goal: rebuild the look of the whole map in the style of the test street (`/street.html`, deleted on 2026-12-29; it is in git history).
 Gameplay must stay exactly the same: `shared/map.js` (collision boxes, spawns) is not changed.
@@ -547,8 +551,8 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
-| share of the usual resolution | 0.7 | 1 | up to the screen's own | same |
-| edge smoothing (MSAA) | no | no | 4 samples, 2 once the resolution has gone down | same |
+| share of the usual resolution | 0.85 | 1 | up to the screen's own | same |
+| edge smoothing | in the finished picture (FXAA) | same | 4 samples (MSAA), 2 once the resolution has gone down | same |
 | textures sharp at an angle | 2x | 2x | 8x | 16x |
 | sun's shadow map | 2048 | 2048 | 4096 | 4096 |
 | shots and explosions light up the map | no | no | yes | yes |
@@ -557,8 +561,8 @@ smoothing too, since 2026-12-24: `edges.js`). `LEVELS` in `public/js/perf.js`:
 
 Nothing that can hide a player differs between levels, and fighters have a shadow on all of them. Medium is the default.
 In a bot match at 1440x810 on the Intel UHD 620 (`PARTS=play`, three parts of a run, browser's normal limit of 60):
-Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
-at the least to 0.8 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
+(2026-12-22; Low has more pixels since 2026-12-29) Low 56/55/55, Medium 47/46/44, High 33/36/34, Ultra 23/27/27 fps. When a level is too slow its resolution steps down,
+at the least to 0.66 of its own on Low, 0.84 on Medium, 0.7 on High (0.84 until 2026-12-24, see "Long frames on High") and 0.75 on Ultra.
 High against Medium is a small difference by eye (smooth edges, crisper shadows, ground and brick at an angle); Ultra adds
 visible contact shadows and crisper surfaces.
 Before Ultra, High was only more resolution, capped at the screen's own, so in a small window it equalled Medium.
@@ -580,6 +584,65 @@ All levels also gained from `smallPieces()`: the 3600 crumbs of rubble and dirt 
 one stood, about 11 ms a frame. Now only those a few pixels big are drawn; the shadow map still gets them all.
 Resolution alone cannot go much further: with almost no pixels a frame still took 13-20 ms (`CPU=1`, `HEAVY=1`, `INST=1`
 in bench.mjs show what is sent). Next in line: fewer draw calls and lighter prop models.
+
+### Shots stop at what is drawn (2026-12-29)
+
+The user saw "a bullet mark in the air above the barrier". That ring was an old tyre standing by the wall 17 m behind it (hidden, the ring was gone):
+the three tyres now lie flat (`props.js`). But looking for it showed that marks really did hang in the air: shots stopped at small boxes of 10 to 16 cm, and more than
+half of the marks on walls, barriers, crates and shelves were over 5 cm from the surface, at walls up to 20. The old check allowed 25 cm and so never said so.
+
+- `shared/surface.js`: the triangles of what is drawn, baked by `tools/bake_shots.mjs` (corners within 6 cm put together), stop a shot in place of the boxes `COARSE`
+  names; now also containers, drums, the outer walls and the metro's walls. The mark lies along the surface, on slopes too. Server, page, blasts and bots' sight use the same.
+- `check_shots` now allows 5 cm: of 6000 shots a map 2 in the factory and 3 on the port end in the air, all at high roofs.
+- `check_shots` measures against the same drawn triangles the surfaces come from, so holes were looked for apart: rays through something solid with the same thing 7 cm
+  to all four sides. That showed the port's lying drums drawn 0.44 m beside their boxes (one could step into one end): now they lie on them (`portWorld.js`). Left: 30 of 14000
+  rays on the port, 42 in the factory, at far hulls, pipes, bin bags and high beams.
+- Real shots through the server on both maps: every mark within 1 cm of the surface but one (7 cm).
+- What a shot hit (metal, wood, brick) is still told by the box there (`surfaceAt` in `effects.js`).
+- Cost: a shot or a look of a bot takes 4 to 6 millionths of a second; the baked file is 966 KB packed in the factory, 560 KB on the port; loading it takes under 0.2 s. A match with bots ran at 51 to 58 fps.
+- Still flown through: lamp posts, hanging wires, low heaps of dirt, and what stands beyond the port's quay. They have no box, so nothing stops there.
+
+### Boxes for shots, walls, lying drums, slide and jump (2026-12-29)
+
+User request (a gameplay change): shots at the air beside trucks and containers hit something, one walked through lying drums, no jump out of a slide.
+
+- A map has two lists: `boxes` (walking, spawns, the bots' ways) and `shots` (what stops a shot, a blast and a bot's sight; a flying grenade bounces off `boxes`). `shots` is every box
+  that `COARSE` in `shared/maps.js` does not name, plus (small boxes that followed the drawn models, until later that day; now the drawn surfaces, see above) what is baked into `shared/shots/<map>.js`.
+  **After a change of boxes, props or how props are fitted: `node tools/bake_shots.mjs factory` (or `port`), then `node tools/check_shots.mjs`.**
+  The file knows the boxes it was made for; if they changed, game and server warn and use `boxes`.
+- 6000 shots a map, "air" = nothing drawn within 25 cm of the hit: trailers 79 to 94 of about 150 before, walls 382 of 1305; now 0.4 % of all shots in the factory (22 of 23 at the outer boundary), none on the port.
+- `raycastMap` goes through squares of 4 m along the ray instead of all boxes: 35 to 100 times faster, 0 of 3000 rays different.
+- Walls (`shared/walls.js`, made by `tools/walls.mjs`) on a grid of 0.16 m, not 0.32: 1152 boxes for 514; the way through the map is the same.
+- Lying drums are boxes of the type `fallen` (14 in the factory, 11 on the port); the drawn drum is laid on its box (`lyingDrums`). Bots step over them.
+- Factory: 1439 boxes, fingerprint rewritten, both light maps baked anew.
+- Jump out of a slide: `stepBody` in `shared/physics.js`; highest point 1.12 m. `check_bad` tests it.
+
+### Metro light, dark iron, cracks, posture, Low (2026-12-29)
+
+User request: the metro was pitch dark, hits could not be seen on black strips, cracks looked drawn, fighters walked hunched, Low looked like a cartoon.
+
+- Metro: five dim emergency lamps along the ceiling (`emergencyLamps`, `LAMP`), always on, and a stronger rest of light; the tube still stutters. Fighters down
+  there are lit by the same function.
+- Deep shade 0.5 of the light instead of 0.34 (`daylight.js`), rust on containers half as bright again, the hall's black iron and chains lifted
+  (`hall_lifted` in `district.js`), and a brighter torn rim round a bullet hole in metal (`effects.js`).
+- Pieces knocked out of brick show the wall's rough core with a soft shadow (`knockedOut`), potholes are no longer black with a black outline, and the craters in the
+  factory's concrete lost their thin dark line, which read as a drawn crack.
+- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back. The run with
+  bent knees came from the clip itself: replaced, see "The run, and boots on the ground". The spare magazine of the assault rifle no longer hangs in the air behind others (`buildTpTemplate`).
+- Low and Medium: edges are found in the finished picture and blended (`soft` in `edges.js`). Low starts at 0.85 of the usual resolution, not 0.7; its lowest is as before.
+  Factory walk at 1440x900, 9 s each, old/new/new/old: Low 43.9/42.8/42.8/51.0 fps, Medium 32.9/36.4/37.6/35.7.
+- The city outside is less orange, with some haze.
+
+### Air before the props (2026-12-29)
+
+User request: a gap between containers and the player. `node tools/check_gaps.mjs [factory|port]` (about 40 s) stands a player against every side
+of every collision box and measures how far the drawn surface is. Collision was not changed; the models were fitted to it:
+
+- Containers: the model's sides and doors lie 10 to 21 cm inside its frame, and the frame is what fills the box. `shallowSides()` in `prop_kit.js`
+  brings them out to 30 % of that depth: 20 cm of air became 4 to 7 cm. Long ones are two models; one could see through the slit between them, now they overlap a little.
+- Dumpsters: the file has them turned by 14 degrees, so they stood askew and too small. A flat lid, two posts and a label of the old plain
+  dumpster still hung over them (`district.js`): deleted. The factory's have the port's lighter colour (they were all but black).
+- Truck cabs 16 % wider (front wheels moved in), forklifts 1.3 m wide and 2.1 m high.
 
 ### Daylight, containers, windows (2026-12-22)
 
@@ -944,7 +1007,17 @@ A page can be changed by whoever opens it, so the server believes it only as far
   of 20 tries a minute counts for each visitor (`cf-connecting-ip`, believed only from this computer).
 - Passwords are checked on another thread (`crypto.scrypt`): a login no longer stops all matches (longest wait for the server during 15 logins: 243 ms before, 18 now). A host who begins a match anew no longer loses its kills and
   deaths for the accounts. `data/` (password hashes, login tokens) is in `.gitignore`.
-- `npm test` runs `check_bad.mjs`, `check_line.mjs` and `check_party.mjs`, about 1 minute.
+- Walls: nobody gets from one side of a wall to the other between two messages (line of sight at chest height, `through` in `onState`), and a shot
+  said to start beyond a wall starts at the eye (`onShoot`). Before, 33 of 35 thin walls of the factory and 25 of 25 of the port let a changed page
+  through. 4 million steps of honest players at 11 to 60 fps: none taken for a cheat.
+- Rules: free for all is won by kills, points only decide a tie (the board is in the same order); changing team in a match is a death, back
+  after 4 s; a grenade thrown right at a wall starts at the thrower, not inside the wall.
+- Floods: chat 1 line a second (5 at once), lobby messages (Play, rooms, parties) 3 a second (12 at once), 20 open pages per address (close code
+  4029, the page says why). This computer itself is not counted, so behind a proxy other than Cloudflare's tunnel that limit does nothing until
+  `addressOf` in `server/index.js` is told which header names the visitor.
+- To come and go without a kill or a death is no match played (`addStats`). A broken request is answered "Bad request", without the folders of the computer.
+- `npm test` runs `metro-test`, `test-district`, `check_map port`, `check_bad`, `check_line` and `check_party`, about 1 minute. `check_map factory` is not
+  in it: its demand that both teams walk equally far to the middle is for new maps, the factory never met it (75 and 52 m).
 - Deleted, as nothing loaded them (30 MB; in git history before 2026-12-29): the test street with its models and build scripts, 15 old `.jpg` pictures in `mapv2/tex/` (the game loads the
   `.webp` ones), a fence model, the pages `fpslab.html` and `gunlab2.html`, three old test scripts at the top, the package `fbx2gltf`.
 
@@ -1026,6 +1099,7 @@ A new map needs:
    written at the top of `public/js/maps.js`. Its modules may not import `maps.js` or `effects.js` (they would wait for each other for ever).
 3. One line in `MAPS` (`shared/maps.js`) and one in `LOOKS` (`public/js/maps.js`), with `open: false` until it is ready.
 4. `public/images/maps/<id>.webp`, 640x230, its picture on the card in the lobby.
+5. Surfaces for shots: `node tools/bake_shots.mjs <id>`, a `shots` loader and a line in `COARSE` (`shared/maps.js`). Without them `boxes` stop the shots.
 
 - A closed map is played only by a server started with `FIRELINE_TEST_MAPS=1`. The lobby shows a card for each open map.
 - `harbor` (Harbor Yard, the game's first draft in plain boxes, 150 m, no metro) is closed. It is there to try this out: `/?map=harbor`.
@@ -1145,6 +1219,37 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 | Shown against judged place of a running bot (median) | 30 to 36 cm | 0 cm |
 | A player at a steady 6.2 m/s over an uneven line (10 to 40 ms), shown as (p5 to p95) | 3.1 to 9.2 m/s | 6.0 to 6.7 m/s |
 | Work per frame for nine fighters in view | 1.1 ms | 2.0 to 2.4 ms |
+
+### The run, and boots on the ground (2026-12-29)
+
+- `anim_run.glb` (straight ahead) is now made by `node tools/make_run.mjs`: worked out, not recorded, no Blender needed. The old clip ran in a squat with
+  2.39 m per pair of steps; the new one is upright and goes 3.2 m, so the legs turn slower (2.0 pairs a second at 6.2 m/s instead of about 2.9). Change the numbers on
+  top of the tool, run it, look. The other directions, crouching and jumping are still the recorded clips.
+- The game used to throw away the hips' height with their way. So runners hung 6 to 8 cm above the ground and crouched fighters some 25 cm.
+  The height is now kept (`clip.hips` in `characterModels.js`), as a share of each skeleton's own.
+- `BOOTS`: how far each fighter is lifted so that its boots stand on the ground (3.5 to 9 cm; about 5 of it is the hips being lower in the standing clip,
+  the rest the outfit's own soles). A new outfit needs its number: the lowest corner of the standing fighter must be at 0.
+- All directions share one moment of the step (`c.phase`): the right foot is down at the start of every clip. A new clip must do the same, or feet
+  swap in the air at each change of direction.
+- Measured on Sarge: the standing foot goes back at 6.1 m/s when running at 6.2, 4.0 at 4, 2.7 at 3. Lowest corner of all five: standing 0 to 0.7 cm,
+  running -2.4 to -0.7, crouched -2.5 to 1.3. Running backwards still bends the knees more than the run ahead.
+
+### The head where shots hit it (2026-12-29, asked for by the user)
+
+- Shots: a crouched fighter's boxes now end at 1.40 m (`crouchTop` 1.36 in `shared/weapons.js`, plus 0.04), not 1.19. `crouchHeight` 1.15, what one fits below, is as before.
+- A crouched player looks and shoots from 1.18 m (`crouchEye`), not 1.0: as far below the top of the head as standing. Of 129 places behind cover 0.98 to 1.15 m
+  high on both maps, one now sees an enemy 8 m away over it in 86, before in 2. No place on either map has a ceiling between 1.15 and 1.4 m (it would cut the view).
+- Bots look for a crouched player at 0.8 m, and now also at the eye, and then aim at the head (`headOnly` in `server/room.js`): who shoots over cover can be shot at.
+- Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/lower_crouch.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
+- Drawn: behind a rifle the head is right of the middle and ahead of it. `MIDDLE` in `characterModels.js` moves the whole fighter so that the head is in the middle.
+- Head box and outfit belong together: after a change of posture, clip or outfit measure again how much of the drawn head is inside.
+
+| Share of the drawn head inside the boxes (five fighters) | before | after |
+|---|---|---|
+| Crouched, still | 17 to 63 % | 97 to 100 % |
+| Crouched, walking | 0 % | 77 to 100 % |
+| Standing | 59 to 87 % | 90 to 100 % |
+| Running ahead | 23 to 50 % | 90 to 100 % |
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 

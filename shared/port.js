@@ -61,6 +61,10 @@ add(33.4, -1, 36, 1, 1.4, 'crate'); at(37.6, 7.5, 1.6, 1.6, 1.1, 'crate'); at(31
 // gangway to the deck, steps of 0.4 m along the hull; there the bulwark is gone
 for (let i = 0; i < 8; i++) both(28.6, 21 - i * 0.6, 30, 21.6 - i * 0.6, 0.4 * (i + 1), 'step');
 
+// drums lying on their side: solid since 2026-12-29 (drawn by portWorld.js, their oil by port_decay.js)
+for (const [x, z, turned] of [[-16.43, -39.95, 0], [-37.98, -26.91, 1], [-12.86, -1.99, 0], [20.24, -43.62, 0], [-15.55, 39.86, 1], [23.19, 21.48, 1], [37.15, -42.57, 1], [-24.92, 11.04, 1], [-43.91, 18.06, 0], [-43.49, 1.49, 1], [36.44, 10.81, 0]])
+  { const w = turned ? 0.54 : 0.9, d = turned ? 0.9 : 0.54; add(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0.47, 'fallen'); }
+
 const team = (s) => [-34, -27, -20, -12, -5, 2, 9, 17, 24, 31].map((x) => [x, s * 43]);
 export const SPAWNS = { A: team(-1), B: team(1), FFA: [...team(-1).filter((p, i) => i % 2), ...team(1).filter((p, i) => i % 2 === 0),
   [-40, -17], [-40, 17], [-25, 0], [-18, -12], [-18, 12], [9.5, -9], [9.5, 9], [20, 0], [27, -18], [22, 16], [35, -4.5], [35, 18]] };

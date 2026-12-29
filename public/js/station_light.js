@@ -3,11 +3,17 @@
 //  - daylight comes in at the two mouths (z = +-22, x 4..8) and is gone some 10 m further in
 //  - the stairwell gets darker the deeper one goes, so the mouth is not a black hole in a sunlit wall
 //  - one tube over the platform, stuttering (flickerTube in metro_decay.js moves tubeI)
-//  - and next to nothing everywhere else
+//  - the emergency lamps along the ceiling, dim and yellowed, always on: one sees who comes and where one's shot went
+//  - and a little everywhere else
 import * as THREE from 'three';
 
 export const stationUni = { tubeA: { value: new THREE.Vector3(0, -99, 0) }, tubeB: { value: new THREE.Vector3(0, -98, 0) }, tubeI: { value: 0 } };
+export const LAMP = { x: 6.95, y: -2.02, step: 9 }; // five of them, at z = -18 .. 18 (drawn by emergencyLamps in metro_decay.js)
+const f = (v) => v.toFixed(2);
 export const STATION_GLSL = `
+#define LAMP_X ${f(LAMP.x)}
+#define LAMP_Y ${f(LAMP.y)}
+#define LAMP_STEP ${f(LAMP.step)}
 uniform vec3 tubeA; uniform vec3 tubeB; uniform float tubeI;
 float wellLight(float y) { return 1.0 - 0.64 * smoothstep(0.0, 1.0, -y * 0.2); }
 vec3 stationLight(vec3 p, vec3 n) {
@@ -15,7 +21,11 @@ vec3 stationLight(vec3 p, vec3 n) {
   if (dz < 0.0) return vec3(wellLight(p.y));
   float s = max(abs(p.x - 6.0) - 2.0, 0.0), e = dz + 0.4;                                 // s: beside the mouth, not in front of it
   float day = 0.42 * e / ((1.0 + 0.03 * dz * dz) * (e + 1.3 * s)) * (0.5 + 0.5 * max(0.45 * n.y + 0.9 * n.z * sign(p.z), 0.0));
-  vec3 light = vec3(0.105, 0.112, 0.122) + day * vec3(0.9, 0.98, 1.06);
+  vec3 light = vec3(0.34, 0.345, 0.355) + day * vec3(0.9, 0.98, 1.06);
+  float row = clamp(floor(p.z / LAMP_STEP + 0.5), -2.0, 2.0); vec3 l = vec3(LAMP_X, LAMP_Y, row * LAMP_STEP) - p; // the nearest lamp, and the ones on either side of it
+  float glow = 0.0; for (int i = -1; i <= 1; i++) { vec3 k = l + vec3(0.0, 0.0, float(i) * LAMP_STEP); if (abs(row + float(i)) > 2.5) continue; float k2 = dot(k, k);
+    glow += (0.86 + 0.14 * sin((row + float(i)) * 2.4)) / (1.0 + 0.2 * k2) * (0.45 + 0.55 * max(dot(n, k) * inversesqrt(k2 + 0.001), 0.0)); }
+  light += glow * 2.0 * vec3(1.0, 0.93, 0.8);
   if (tubeI < 0.01) return light;                                                          // (dead half of the time)
   vec3 ab = tubeB - tubeA, q = tubeA + ab * clamp(dot(p - tubeA, ab) * 0.53, 0.0, 1.0) - p; float d2 = dot(q, q);   // (0.53: 1 / its length squared)
   float lit = tubeI * 2.3 / (1.0 + 0.3 * d2) * (0.4 + 0.6 * max(dot(n, q) * inversesqrt(d2 + 0.001), 0.0));

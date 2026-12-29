@@ -118,13 +118,13 @@ export function nearestFirst(renderer, scene) {
 // resolution may go down; pieces: a crumb of rubble is drawn up to this many times its own radius away.
 // sharp: anisotropy of the map's textures; shadow: size of the sun's shadow map; light: explosions and muzzle flashes
 // light up the map; pbr: real reflections on 1 = fighters, 2 = the map too; smooth: edge smoothing
-// (edges.js); post: contact shading, glow, lens (post.js). No level hides anything one could
+// (edges.js; 'soft': found in the finished picture, for next to nothing); post: contact shading, glow, lens (post.js). No level hides anything one could
 // be shot from, or shows a fighter another level does not.
 // Ultra may go down to Medium's resolution, and then smooths edges with 2 samples instead of 4 (post.js): on a slow card
 // that is a third of its frame time; a fast one never gets there.
 export const LEVELS = {
-  low: { scale: 0.7, floor: 0.8, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
-  medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: false, post: false },
+  low: { scale: 0.85, floor: 0.66, pieces: 110, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: 'soft', post: false },
+  medium: { scale: 1, floor: 0.84, pieces: 200, sharp: 2, shadow: 2048, light: false, pbr: 0, smooth: 'soft', post: false },
   high: { scale: 1.34, floor: 0.7, pieces: 350, sharp: 8, shadow: 4096, light: true, pbr: 1, smooth: true, post: false },
   ultra: { scale: 1.34, floor: 0.75, pieces: 700, sharp: 16, shadow: 4096, light: true, pbr: 2, smooth: true, post: true },
 };

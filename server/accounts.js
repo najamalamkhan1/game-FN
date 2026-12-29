@@ -96,7 +96,7 @@ export function isNameTaken(name) {
 
 export function addStats(key, kills, deaths) {
   const u = db.users[key];
-  if (!u) return;
+  if (!u || !(kills + deaths)) return; // came and went: no match played
   u.kills = (u.kills || 0) + kills;
   u.deaths = (u.deaths || 0) + deaths;
   u.matches = (u.matches || 0) + 1;
