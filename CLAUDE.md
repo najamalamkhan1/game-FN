@@ -45,6 +45,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |
 | The page keeps the models' pictures as small files, not unpacked (same README section) | `public/js/picture_files.js` |
 | How others move: time and place, legs, looking up and down, upright posture (`TALL`) (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
+| The run straight ahead (made by `node tools/make_run.mjs`), boots on the ground (`BOOTS`) (README, "The run, and boots on the ground") | `public/models/characters/anim_run.glb`, `characterModels.js` |
 | Fighters: seen is the outfit `hf_*.glb`; `models/characters/` holds only bones for the movements (`tools/mapv2/bones_only.mjs`) | `characterModels.js`, `retarget.js` in `public/js/` |
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |

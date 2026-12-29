@@ -13,6 +13,8 @@ const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'c
 const HEIGHT = 1.8;
 // The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
 const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
+// How far the outfit's boots reach below those soles, in metres on the finished fighter (measured on the lowest corner, standing)
+const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055 };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
 import {dress} from './retarget.js';
@@ -44,7 +46,7 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
     jobs.push(early(id, loader.loadAsync(`/models/characters/${file}.glb`).then((g) => {
       const scene = g.scene;
       scene.updateMatrixWorld(true);
-      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: -BODY[id][1] });
+      templates.set(id, { scene, scale: HEIGHT / BODY[id][0], offsetY: BOOTS[id] * BODY[id][0] / HEIGHT - BODY[id][1] });
     }).catch((e) => console.warn('character failed', id, e))));
   }
   for (const a of ANIMS) {
@@ -54,8 +56,13 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
       clip.name = a;
       const way = clip.tracks.find((t) => /Hips\.position$/.test(t.name))?.values; // how far a pair of steps goes
       if (way) stride[a] = Math.hypot(way.at(-3) - way[0], way.at(-1) - way[2]);
-      // the game moves the player; keep the hips in place (only death keeps its drop)
-      if (a !== 'death') clip.tracks = clip.tracks.filter((t) => !/Hips\.position$/.test(t.name));
+      // the game moves the player: of the hips' way only their height is kept, as a share of how high they are on that skeleton (death keeps all).
+      // Without it runners' feet are some 8 cm above the ground, those of crouching fighters 20
+      if (a !== 'death') {
+        const t = clip.tracks.find((q) => /Hips\.position$/.test(q.name)); clip.tracks = clip.tracks.filter((q) => q !== t);
+        let high = 0; g.scene.traverse((o) => { if (!high && baseName(o.name) === 'Hips') high = o.position.y; });
+        if (t && a !== 'jump' && high) clip.hips = { times: t.times, high: t.values.filter((_, i) => i % 3 === 1).map((y) => y / high) };
+      }
       clips[a] = clip;
     }).catch((e) => console.warn('animation failed', a, e))));
   }
@@ -88,6 +95,10 @@ function clipsFor(fighter, inner) {
       nt.name = target + t.name.slice(dot);
       full.push(nt);
       (UPPER.test(base) ? upper : lower).push(nt);
+    }
+    if (clip.hips) {
+      const { x, y, z } = findBone(inner, 'Hips').position, t = new THREE.VectorKeyframeTrack(bones.get('Hips') + '.position', clip.hips.times, [...clip.hips.high].flatMap((h) => [x, y * h, z]));
+      full.push(t); lower.push(t);
     }
     out[name] = new THREE.AnimationClip(name, clip.duration, full);
     out[name + ':lower'] = new THREE.AnimationClip(name + ':lower', clip.duration, lower);
@@ -179,19 +190,19 @@ const NONE = {};
 const MOVES = ['run', 'runBack', 'runLeft', 'runRight', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight'], stride = {}; // metres per pair of steps
 const PACE = { run: 1.75, crouch: 1 }, TURN = 0.95; // TURN: standing, the feet stay where they are until the body has turned this far (radians)
 // How much of that way the standing foot really covers (measured on the ground); the rest would be sliding.
-const GRIP = { runFwd: 0.9, runBack: 0.89, runLeft: 0.78, runRight: 0.88, crouchFwd: 0.91, crouchBack: 0.95, crouchLeft: 0.93, crouchRight: 0.93 };
+const GRIP = { runFwd: 0.96, runBack: 0.89, runLeft: 0.78, runRight: 0.88, crouchFwd: 0.91, crouchBack: 0.95, crouchLeft: 0.93, crouchRight: 0.93 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
-  const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', long = (stride[crouch ? 'crouchFwd' : 'run'] || 2) * c.size;
+  const kind = crouch ? 'crouch' : 'run', rest = crouch ? 'crouchIdle' : 'idle', longOf = (w) => (stride[kind === 'run' && w === 'Fwd' ? 'run' : kind + w] || 2) * c.size;
   if (air && c.lower.jump) { if (!c.air) c.lower.jump.time = 0; c.air = true; c.hipTo = 0; blendLayer(c.lower, { jump: 1 }, k); return; }
   c.air = false; c.low = crouch;
-  let share = speed < 0.25 ? 0 : Math.min(1, speed / (PACE[kind] * long)), way = c.way || 'Fwd';
+  let share = speed < 0.25 ? 0 : Math.min(1, speed / (PACE[kind] * longOf(c.way || 'Fwd'))), way = c.way || 'Fwd';
   if (share) { // which clip: ahead, back or to a side, each a little beyond its border before it changes
     const to = Math.atan2(vr, vf), off = Math.abs(to), edge = (at, inside) => at + (inside ? 0.12 : -0.12), side = way === 'Left' || way === 'Right';
     way = off < edge(0.98, way === 'Fwd') ? 'Fwd' : off > Math.PI - edge(0.98, way === 'Back') ? 'Back' : side && off > 2.9 ? way : to > 0 ? 'Right' : 'Left';
     c.hipTo = -wrap(to - { Fwd: 0, Back: Math.PI, Left: -Math.PI / 2, Right: Math.PI / 2 }[way]);
     c.way = way; c.feet = null;
-    c.phase += dt * Math.min(3.1, speed / (long * (GRIP[kind + way] || 1) * Math.max(share, 0.3))); // (faster than that looks like a cartoon)
+    c.phase += dt * Math.min(3.1, speed / (longOf(way) * (GRIP[kind + way] || 1) * Math.max(share, 0.3))); // (faster than that looks like a cartoon)
   } else if (yaw !== undefined) { // standing: small steps once the body has turned too far over the feet
     c.feet ??= yaw + c.hip; let d = wrap(c.feet - yaw);
     if (Math.abs(d) > TURN) { c.stepping = true; d = Math.sign(d) * TURN; }
@@ -201,7 +212,8 @@ function legs(c, { speed, vf, vr, crouch, air, yaw, fresh, dt }, k) {
   if (fresh) { c.feet = null; c.stepping = false; if (!share) c.hipTo = 0; c.hip = c.hipTo; }
   c.phase %= 1; c.going += ((c.way && share && speed >= 0.25 ? share : 0) - c.going) * k;
   for (const n of MOVES) if (c.lower[n]) c.lower[n].time = c.phase * c.lower[n].getClip().duration;
-  blendLayer(c.lower, { [rest]: 1 - share, [kind === 'run' && way === 'Fwd' ? 'run' : kind + way]: share }, k);
+  const ahead = kind === 'run' && way === 'Fwd', much = ahead ? share + 3 * share * (1 - share) ** 4 : share; // (mixed half and half with standing, the run's steps come out shorter than half)
+  blendLayer(c.lower, { [rest]: 1 - much, [ahead ? 'run' : kind + way]: much }, k);
 }
 
 // All of it is worked out with the turns of the bones alone, from the hips up: no matrices, it is done for everybody each frame.

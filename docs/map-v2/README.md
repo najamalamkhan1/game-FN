@@ -609,8 +609,8 @@ User request: the metro was pitch dark, hits could not be seen on black strips, 
   (`hall_lifted` in `district.js`), and a brighter torn rim round a bullet hole in metal (`effects.js`).
 - Pieces knocked out of brick show the wall's rough core with a soft shadow (`knockedOut`), potholes are no longer black with a black outline, and the craters in the
   factory's concrete lost their thin dark line, which read as a drawn crack.
-- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back. How low one runs with
-  bent knees comes from the clips themselves. The spare magazine of the assault rifle no longer hangs in the air behind others (`buildTpTemplate`).
+- Fighters: the clips hold the head pushed forward and down. `TALL` in `characterModels.js` straightens neck and upper back, the arms give it back. The run with
+  bent knees came from the clip itself: replaced, see "The run, and boots on the ground". The spare magazine of the assault rifle no longer hangs in the air behind others (`buildTpTemplate`).
 - Low and Medium: edges are found in the finished picture and blended (`soft` in `edges.js`). Low starts at 0.85 of the usual resolution, not 0.7; its lowest is as before.
   Factory walk at 1440x900, 9 s each, old/new/new/old: Low 43.9/42.8/42.8/51.0 fps, Medium 32.9/36.4/37.6/35.7.
 - The city outside is less orange, with some haze.
@@ -1201,6 +1201,18 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 | Shown against judged place of a running bot (median) | 30 to 36 cm | 0 cm |
 | A player at a steady 6.2 m/s over an uneven line (10 to 40 ms), shown as (p5 to p95) | 3.1 to 9.2 m/s | 6.0 to 6.7 m/s |
 | Work per frame for nine fighters in view | 1.1 ms | 2.0 to 2.4 ms |
+
+### The run, and boots on the ground (2026-12-29)
+
+- `anim_run.glb` (straight ahead) is now made by `node tools/make_run.mjs`: worked out, not recorded, no Blender needed. The old clip ran in a squat with
+  2.39 m per pair of steps; the new one is upright and goes 3.2 m, so the legs turn slower (2.0 pairs a second at 6.2 m/s instead of about 2.9). Change the numbers on
+  top of the tool, run it, look. The other directions, crouching and jumping are still the recorded clips.
+- The game used to throw away the hips' height with their way. So runners hung 6 to 8 cm above the ground and crouched fighters some 25 cm, with their head
+  far above the box that shots hit. The height is now kept (`clip.hips` in `characterModels.js`), as a share of each skeleton's own.
+- `BOOTS`: how far each outfit's boots reach below the old bodies' soles (3.5 to 9 cm). A new outfit needs its number: the lowest corner of the
+  standing fighter must be at 0.
+- Measured on Sarge: the standing foot goes back at 6.1 m/s when running at 6.2, 4.0 at 4, 2.7 at 3. Lowest corner of all five: standing 0 to 0.7 cm,
+  running -2.4 to -0.7, crouched -2.5 to 1.3. Running backwards still bends the knees more than the run ahead.
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 
