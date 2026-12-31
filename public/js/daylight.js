@@ -61,8 +61,9 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
 // ---- light: tools/mapv2/bake_light.mjs has worked out, for every 18 cm of the map, how much sky is seen from the
 // ground (r) and from 2.5 m up (g), and how much sunlit ground lies around (b). One texture read a pixel.
 // Another map has a picture of its own: call dayMap(address, metres across) before the first daylight().
-let picture = '/models/mapv2/daylight.png', SPAN = 94; // metres across the picture
-export const dayMap = (address, metres) => { picture = address; SPAN = metres; };
+let picture = '/models/mapv2/daylight.png', SPAN = 94, GREY = false; // metres across the picture; an overcast sky, not a blue one
+export const dayMap = (address, metres, grey = false) => { picture = address; SPAN = metres; GREY = grey; };
+const cloudy = (body) => (GREY ? body.replaceAll('vec3(1.38, 1.54, 1.8)', 'vec3(1.5, 1.54, 1.58)').replaceAll('vec3(0.4, 0.49, 0.6)', 'vec3(0.43, 0.445, 0.445)') : body);
 let light;
 const gloss = (m) => (/glass|window/i.test(m.name) ? 'pane' : /corrugated|frame|front_doors|metal|iron|steel|barrel|drum|cladding|garage|pipe|tank/i.test(m.name) ? 0.8 : 0.45);
 // All in world space and mostly single numbers: this runs for every pixel of the map (Intel UHD 620: README, "Daylight").
@@ -110,7 +111,7 @@ export function daylight(root, others = (m) => [m]) {
     const g = /^v2_(asphalt|slabs)$/.test(m.name) ? 'ground' : gloss(m), body = g === 'ground' ? GROUND : (far ? FAR : NEAR) + (g === 'pane' ? PANE : m.isMeshStandardMaterial ? '' : SHEEN(g)) + '\n  }';
     m.onBeforeCompile = (sh, r) => {
       patch.call(m, sh, r); sh.uniforms.dayMap = light;
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + body.replaceAll('PER_METRE', (1 / SPAN).toFixed(6)));
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + cloudy(body).replaceAll('PER_METRE', (1 / SPAN).toFixed(6)));
     };
     m.customProgramCacheKey = () => `day${g}${far}_` + key; m.needsUpdate = true;
   } });

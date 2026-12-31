@@ -3,6 +3,7 @@
 // (public/js/mission.js): 'mission' (stage, marker, lives, countdown), 'minds' (who suspects or attacks), 'missionEnd'.
 import { Room, TICK } from './room.js';
 import { WEAPONS, PLAYER } from '../shared/weapons.js';
+import { inTheBushes, SHOWS } from '../shared/deadfront.js';
 import { makeBody, stepBody, hasLineOfSight, eyeHeight, bodyCollides } from '../shared/physics.js';
 
 const DT = 1 / TICK, now = () => performance.now() / 1000;
@@ -113,8 +114,10 @@ export class MissionRoom extends Room {
     if (call) for (const o of this.players.values()) if (o.bot && o.alive && o !== q && far(o.body, [q.body.x, q.body.z]) < SHARE) this.fightOn(o, at, false);
     if (q.cast.role === 'commander' || (q.cast.role === 'elite' && this.boss())) this.meet();
   }
+  // who crouches in the undergrowth is not seen, unless he has just shot out of it (inTheBushes: shared/deadfront.js)
+  smokeBlocks(ax, ay, az, bx, by, bz) { return super.smokeBlocks(ax, ay, az, bx, by, bz) || (now() - (this.shotAt ?? -9) > SHOWS && inTheBushes(ax, ay, az, bx, by, bz)); }
   noise(at, range) { for (const q of this.players.values()) if (q.bot && q.alive) { const d = far(q.body, at); if (d < range / 3) this.fightOn(q, at); else if (d < range) this.wonder(q, at); } }
-  fire(p, w, origin, dirs, seen) { super.fire(p, w, origin, dirs, seen); if (!p.bot) this.noise([p.body.x, p.body.z], HEARD[w.id] ?? 50); }
+  fire(p, w, origin, dirs, seen) { super.fire(p, w, origin, dirs, seen); if (!p.bot) { this.shotAt = now(); this.noise([p.body.x, p.body.z], HEARD[w.id] ?? 50); } }
   stepNades() { const t = now(), due = this.nades.filter((n) => n.kind !== 'smoke' && t >= n.fuseAt); super.stepNades(); for (const n of due) this.noise([n.x, n.z], 70); }
   damage(q, dmg, attacker, weapon, head) {
     const byBot = attacker?.bot && !q.bot; if (attacker?.bot && q.bot) return;
@@ -141,7 +144,7 @@ export class MissionRoom extends Room {
     return Math.max(0.06, 1 - d / reach) * (ang < 0.5 ? 1 : 0.5) + (d < 7 ? 1 : 0);
   }
   notice(q, me, t) {
-    const ai = q.ai; if (t < (ai.noticeAt || 0)) return; const dt = 0.15; ai.noticeAt = t + dt;
+    const ai = q.ai; if (!me || t < (ai.noticeAt || 0)) return; const dt = 0.15; ai.noticeAt = t + dt;
     const s = me?.alive ? this.sight(q, me) : 0, here = me && [me.body.x, me.body.z];
     if (ai.mind === FIGHTS) {
       if (me?.alive && (s || ai.target || (q.cast.rush && far(q.body, ai.where) < 6))) { ai.where = here; ai.till = t + GIVE_UP; } // (help hunts: it always finds the way again)

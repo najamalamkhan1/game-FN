@@ -10,10 +10,10 @@ const GOALS = ['Commander dead, and out', 'Within 10 minutes', 'No life lost'];
 export const starsOf = (stars = []) => GOALS.map((text, i) => star(stars[i], text)).join('');
 export function createMission({ $, send, camera, G, world, panFor }) {
   const box = document.createElement('div'); box.id = 'mission'; box.className = 'hidden';
-  box.innerHTML = '<div class="mi-top"><b></b><span></span></div><div class="mi-boss hidden"><span>Iron Commander</span><i><u></u></i></div><div class="mi-use hidden"><kbd>E</kbd><span></span><i><u></u></i></div><div class="mi-at"><i></i><b class="num"></b></div>';
+  box.innerHTML = '<div class="mi-top"><b></b><span></span></div><div class="mi-boss hidden"><span>Iron Commander</span><i><u></u></i></div><div class="mi-use hidden"><kbd>E</kbd><span></span><i><u></u></i></div><div class="mi-hid hidden"></div><div class="mi-at"><i></i><b class="num"></b></div>';
   $('hud').prepend(box);
   const q = (s) => box.querySelector(s), marks = new Map(), v = new THREE.Vector3();
-  let now = null, minds = {}, using = false, drawn = '', till = 0, over = null; const from = (x, z) => { v.set(x, 1.5, z); return { d: v.distanceTo(camera.position), pan: panFor(v) }; };
+  let now = null, minds = {}, using = false, drawn = '', cover = null, till = 0, over = null; const from = (x, z) => { v.set(x, 1.5, z); return { d: v.distanceTo(camera.position), pan: panFor(v) }; };
   const task = (m) => (m.stage === 'radio' ? ['Find out where the commander is', 'The map is in the radio room, in the village. Crouch: they see and hear you less']
     : m.stage === 'out' ? ['He is dead. Get out', 'More of them are coming'] : m.fled ? ['He is running for the helicopter', 'Stop him before it takes off'] : ['Kill the Iron Commander', m.alarm ? 'You can cut the alarm first: then nobody comes to help him' : 'His guards are close to him']);
   // from the world to the page; off the picture: at its edge, on the side to turn to
@@ -45,6 +45,9 @@ export function createMission({ $, send, camera, G, world, panFor }) {
         q('.mi-boss').classList.toggle('hidden', now.boss === null); if (now.boss !== null) q('.mi-boss u').style.width = now.boss + '%';
         q('.mi-use').classList.toggle('hidden', !now.use || !G.alive); if (now.use) { q('.mi-use span').textContent = now.use === 'radio' ? 'Hold to take the map' : 'Hold to cut the alarm'; q('.mi-use u').style.width = now.held * 100 + '%'; }
       }
+      // in a bush: does it hide him?
+      const b = G.body, low = b.crouch || b.slideT > 0, c = !G.alive || !world.bush?.in(b.x, b.z) ? '' : !low ? 'Crouch to hide' : performance.now() / 1000 - (G.lastShotT || -9) < world.bush.shows ? 'Your shot gave you away' : 'Hidden';
+      if (c !== cover) { cover = c; const el = q('.mi-hid'); el.textContent = c; el.className = 'mi-hid' + (c ? c === 'Hidden' ? ' on' : '' : ' hidden'); }
       place(q('.mi-at'), at[0], now.stage === 'commander' && at !== now.alarm ? 3.2 : 1.7, at[1], true); const far = Math.round(Math.hypot(at[0] - camera.position.x, at[1] - camera.position.z)); q('.mi-at b').textContent = far < 15 ? '' : far + ' m';
       // ? he wonders, ! he fights; a sniper who takes aim gives a glint
       for (const [id, el] of marks) if (!(id in minds) || !G.remotes.get(id)?.model.visible) { el.remove(); marks.delete(id); }

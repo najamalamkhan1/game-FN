@@ -2,7 +2,7 @@
 // earth and rubble on their boxes, dead grass, bricks, wire. The ground is flat for everybody (shared/deadfront.js): nothing
 // that is only drawn stands higher than 0.5 m.
 import * as THREE from 'three';
-import { HOUSES, MAP_BOXES, PLACES, WIDE } from '/shared/deadfront.js';
+import { BUSHES, HOUSES, MAP_BOXES, PLACES, WIDE } from '/shared/deadfront.js';
 import { groundLayers, photo, photoDetail } from './photo_tex.js';
 import { intoTheGrain, multiply, potholes } from './ground_marks.js';
 import { growing, Pieces, quarter, sink, sower } from './pieces.js';
@@ -41,21 +41,23 @@ function mud(mat, key, level) {
 float wh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
-void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
-  { vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; vec2 q = wP.xz;
-    vec3 two = texture2D(map, vMapUv * 0.27 + 0.37).rgb / max(mdMean, vec3(0.02)); float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), big = 0.6 * wn(q * 0.09 + 5.0) + 0.28 * wn(q * 0.31) + 0.12 * wn(q * 1.1);
+${level ? '' : `vec3 round3(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z; } // laid from three sides: nothing is drawn out down a slope
+`}void main() {`).replace('#include <map_fragment>', `${level ? '#include <map_fragment>' : ''}
+  { vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; vec2 q = wP.xz${level ? '' : ' + wP.y * vec2(0.8, 0.6)'};
+    ${level ? '' : 'vec3 side = pow(abs(inverseTransformDirection(normalize(vNormal), viewMatrix)), vec3(4.0)); side /= side.x + side.y + side.z; diffuseColor.rgb *= round3(map, wP / 2.4, side);'}
+    vec3 two = ${level ? 'texture2D(map, vMapUv * 0.27 + 0.37).rgb' : 'round3(map, wP * 0.1125 + 0.37, side)'} / max(mdMean, vec3(0.02)); float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), big = 0.6 * wn(q * 0.09 + 5.0) + 0.28 * wn(q * 0.31) + 0.12 * wn(q * 1.1);
     float lm = max(dot(mdMean, vec3(0.3, 0.59, 0.11)), 0.02), soft = 0.35 + 0.65 * smoothstep(0.35, 0.75, wn(q * 0.23 + 21.0)); // here stones, there smooth mud
     vec3 c = mix(vec3(l), diffuseColor.rgb, 0.7) * pow(max(l, 0.01) / lm, -0.62 * soft) * mix(vec3(1.0), clamp(two, 0.4, 1.5), 0.45) * (0.5 + 0.72 * big);
-    vec3 dry = texture2D(mdLeaf, q * 0.45).rgb / max(mdLeafM, vec3(0.02)); float g = smoothstep(0.5, 0.66, big + 0.22 * (l * 6.0 - 0.5) * 0.5${level ? '' : ' + 0.1 * smoothstep(6.0, 6.6, wP.y)'});
-    c = mix(c, vec3(0.135, 0.12, 0.072) * mix(vec3(1.0), dry, 0.6) * (0.7 + 0.6 * wn(q * 2.3)), g * 0.8);
+    vec3 dry = ${level ? 'texture2D(mdLeaf, q * 0.45).rgb' : 'round3(mdLeaf, wP * 0.45, side)'} / max(mdLeafM, vec3(0.02)); float g = smoothstep(0.5, 0.66, big + 0.22 * (l * 6.0 - 0.5) * 0.5${level ? '' : ' + 0.1 * smoothstep(6.0, 6.6, wP.y)'});
+    c = mix(c, vec3(0.098, 0.086, 0.054) * mix(vec3(1.0), dry, 0.6) * (0.7 + 0.6 * wn(q * 2.3)), g * 0.8);
     ${level ? '' : 'c *= 0.62 + 0.38 * smoothstep(0.0, 0.5, wP.y);'}
     diffuseColor.rgb = c; }`); };
   mat.customProgramCacheKey = () => was + '_mud_' + key; return mat;
 }
-let earthMat;
-export function earth() { // the same mud on what stands: heaps, the bank
-  if (earthMat) return earthMat; const p = photo('brown_mud_rocks_01').map; earthMat = new THREE.MeshStandardMaterial({ map: p, color: 0xd8c6a6, roughness: 1 }); earthMat.name = 'heap_earth'; earthMat.shadowSide = THREE.DoubleSide;
-  return photoDetail(mud(earthMat, 'heap', false), 'brown_mud_rocks_01', { scale: 1 / 2.4, amount: 0, relief: 1.5 });
+const earths = {};
+export function earth(shaded = false) { // the same mud on what stands: heaps (their shade is in their colours), the bank
+  if (earths[shaded]) return earths[shaded]; const m = earths[shaded] = new THREE.MeshStandardMaterial({ map: photo('brown_mud_rocks_01').map, color: 0xd8c6a6, roughness: 1, vertexColors: shaded }); m.name = shaded ? 'mound_earth' : 'heap_earth'; m.shadowSide = THREE.DoubleSide;
+  return photoDetail(mud(m, 'heap', false), 'brown_mud_rocks_01', { scale: 1 / 2.4, amount: 0, relief: 1.5 });
 }
 
 export function ground(root) {
@@ -80,27 +82,21 @@ void main() {`).replace('#include <map_fragment>', 'diffuseColor.a = smoothstep(
   const [hx, hz] = PLACES.helipad, put = (g, x, z) => { const m = new THREE.Mesh(g.rotateX(-Math.PI / 2).translate(x, 0.012, z), paint); m.receiveShadow = true; m.renderOrder = 2; root.add(m); }; put(new THREE.RingGeometry(6.3, 6.95, 64), hx, hz); for (const x of [-1.6, 1.6]) put(new THREE.PlaneGeometry(0.75, 5.2), hx + x, hz); put(new THREE.PlaneGeometry(2.45, 0.75), hx, hz);
 }
 
-// a heap on its box: as high as the box inside it, falling away over half a metre round it
-function heapOf([x0, , z0, x1, h, z1], rough, tile, skirt = 0.6) {
-  const W = x1 - x0, D = z1 - z0, step = 0.3, nx = Math.ceil((W + 2 * skirt) / step), nz = Math.ceil((D + 2 * skirt) / step), pos = [], uv = [], idx = [], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 - skirt + (W + 2 * skirt) * i / nx, z = z0 - skirt + (D + 2 * skirt) * j / nz, ex = Math.abs(x - cx) - W / 2, ez = Math.abs(z - cz) - D / 2, c = 0.35, d = Math.max(ex, ez) > -c ? Math.hypot(Math.max(0, ex + c), Math.max(0, ez + c)) - c : Math.max(ex, ez); // how far outside the box
-    const t = Math.min(1, Math.max(0, (skirt - d) / (skirt + 0.32))), n = lumps(x * 1.3 + 7, z * 1.3) - 0.45, m = lumps(x * 4 + 3, z * 4) - 0.5; let y = (h + 0.05) * t * t * (3 - 2 * t) + (n * 0.3 + m * 0.16) * rough * t; if (i === 0 || j === 0 || i === nx || j === nz) y = -0.05; pos.push(x, y, z); uv.push(x / tile, z / tile); if (i && j) { const a = (j - 1) * (nx + 1) + i - 1, b = a + nx + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
 const heightOn = (g, x, z) => { const p = g.attributes.position; let best = 0, d = 1e9; for (let i = 0; i < p.count; i++) { const q = (p.getX(i) - x) ** 2 + (p.getZ(i) - z) ** 2; if (q < d) { d = q; best = p.getY(i); } } return best; };
 
-export function lying(root) { // heaps, shell holes and everything small. Returns what far() (pieces.js) looks after
-  const G = new THREE.Group(); G.name = 'deadfront_small'; root.add(G); const sow = sower(G, 32), { blades, rock } = growing(rnd), P = new Pieces(), M = { ...materials(), heap_earth: earth() }, C = (r, g, b) => new THREE.Color(r, g, b), files = new THREE.TextureLoader();
-  M.debris = wear(new THREE.MeshStandardMaterial({ map: photo('concrete_debris').map, color: 0xa89c8e, roughness: 1 }), { stone: true, run: 0 }); M.debris.name = 'debris'; M.debris.shadowSide = THREE.DoubleSide;
+export function lying(root, N) { // heaps, shell holes and everything small. Returns what far() (pieces.js) looks after
+  const G = new THREE.Group(); G.name = 'deadfront_small'; root.add(G); const sow = sower(G, 32), { rock } = growing(rnd), P = new Pieces(), M = { ...materials(), heap_earth: earth(), mound_earth: earth(true) }, C = (r, g, b) => new THREE.Color(r, g, b), files = new THREE.TextureLoader();
+  M.debris = wear(new THREE.MeshStandardMaterial({ map: photo('concrete_debris').map, color: 0xc4b8a8, roughness: 1, vertexColors: true }), { stone: true, run: 0 }); M.debris.name = 'debris'; M.debris.shadowSide = THREE.DoubleSide;
+  for (const k of ['heap_rubble', 'heap_chunk']) { M[k] = wear(new THREE.MeshStandardMaterial({ color: 0xc8c0b2, roughness: 1, vertexColors: true }), { stone: true, run: 0 }); M[k].name = k; } M.heap_beam = new THREE.MeshStandardMaterial({ map: M.beam.map, color: 0xcfc4b4, vertexColors: true, roughness: 1 }); M.heap_beam.name = 'heap_beam'; // (rubble: shots go by the big lumps, not by every brick, tools/bake_shots.mjs)
   const stones = [], bricks = [], slabs = [], grass = [], tuft = (x, z, s, y = 0) => { if (inside(x, z) && !street(x, z, -0.6) && !base(x) && (y || !blocked(x, z, 0.02)) && !indoors(x, z, 0.05)) grass.push([x, y, z, s]); };
   const strew = (x, z, r, n, big, y = 0) => { for (let k = 0; k < n; k++) { const a = rnd() * 6.3, d = r * Math.sqrt(rnd()), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (inside(X, Z) && !blocked(X, Z, 0.02)) (rnd() < 0.5 ? stones : bricks).push([X, y, Z, range(0.04, big)]); } };
 
   // ---------- heaps
-  for (const b of MAP_BOXES) if (/^(mound|rubble)$/.test(b[6])) { const soil = b[6] === 'mound', g = heapOf(b, soil ? 0.75 : 1.1, soil ? 2.4 : 1.6), W = b[3] - b[0], D = b[5] - b[2]; P.put(soil ? 'heap_earth' : 'debris', g, (b[0] + b[3]) / 2, (b[2] + b[5]) / 2);
-    const on = () => { const x = range(b[0] - 0.35, b[3] + 0.35), z = range(b[2] - 0.35, b[5] + 0.35); return [x, heightOn(g, x, z), z]; };
-    if (soil) { for (let k = 0; k < W * D * 3; k++) { const [x, y, z] = on(); if (lumps(x * 0.8, z * 0.8) > 0.42) tuft(x, z, range(0.5, 0.95), y - 0.02); } for (let k = 0; k < W * D * 1.5; k++) { const [x, y, z] = on(); stones.push([x, y, z, range(0.04, 0.11)]); } }
-    else { for (let k = 0; k < W * D * 26; k++) { const [x, y, z] = on(); (rnd() < 0.72 ? bricks : stones).push([x, y, z, range(0.09, 0.2), 1]); } for (let k = 0; k < 4; k++) { const [x, y, z] = on(); slabs.push([x, y + 0.02, z, range(0.35, 0.6)]); } for (let k = 0; k < 4; k++) { const [x, y, z] = on(), a = rnd() * 6.3, l = range(0.5, 1.1); P.beam(rnd() < 0.6 ? 'charred' : 'beam', [x - Math.cos(a) * l, y - 0.12, z - Math.sin(a) * l], [x + Math.cos(a) * l * 0.6, y + range(0.02, 0.14), z + Math.sin(a) * l * 0.6], 0.09, 0.07); }
-      strew((b[0] + b[3]) / 2, (b[2] + b[5]) / 2, Math.max(W, D) * 0.8 + 0.6, 34, 0.13); } }
+  // made for a box of 4 x 1.2 (rubble) and 5 x 2.4 m (earth), 1.1 high; turned and stretched to each
+  let made = 0; for (const b of MAP_BOXES) if (/^(mound|rubble)$/.test(b[6])) { const soil = b[6] === 'mound', W = b[3] - b[0], D = b[5] - b[2], x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, v = made++ % 2, turned = D > W, [l, w] = turned ? [D, W] : [W, D];
+    const at = new THREE.Matrix4().makeTranslation(x, 0, z).multiply(new THREE.Matrix4().makeRotationY((turned ? Math.PI / 2 : 0) + (made % 4 > 1 ? Math.PI : 0))).multiply(new THREE.Matrix4().makeScale(l / (soil ? 5 : 4), b[4] / 1.1, w / (soil ? 2.4 : 1.2))), part = (name) => N.shape[`${soil ? 'mound' : 'heap'}${v}_${name}`].clone().applyMatrix4(at);
+    if (soil) { const g = part('earth'); P.put('mound_earth', g, x, z); P.put('heap_rubble', part('rubble'), x, z); for (let k = 0; k < W * D * 2.2; k++) { const X = range(b[0] - 0.5, b[3] + 0.5), Z = range(b[2] - 0.5, b[5] + 0.5); if (lumps(X * 0.8, Z * 0.8) > 0.42) tuft(X, Z, range(0.5, 0.95), heightOn(g, X, Z) - 0.02); } }
+    else { P.put('debris', part('debris'), x, z); P.put('heap_rubble', part('rubble'), x, z); P.put('heap_chunk', part('chunk'), x, z); P.put('heap_beam', part('beam'), x, z); strew(x, z, Math.max(W, D) * 0.8 + 0.6, 34, 0.13); } }
 
   // ---------- shell holes: a low wall of thrown-up earth round dark wet ground
   { const n = 30, prof = [[0.3, 0.004], [0.62, 0.012], [0.78, 0.11], [0.9, 0.2], [1.02, 0.17], [1.2, 0.07], [1.5, -0.03]]; for (const [x, z, r] of HOLES) { const pos = [], uv = [], idx = [], s = rnd() * 50, low = Math.min(1, r / 2.2); for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, c = Math.cos(a), q = Math.sin(a), w = 0.82 + 0.36 * lumps(c * 1.7 + s, q * 1.7 + s), hh = 0.35 + 1.1 * lumps(c * 2.3 + s, q * 2.3); prof.forEach(([d, y], k) => { const D = r * d * w, X = x + c * D, Z = z + q * D; pos.push(X, y > 0.05 ? y * hh * low + 0.05 * (lumps(X * 3, Z * 3) - 0.5) : y, Z); uv.push(X / 2.4, Z / 2.4); if (i && k) { const K = prof.length, A = (i - 1) * K + k - 1, B = i * K + k - 1; idx.push(A, B, A + 1, A + 1, B, B + 1); } }); }
@@ -111,6 +107,7 @@ export function lying(root) { // heaps, shell holes and everything small. Return
     for (const [kind, order] of [['spall', 1], ['oil', 2], ['soot', 3]]) { const map = decal(kind), mat = kind === 'spall' ? new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }) : multiply(map, order); mat.name = 'decal_' + kind; if (kind === 'spall') potholes(mat, 'false'); else intoTheGrain(mat, kind);
       for (let v = 0; v < 4; v++) { const list = marks[kind].filter((i) => i[3] === v).map(([x, z, s]) => [x, 0.016 + order * 0.002, z, [0, rnd() * 6.3, 0], [s, 1, s]]); if (list.length) sow('df_' + kind, quarter(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), v), mat, list, { order }); } } }
 
+  for (const [x, z, r] of BUSHES) for (let k = 0; k < 9; k++) { const a = rnd() * 6.3, d = r * range(0.75, 1.5); tuft(x + Math.cos(a) * d, z + Math.sin(a) * d, range(0.7, 1.1)); }
   // ---------- at the foot of the houses, along the walls, over the field
   for (const { box: [x0, z0, x1, z1], type, h } of HOUSES) if (/^house/.test(type)) for (let k = 0; k < (x1 - x0 + z1 - z0) * 0.8; k++) { const s = Math.floor(rnd() * 4), a = rnd(), o = range(0.1, 0.8), x = s < 2 ? x0 + (x1 - x0) * a : s === 2 ? x0 - o : x1 + o, z = s >= 2 ? z0 + (z1 - z0) * a : s === 0 ? z0 - o : z1 + o; if (lumps(x * 0.5, z * 0.5) > 0.42) strew(x, z, 0.8, h > 5 ? 9 : 7, 0.15); }
   for (const { box: [x0, z0, x1, z1], type, roof } of HOUSES) if (/^house/.test(type)) for (let k = 0; k < (roof ? 8 : 30); k++) strew(range(x0 + 1, x1 - 1), range(z0 + 1, z1 - 1), 0.7, 5, roof ? 0.08 : 0.15);
@@ -124,7 +121,6 @@ export function lying(root) { // heaps, shell holes and everything small. Return
   const stone = wear(new THREE.MeshStandardMaterial({ color: 0xa8a49a, roughness: 1 }), { stone: true, run: 0 }); stone.name = 'rubble'; { const worn = stone.onBeforeCompile, key = stone.customProgramCacheKey(); stone.onBeforeCompile = (sh, r) => { worn.call(stone, sh, r); sink(sh, 46); }; stone.customProgramCacheKey = () => key + '_sink46'; }
   const S = (list, g, tint, flat) => sow('rubble', g, stone, list.map(([x, y, z, s, up]) => { const k = range(0.6, 1); return [x, y + s * 0.22, z, [range(-0.5, 0.5) * (up ? 1 : 0.4), rnd() * 6.3, range(-0.5, 0.5) * (up ? 1 : 0.4)], [s * range(0.9, 1.3), s * flat * range(0.8, 1.2), s * range(0.8, 1.2)], tint(k)]; }), { seen: 46, cell: 24 });
   S(stones, rock(new THREE.IcosahedronGeometry(1, 0), 0.28), (k) => C(k * 0.9, k * 0.86, k * 0.78), 0.6); S(bricks, rock(new THREE.BoxGeometry(1.25, 0.62, 0.62), 0.1), (k) => (rnd() < 0.72 ? C(0.86 * k, 0.45 * k, 0.33 * k) : C(k * 0.95, k * 0.9, k * 0.82)), 1); S(slabs, rock(new THREE.BoxGeometry(1.5, 0.3, 1.1), 0.12), (k) => C(k, k * 0.97, k * 0.9), 1);
-  const leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); leaf.name = 'weeds'; leaf.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = nonPerturbedNormal = normalize(vNormal);'); sink(sh, 42, true); }; leaf.customProgramCacheKey = () => 'port_weeds';
-  const tones = [0x8b7b50, 0x9a8a60, 0x766844, 0x857750, 0x5f6038, 0x6e6a40].map((c) => new THREE.Color(c)); [blades(13, 0.12, 0.4, 0.022, 0.24), blades(15, 0.17, 0.27, 0.021, 0.2)].forEach((g, v) => sow('weeds', g, leaf, grass.filter((_, i) => i % 2 === v).map(([x, y, z, s]) => [x, y, z, [range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15)], [s, s, s], tones[Math.floor(rnd() * 6)]]), { seen: 42, cell: 16 }));
+  const tones = [0xe6e2dc, 0xd8cdbb, 0xc2bfaa, 0xcfc5b0, 0xaeb29a, 0xc0b9a2].map((c) => new THREE.Color(c)); for (const v of [0, 1]) sow('weeds', N.shape[`turf${v}_leaf`], N.turf, grass.filter((_, i) => i % 2 === v).map(([x, y, z, s]) => [x, y, z, [range(-0.1, 0.1), rnd() * 6.3, range(-0.1, 0.1)], [s, s, s], tones[Math.floor(rnd() * 6)]]), { seen: 58, cell: 16 });
   P.add(G, M); G.userData.far = G.children.filter((m) => m.userData.seen); return G;
 }

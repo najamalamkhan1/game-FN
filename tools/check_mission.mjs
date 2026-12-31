@@ -3,7 +3,7 @@
 let T = 1000; Object.defineProperty(performance, 'now', { value: () => T * 1000 });
 const { loadMap } = await import('../shared/maps.js'), { navOf } = await import('../server/nav.js'), { MissionRoom } = await import('../server/mission.js');
 const { bodyCollides, makeBody } = await import('../shared/physics.js');
-const map = await loadMap('deadfront'), nav = navOf(map), P = map.places, W = Object.fromEntries((await import('../shared/weapons.js')).PRIMARIES.map((k) => [k, 1]));
+const map = await loadMap('deadfront'), nav = navOf(map), P = map.places, W = Object.fromEntries((await import('../shared/weapons.js')).PRIMARIES.map((k) => [k, 1])), { WEAPONS } = await import('../shared/weapons.js');
 let bad = 0; const say = (ok, what, more = '') => { if (!ok) bad++; console.log(ok ? 'ok ' : 'BAD', what, more); };
 const far = (a, b) => Math.hypot(a.x - b[0], a.z - b[1]);
 
@@ -58,6 +58,17 @@ for (let i = 0; i < P.commander.length; i++) {
 { const g = begin(false, 0); g.run(1); g.at([-28, -2]); g.room.map = map; g.run(0.1); const q = g.alive().filter((o) => far(o.body, [-28, -2]) < 17); g.room.noise([-28, -2], 55); say(q.every((o) => o.ai.mind === 2), 'a shot close by: they come', q.length); g.at(P.start); for (const o of g.alive()) o.ai.target = null; g.run(40); say(g.alive().filter((o) => o.cast.role !== 'sniper').some((o) => o.ai.mind === 0), 'and give up after a while'); }
 { const g = begin(false, 0); let threw = ''; for (const m of [{ t: 'use' }, { t: 'use', on: {} }, { t: 'team' }, { t: 'bots', count: 9 }, { t: 'restart' }, { t: 'open', value: true }, { t: 'loadout', primary: 'x' }, { t: 'state' }]) try { g.room.handle(g.me, m); g.run(0.2); } catch (e) { threw ||= m.t + ': ' + e.message; }
   say(!threw && g.me.team === 'A' && !g.room.openToPublic && g.room.isFullForHumans(), 'no message changes sides or lets others in', threw); }
+// ---------- the player closes the page while they look for him: the room lives on for 20 s ----------
+{ const g = begin(false, 0); g.run(1); for (const q of g.alive()) q.ai.doubt = 0.9; g.room.removePlayer('me'); let wrong = ''; try { g.run(3); } catch (e) { wrong = e.message; } say(!wrong, 'he leaves while they suspect him: the garrison goes on', wrong); }
+
+// ---------- the undergrowth ----------
+{ const { BUSHES, inBush, MAP_BOXES } = await import('../shared/deadfront.js'), all = Object.values(P.back).concat([P.start, P.radio, P.alarm, P.out, P.helipad]);
+  const wrong = BUSHES.filter(([x, z, r]) => MAP_BOXES.some((b) => b[1] < 1 && b[4] > 0.15 && Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])) < 0.5) || all.some((p) => Math.hypot(p[0] - x, p[1] - z) < r)); say(!wrong.length, `${BUSHES.length} bushes stand free, none where somebody comes back or has to stand`, JSON.stringify(wrong));
+  // a guard looks at a bush with him in it. What the guard makes of it in a second and a half
+  const look = (metres, crouch, shot) => { const g = begin(false, 0), [x, z] = BUSHES.find(([X, Z]) => [1, 2, 3, 4, 8, 12, 15].every((d) => !bodyCollides(map.boxes, X + d, 0, Z, 1.85))); g.god = true; g.run(0.1); const q = g.alive().find((o) => o.cast.role !== 'sniper'); g.room.players.forEach((o) => { if (o.bot && o !== q) o.alive = false; });
+    g.at([x, z]); g.me.body.crouch = crouch; q.body = makeBody(x + metres, 0, z); q.yaw = Math.PI / 2; q.ai.mind = 0; g.room.shotAt = shot ? T : undefined; return { s: Math.max(...[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => { q.yaw = a; return g.room.sight(q, g.me); })), g, q, x, z }; };
+  say(look(12, true).s === 0, 'crouched in a bush: not seen from 12 m'); say(look(12, false).s > 0, 'standing in it: seen'); say(look(3, true).s > 0, 'from 3 m: seen all the same'); say(look(12, true, true).s > 0, 'after a shot out of it: seen');
+  const { g, q, x, z } = look(12, true), hp = q.hp; g.room.fire(g.me, WEAPONS.ar, [x, 1.1, z], [[1, 0, 0]], T); say(q.hp < hp, 'a bush stops no bullet', `${hp} to ${q.hp}`); say(inBush(x, z), 'and the page says he is hidden'); }
 // ---------- what they do to somebody who walks straight in and never shoots ----------
 { const d = [false, true].map((hard) => { let s = 0; for (let i = 0; i < 5; i++) { const g = begin(hard, 0), t = T; for (const p of [[-46, 4], [0, 4], [22, 0], [44, 0]]) g.walk(p); g.run(60, () => !g.me.alive); s += T - t; } return s / 5; }); say(d[1] <= d[0] + 3, 'walking straight in without a shot, one lives', d.map((x) => x.toFixed(0) + ' s').join(', Hard ')); }
 console.log(bad ? `${bad} BAD` : 'the mission works'); process.exit(bad ? 1 : 0);

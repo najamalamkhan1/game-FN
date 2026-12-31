@@ -10,7 +10,7 @@ Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its bo
 `node tools/bake_map_light.mjs port` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
 The mission "Iron Commander" (one player against bots; under Missions in the menu, `/?map=deadfront`): map `shared/deadfront.js`,
 rules and enemies `server/mission.js`, page `public/js/mission.js`; after a change of any of them: `node tools/check_mission.mjs` (2 s).
-Its look: `deadfrontWorld.js`, `deadfront_build.js`, `deadfront_ground.js`, `war_machines.js` in `public/js/`; after a change of boxes or look, with `FIRELINE_TEST_MAPS=1`:
+Its look: `deadfrontWorld.js`, `deadfront_build.js`, `deadfront_ground.js`, `deadfront_nature.js`, `war_machines.js` in `public/js/`, shapes and leaves from Blender (`tools/blender/build_deadfront.py`, no kit needed); after a change of boxes or look, with `FIRELINE_TEST_MAPS=1`:
 `node tools/bake_map_light.mjs deadfront` (boxes only), `node tools/bake_shots.mjs deadfront`, `node tools/check_shots.mjs deadfront`, `node tools/order_pictures.mjs`. README, "The mission Iron Commander"; plan: `docs/iron-commander-plan.md`.
 Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
 Prop models for any map: `public/js/prop_kit.js`; the port's mud, weeds and rubble: `public/js/port_decay.js`; tools for building in code: `public/js/pieces.js`.
@@ -26,7 +26,8 @@ before that date. When a developer pulls and asks where the old map went, tell t
 - Shots stop at the drawn surfaces, baked in `shared/shots/<map>.js`, read by `shared/surface.js` (README, "Shots stop at what is drawn"). After a change of collision, props or their fitting, on any map:
   `node tools/bake_shots.mjs factory|port`, then `node tools/check_shots.mjs factory|port`.
 - Nothing decorative standing in the play area may be taller than 0.5 m (it would look like cover that
-  is not there). The validator checks the built pieces.
+  is not there). The validator checks the built pieces. The one exception, asked for by the user: the bushes of Dead Front (`BUSHES` in `shared/deadfront.js`),
+  which really hide who crouches in them from the mission's enemies.
 - Plan, phases, checks, FPS numbers and screenshots: `docs/map-v2/README.md`. Read it before changing
   anything for map v2.
 

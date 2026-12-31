@@ -1146,19 +1146,31 @@ One player goes in alone to kill a commander. Plan: `docs/iron-commander-plan.md
   `renderMissions` in `main.js`; from another map's page the button goes to the mission's page and the order opens there by itself (`fl_order`).
 - Checks: `check_mission.mjs` (what a win keeps), `check_bad.mjs` (`rewards`: forged proofs, the skin, the account taking over).
 
-**The look of Dead Front** (picture: `docs/iron-commander/look.jpg`). Built in code onto the boxes, no Blender, nothing downloaded; its photos are the factory's.
+**The look of Dead Front** (picture: `docs/iron-commander/look.jpg`). Buildings and machines are built in code onto the boxes. What grows, trees, heaps, sandbags and the sky are made in Blender (2027-01-01, the user: the map looked like a cartoon); nothing downloaded, its photos are the factory's.
 
 - `deadfrontWorld.js`: smoky sky (it moves with the player: the map is longer than the camera sees), light, props. `deadfront_build.js`: houses, church,
   bunker, walls, shed, sandbags, trench, furniture, the bank of earth and what lies beyond. `deadfront_ground.js`: mud, street, slabs, shell holes, heaps,
   grass. `war_machines.js`: tanks, trucks, helicopter. `pieces.js`: building tools shared with the port (`Pieces`, `sower`, `far`).
-- The map tells the look where walls, doors and windows are (`HOUSES`). What is drawn fills its box; nothing without a box stands above 0.5 m.
+- **From Blender**: `tools/blender/build_deadfront.py` (Blender 4.5, no texture kit) makes `public/models/deadfront/nature.glb` (bushes, reeds, turf, broken trees, heaps
+  of rubble and earth with their own shade in the colours, two sandbags) and pictures that `tools/deadfront_pictures.py` turns into `foliage.webp` (twigs and grass modelled
+  leaf by leaf, then photographed) and `overcast.webp` (the sky). `<blender> -b --factory-startup -P tools/blender/build_deadfront.py -- <work_dir>`, then `python -I tools/deadfront_pictures.py <work_dir>`.
+  Materials and places: `public/js/deadfront_nature.js`. Heaps are made for one size of box and stretched to each; big lumps stop a shot, single bricks do not.
+- **Places to hide**: `BUSHES` in `shared/deadfront.js`, 151 bushes and reeds beside the quiet ways, the patrols and the posts. They are the one thing in the play area that is taller
+  than 0.5 m without a box, because they do hide: who crouches in one or behind one is not seen (`inTheBushes`; `smokeBlocks` of `MissionRoom`, so it counts for noticing and for
+  fighting). Not from nearer than 3.5 m, not standing, and not for 3 s after a shot (`SHOWS`). They stop neither steps nor bullets, and `bake_shots` leaves them out. They are drawn on
+  every graphics level and at every distance; who sits in one looks out, because its twigs thin out round the camera. The page says "Crouch to hide", "Hidden" or "Your shot gave you away".
+- `dayMap(..., true)` (`daylight.js`): an overcast sky, so shade and puddles are grey and not blue.
+- The lobby's picture `images/lobby/deadfront.webp`: 1920x1080, Ultra, fov 46, from x -63, y 1.6, z 9.5, yaw -1.15, pitch -0.035.
+- Frame time of the new look, Medium, old and new one after the other on the same busy computer (middle of three, ms): field 35 old, 31 new; street 26 and 31; base 16 and 18; north
+  side 34 and 34. The runs differ by up to 19 ms among themselves, so no difference can be told; the numbers below are from a quiet computer and the old look. Low, High and Ultra were not compared.
+- The map tells the look where walls, doors and windows are (`HOUSES`). What is drawn fills its box; nothing without a box stands above 0.5 m, except the bushes.
   The roofs are drawn sloped over stepped boxes (`gable`); for shots the drawn triangles count, as on the other maps.
 - The sniper's stand has no ladder and its braces begin above people's heads: nobody climbs it, and what is drawn lower would have to be solid.
 - The helicopter is never solid. It flies by the seconds that are left, hovers over the pad and comes down only at the very end; if the commander dies it turns away.
 - The commander wears `iron` (`shared/skins.js`), the skin a player earns; his gold shoulder boards are his alone: `rankBoards` in `characterModels.js`, laid
   on the cloth by rays (called in `main.js` for ids that begin with `mc`).
 - After a change of the boxes: `node tools/bake_map_light.mjs deadfront`. After a change of boxes or look: `node tools/bake_shots.mjs deadfront`, then
-  `node tools/check_shots.mjs deadfront` (both with `FIRELINE_TEST_MAPS=1`): 0.3 % of shots end in the air. The order's pictures: `node tools/order_pictures.mjs`.
+  `node tools/check_shots.mjs deadfront` (both with `FIRELINE_TEST_MAPS=1`): 0.4 % of shots end in the air. The order's pictures: `node tools/order_pictures.mjs`.
 - Frame time (Intel UHD 620, 1920x1080 page, five enemies there, no limit of 60, the game's own resolution control on), field / street / base in ms: Low 18 / 15 / 12,
   Medium 16 / 15 / 12, High 15 / 16 / 15, Ultra 19 / 18 / 15; one frame in twenty takes 25 to 58. Loading 34 s with nothing kept by the browser, the port 28 s.
 

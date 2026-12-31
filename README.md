@@ -13,6 +13,7 @@ Do maps hain, lobby mein chune jate hain:
 Menu mein **Missions** kholein, **Play mission** dabayein, Normal ya Hard chunein, phir **Accept and start**. Yeh akele player ka mission hai: Dead Front par commander ko dhoondo, maaro, aur zinda niklo. Wahan sab dushman hain. Jhuk kar
 chalne (C) se woh kam dekhte aur sunte hain. Radio room ka naqsha dekhne aur alarm kaatne ke liye E dabaye rakhein.
 
+- **Chhupna:** jhariyon aur oonchi ghaas mein jhuk kar (C) baithein. Screen par **Hidden** likha aaye to dushman aap ko nahi dekhte. Goli chalane par 3 second ke liye jagah khul jati hai, aur jo 3-4 metre tak aa jaye woh dekh leta hai. Jhari goli nahi rokti.
 - **Normal** mein 3 zindagiyan, **Hard** mein 1.
 - **Stars:** commander khatam aur aap bahar, 10 minute ke andar, koi zindagi khoye baghair. Har star ek dafa mil jaye to rehta hai, chahe alag alag koshishon mein mile.
 - **Inaam:** pehli jeet par **Iron** skin, jo har fighter pehen sakta hai (Fighters mein sab se aakhri rang).

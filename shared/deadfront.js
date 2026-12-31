@@ -90,6 +90,35 @@ truck(45, 43, 1); truck(61, 45, 1); at(53, 47.5, 3.4, 1.4, 1.1, 'crate'); truck(
 // ---------- helipad and the way out in the south-east ----------
 sand(80, -18, 5, 1); sand(80, 6, 5, 1); at(94, -20, 2.5, 6, 2.6, 'cont_green'); at(82, 20, 4, 0.6, 1.12, 'barrier'); at(90, 30, 1.6, 1.6, 1.1, 'crate'); mound(84, 42, 5, 2.4); at(86, -40, 5, 1.2, 1.1, 'rubble');
 
+// ---------- undergrowth: hides who crouches in it or behind it, stops neither steps nor bullets ----------
+// [x, z, radius, kind]: bush (green or dry) or reeds. Along the quiet ways, beside the patrols' paths and near the guards; none on
+// the street. Drawn by public/js/deadfront_nature.js; the only thing in the play area that is taller than 0.5 m and in no box.
+const clump = (kind, x, z, ...more) => [[x, z, 1.35], ...more.map(([a, b, r = 1.25]) => [x + a, z + b, r])].map((b) => [...b, kind]);
+export const BUSHES = [
+  // the field: north, along the bank and the farm's wall
+  ...clump('bush', -84, -34, [1.9, 1.1], [0.4, -2.1]), ...clump('reeds', -81.5, -50, [2, 0.6], [0.6, 2.1], [2.7, 2.6]), ...clump('bush', -73.5, -51, [1.8, -1.2]), ...clump('dry', -73, -39, [1.7, 1.4], [-1.6, 1.6]),
+  ...clump('reeds', -65.5, -42.5, [2, 0.8], [0.2, 2.2]), ...clump('bush', -60, -46, [1.6, 1.8]), ...clump('dry', -53.5, -42, [-1.5, -1.7], [1.7, -0.9]), ...clump('bush', -56.5, -33, [2, 0.4]), ...clump('dry', -79, -26.8, [2.1, 0.3]), ...clump('bush', -66.5, -26.6, [2, -0.2]), ...clump('bush', -50, -26.5),
+  // its middle and the south
+  ...clump('dry', -83, -12, [1.4, 1.8]), ...clump('bush', -72.5, -7.5), ...clump('dry', -60.5, -7.5, [1.7, 1]), ...clump('bush', -66.5, 8.5, [1.8, -1]), ...clump('dry', -55.5, 14, [-1.2, 1.8]), ...clump('bush', -84, 12, [1.7, 1.3]),
+  ...clump('reeds', -83.5, 30, [1.9, 1], [0.1, 2.2]), ...clump('bush', -73.5, 26, [1.9, 0.7]), ...clump('dry', -67.5, 38, [1.6, 1.4]), ...clump('bush', -72, 51.5, [-1.8, 0.8], [0.2, 2.1]), ...clump('reeds', -61, 54, [2, 0.2], [-0.4, -2.1]), ...clump('bush', -55.5, 38.5, [1.7, 1.2]), ...clump('dry', -50, 52, [1.9, 0.6]), ...clump('bush', -50, 32, [-1.5, -1.5]),
+  // the village: gardens, behind the houses, the church yard
+  ...clump('bush', -43, -29, [0.4, -2]), ...clump('dry', -43.2, -13, [-0.2, -2]), ...clump('bush', -43, 9, [0.2, 2]), ...clump('dry', -36, 22.5, [2.1, 0.5]), ...clump('bush', -41, 38, [-0.3, 2.1], [0.2, 4.2]), ...clump('reeds', -36, 52, [2, 0.8], [4, 0.2]), ...clump('bush', -20, 50, [1.9, 1]),
+  ...clump('bush', -26, -15.5, [-0.6, -2]), ...clump('bush', -28.5, -26, [-1.8, 0.8]), ...clump('dry', -29.5, -45, [-0.8, 2.2], [0.4, -2.2]), ...clump('bush', -15, -55.2, [2.1, 0.3], [-2.1, 0.4]), ...clump('dry', -2, -45, [0.6, 2], [-0.4, -2.2]), ...clump('bush', -1.5, -28.5), ...clump('bush', -7.5, 13, [-0.2, 2.2]), ...clump('dry', -8, 27, [2, 0.7]), ...clump('bush', 12.6, 12, [0.3, 2.1]), ...clump('bush', 5.5, 38, [0.6, 2], [2.2, 1]), ...clump('dry', 14, 45, [1.6, 1.5]), ...clump('bush', 22, 34, [0.8, 2.1]),
+  ...clump('bush', 14, -17, [0.4, 2]), ...clump('dry', 22.5, -15, [0.6, -2]), ...clump('bush', 22, -30, [0.8, -2.1]), ...clump('bush', 22.8, -54.6, [-2, 0.5]), ...clump('dry', 22.5, 17, [0.6, 2]),
+  // the base: what has come up through the slabs, along its walls and behind what stands about
+  ...clump('dry', 29.6, -36, [0.4, 2]), ...clump('bush', 31, -52, [2, 0.6], [0.2, -2]), ...clump('bush', 43, -46.5, [2, 0.3]), ...clump('dry', 44.6, -32), ...clump('bush', 58.5, -45.5, [2, -0.6]), ...clump('dry', 70, -53, [-2, 0.6]), ...clump('bush', 75.5, -39), ...clump('dry', 29.4, 13, [0.3, 2.1]), ...clump('bush', 30, 36, [0.2, 2.2]), ...clump('dry', 40, 22), ...clump('bush', 56, 20, [2, 0.8]), ...clump('bush', 68.6, 36, [0.8, 2]), ...clump('bush', 45, 55, [2, 0.8], [4.1, 0]), ...clump('dry', 62, 55.5, [2, -0.4]),
+  ...clump('dry', 75, 17, [1.7, 1.2]), ...clump('bush', 79, 49, [2, 0.8], [0.4, 2.2]), ...clump('reeds', 89, 41, [1.9, 1], [0, 2.2]), ...clump('bush', 96, 36, [0.2, 2.1]), ...clump('dry', 96.5, 14, [-0.3, 2]), ...clump('bush', 83, -33, [2, 0.5]),
+];
+export const inBush = (x, z) => BUSHES.some((b) => (b[0] - x) ** 2 + (b[1] - z) ** 2 < (b[2] * 0.95) ** 2);
+export const SHOWS = 3; // seconds a shot out of it gives its place away
+export const BUSH_HIDES = 1.19; // metres: over the eyes of who crouches, under the shoulders of who stands
+// does undergrowth stand between an eye (a) and a place on somebody (b)? From less than `near` one sees in
+export function inTheBushes(ax, ay, az, bx, by, bz, near = 3.5) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; if (L < near * near) return false;
+  return BUSHES.some(([x, z, r]) => { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)), X = ax + dx * t - x, Z = az + dz * t - z, d = X * X + Z * Z; if (d > r * r) return false;
+    const half = Math.sqrt((r * r - d) / L), y = (q) => ay + (by - ay) * Math.min(1, Math.max(0, q)); return Math.min(y(t - half), y(t + half)) < BUSH_HIDES; });
+}
+
 // [x, z] unless said otherwise. commander: where he may be, with his four guards; posts: who stands where at the beginning, and looks where (1.57: west, 0: north)
 export const PLACES = {
   start: [-95, 4], radio: [1, 18.6], alarm: [32, -14.6], helipad: [88, -6], out: [93, 52],
