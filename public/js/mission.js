@@ -34,7 +34,7 @@ export function createMission({ $, send, camera, G }) {
         q('.mi-boss').classList.toggle('hidden', now.boss === null); if (now.boss !== null) q('.mi-boss u').style.width = now.boss + '%';
         q('.mi-use').classList.toggle('hidden', !now.use || !G.alive); if (now.use) { q('.mi-use span').textContent = now.use === 'radio' ? 'Hold to take the map' : 'Hold to cut the alarm'; q('.mi-use u').style.width = now.held * 100 + '%'; }
       }
-      place(q('.mi-at'), at[0], now.stage === 'commander' && at !== now.alarm ? 3.2 : 1.7, at[1], true); q('.mi-at b').textContent = Math.round(Math.hypot(at[0] - camera.position.x, at[1] - camera.position.z)) + ' m';
+      place(q('.mi-at'), at[0], now.stage === 'commander' && at !== now.alarm ? 3.2 : 1.7, at[1], true); const far = Math.round(Math.hypot(at[0] - camera.position.x, at[1] - camera.position.z)); q('.mi-at b').textContent = far < 15 ? '' : far + ' m';
       // ? he wonders, ! he fights; a sniper who takes aim gives a glint
       for (const [id, el] of marks) if (!(id in minds) || !G.remotes.get(id)?.model.visible) { el.remove(); marks.delete(id); }
       for (const [id, mind] of Object.entries(minds)) {

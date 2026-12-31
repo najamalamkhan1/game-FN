@@ -15,9 +15,9 @@ import { PLAYER, WEAPONS } from '../shared/weapons.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fireline-')), servers = [];
 const until = async (is) => { for (let i = 0; i < 250 && !is(); i++) await wait(20); }; // (a busy computer takes its time)
 let bad = 0, port = 39400; const ok = (name, is, more = '') => { if (!is) bad++; console.log(is ? 'ok ' : 'BAD', name, more); };
-async function serve(prepare) {
+async function serve(prepare, env) {
   const P = port++, dir = path.join(temp, String(P)); fs.mkdirSync(dir); prepare?.(dir);
-  const p = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: P, FIRELINE_HOST: '127.0.0.1', DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] }), s = { P, dir, p, ended: false, said: '' };
+  const p = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: P, FIRELINE_HOST: '127.0.0.1', DATA_DIR: dir, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }), s = { P, dir, p, ended: false, said: '' };
   servers.push(p); p.on('exit', () => { s.ended = true; }); p.stderr.on('data', (d) => { s.said += d; }); await new Promise((r) => p.stdout.once('data', r));
   s.post = (at, body, headers) => fetch(`http://127.0.0.1:${P}/api/${at}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return s;
@@ -85,6 +85,13 @@ async function accounts() {
   fs.rmdirSync(f.dir + '/users.json.tmp'); await wait(5600); ok('and are saved as soon as they can be', fs.existsSync(f.dir + '/users.json'));
 }
 // the rules of a match, asked of a room directly: a wall 0.5 m thick on an empty field, then every thin wall of both maps
+async function missions() { // a mission (server/mission.js) over a real line
+  const [shut, s] = await Promise.all([serve(null, { FIRELINE_TEST_MAPS: '' }), serve(null, { FIRELINE_TEST_MAPS: '1' })]), c = await page(shut), d = await page(s), e = await page(s);
+  c.send({ t: 'mission', map: 'deadfront' }); await until(() => c.got.error); ok('no mission where its map is closed', c.got.error && !c.got.joined);
+  d.send({ t: 'mission', map: 'port' }); await until(() => d.got.error); ok('nor on a map without one', d.got.error && !d.got.joined);
+  for (const hard of [{ valueOf: 1 }, 'x', null]) e.send({ t: 'mission', map: 'deadfront', hard }); for (const map of [{}, null, '__proto__', 7]) e.send({ t: 'mission', map }); for (let i = 0; i < 200; i++) e.send({ t: 'mission', map: 'deadfront' });
+  await until(() => e.got.snap); await wait(800); const n = e.all.filter((m) => m.t === 'joined').length; ok('200 times Accept start few missions', n >= 1 && n <= 12 && !s.ended && e.got.mission?.lives === 3, `${n} missions`);
+}
 async function rules() {
   const maps = [await loadMap('factory'), await loadMap('port')], field = { ...maps[0], floor: 0, boxes: Object.assign([[-20, 0, -.5, 20, 4, 0]], { floor: 0 }) }; field.shots = field.boxes;
   const room = (mode, map = field) => { const r = new Room({ code: 'R', map: maps[0], mode, isPrivate: true, botCount: 0 }); clearTimeout(r.timer); r.map = map; return r; };
@@ -142,6 +149,6 @@ async function honest(id) {
   const T = setInterval(() => all.forEach((q) => { q.move(); q.arrive(); }), 4); await wait(22000); clearInterval(T); await wait(1300); room.destroy();
   ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, from ${lowest.toFixed(1)} to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
 }
-try { await Promise.all([broken(), cheats(), accounts(), floods(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
+try { await Promise.all([broken(), cheats(), accounts(), floods(), missions(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
 for (const p of servers) p.kill(); await wait(300); fs.rmSync(temp, { recursive: true, force: true });
 console.log(bad ? `${bad} wrong` : 'nothing gets through'); process.exit(bad ? 1 : 0);

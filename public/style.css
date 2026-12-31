@@ -288,7 +288,7 @@ body.over :is(#topBar, #timer, #crosshair, #reddot, #scope, #hitmarker, #killfee
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0s !important; } }
 
 /* ---------- a mission (mission.js) ---------- */
-body.mission :is(#topBar, #frontUs) { display: none; } #timer.hurry { color: var(--them); font-size: 4.4rem; }
+body.mission :is(#topBar, #frontUs) { display: none; } body.mission #toast { top: 24rem; } #timer.hurry { color: var(--them); font-size: 4.4rem; }
 #mission { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 0.2rem 1rem rgba(13,36,52,.8), 0 0 0.2rem rgba(13,36,52,.95); }
 .mi-top { position: absolute; left: 50%; top: 2.6rem; transform: translateX(-50%); width: 90rem; text-align: center; } .mi-top b { display: block; font-size: 3.4rem; font-weight: 800; font-stretch: 118%; line-height: 1.1; } .mi-top span { color: var(--haze); font-size: max(12px, 2rem); }
 .mi-boss { position: absolute; left: 50%; top: 15.4rem; transform: translateX(-50%); width: 52rem; text-align: center; font-size: max(11px, 1.9rem); font-weight: 700; }
