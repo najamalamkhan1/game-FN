@@ -81,7 +81,7 @@ toot jaye to player khud usi match aur team mein wapas aata hai, magar us ke kil
 
 - `CLAUDE.md`: kaunsi cheez kis file mein hai, aur kis tabdeeli ke baad kaunsi jaanch chalani hai.
 - `docs/map-v2/README.md`: dono maps ki poori tafseel, naya map kaise banta hai ("Adding a map"), kya abhi baqi hai.
-- `docs/iron-commander-plan.md`: pehla mission, akele player ka. Saada namoona khelne ke liye server `FIRELINE_TEST_MAPS=1` ke saath chalayein, phir
+- `docs/iron-commander-plan.md`: pehla mission, akele player ka (map Dead Front, asli shakl mein). Khelne ke liye server `FIRELINE_TEST_MAPS=1` ke saath chalayein, phir
   `/?map=deadfront` kholein. Players ke liye abhi band hai. Baqi missions ka plan: `docs/missions-plan.md`.
 - `docs/naya-map-idea.md`: agle, chote map ka idea (abhi bana nahi).
 

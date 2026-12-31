@@ -2,10 +2,9 @@
 // sees): warehouse, wreck, fallen crane, quay, walls, racks, and what stands beyond the walls. World metres, no model files.
 // Nothing here sticks out of its box by more than 0.25 m, and no box is drawn see-through: one can shoot through nothing that looks closed.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAP_BOXES } from '/shared/port.js';
 import * as T from './textures.js';
-import { boxGeometry } from './plain_map.js';
+import { Pieces } from './pieces.js';
 import { entranceWear } from './metro_decay.js';
 import { photoDetail } from './photo_tex.js';
 import { debris } from './port_decay.js';
@@ -45,20 +44,6 @@ function materials() {
   for (const [k, m] of Object.entries(M)) m.name = k;
   for (const k of ['hall_cladding', 'concrete', 'hull_iron']) M[k].shadowSide = THREE.DoubleSide; // both faces of a wall cast: by its inner one alone the sun shone in along its foot
   return M;
-}
-
-// collects pieces per material and per 32 m of ground, so what is out of view is not drawn
-class Pieces {
-  constructor() { this.parts = new Map(); }
-  put(mat, g, x, z) { const k = `${mat}|${Math.round(x / 32)}|${Math.round(z / 32)}`; if (!this.parts.has(k)) this.parts.set(k, []); this.parts.get(k).push(g); }
-  box(mat, x0, y0, z0, x1, y1, z1, tile = 2.5, each = false) { this.put(mat, boxGeometry([[x0, y0, z0, x1, y1, z1]], tile, each), (x0 + x1) / 2, (z0 + z1) / 2); }
-  beam(mat, a, b, w, h = w) { // a bar from a to b
-    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), g = new THREE.BoxGeometry(w, h, L), m = new THREE.Matrix4().lookAt(A, B, Math.abs(B.y - A.y) > 0.99 * L ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0));
-    m.setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); this.put(mat, g.applyMatrix4(m), (a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
-  }
-  tube(mat, x, y0, y1, z, r, n = 12, top = r) { this.put(mat, new THREE.CylinderGeometry(top, r, y1 - y0, n).translate(x, (y0 + y1) / 2, z), x, z); }
-  rope(mat, pts, r) { this.put(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), pts.length * 8, r, 6), pts[0][0], pts[0][2]); }
-  add(root, M, { shadow = true } = {}) { for (const [k, list] of this.parts) { const name = k.split('|')[0], m = new THREE.Mesh(list.length > 1 ? mergeGeometries(list) : list[0], M[name]); m.name = k; m.castShadow = shadow && name !== 'pane_light'; m.receiveShadow = shadow; root.add(m); } }
 }
 
 function warehouse(P) {

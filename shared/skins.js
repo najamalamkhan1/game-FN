@@ -21,6 +21,7 @@ export const CAMOS = {
   rust: { name: 'Rust', pattern: 'blots', colors: [0x6a4a34, 0x4c3324, 0x8a6244, 0x221812] },
   forest: { name: 'Forest', pattern: 'tiger', colors: [0x535a3c, 0x2e3a22, 0x6e6444, 0x141710] },
   snow: { name: 'Snow', pattern: 'blots', colors: [0xd6d8d4, 0xaeb2ae, 0xeceeea, 0x6a706c] },
+  iron: { name: 'Iron', pattern: 'blots', colors: [0x26272b, 0x1d1e22, 0x303136, 0x111215] }, // the Iron Commander's own (server/mission.js): in no fighter's list below, so nobody can choose it
 };
 
 export const SKINS = {

@@ -1,4 +1,4 @@
-// The Abandoned Port: what both its look (port_build.js) and its light map (tools/bake_port_light.mjs) must know beyond the boxes.
+// The Abandoned Port: what both its look (port_build.js) and its light map (tools/bake_map_light.mjs) must know beyond the boxes.
 // Sheets of the warehouse roof that have fallen in. The roof stays closed for shots and grenades; nobody gets up there.
 export const ROOF = { x0: -47, z0: -23, x1: -22, z1: 23, nx: 10, nz: 20, y: 8 };
 const GONE = new Set(['2,3', '3,3', '3,4', '7,6', '8,2', '1,9', '5,10', '5,11', '6,11', '8,14', '2,15', '3,16', '6,17', '7,17', '1,18']);

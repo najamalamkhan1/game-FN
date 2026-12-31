@@ -280,13 +280,13 @@ function onMsg(m) {
     case 'toast': toast(m.text); break;
     case 'matchEnd': onMatchEnd(m); break;
     case 'mission': case 'minds': if (G.inGame) mission.on(m); break;
-    case 'missionEnd': stopPlaying(); decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m))); break;
+    case 'missionEnd': mission.ended(m); stopPlaying(); decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m))); break;
     case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting' && !m.room.mission) toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
     case 'ping': send({ t: 'pong', ts: m.ts }); break;
   }
 }
 
-const mission = createMission({ $, send, camera, G });
+const mission = createMission({ $, send, camera, G, world, panFor });
 
 // ---------------- entering / leaving ----------------
 function enterGame(room, you) {
@@ -1355,19 +1355,19 @@ async function fetchMe() {
     $('onlineCount').textContent = s.online === 1 ? 'You are the only one online' : `${s.online} players online`;
   } catch { /* offline */ }
 }
-let hard = false; // a mission is played alone: how hard, instead of which mode
-if (MISSION) { const [a, b] = document.querySelectorAll('#modeSeg button'); a.textContent = 'Normal, 3 lives'; b.textContent = 'Hard, 1 life'; const pick = (h) => { hard = h; a.classList.toggle('on', !h); b.classList.toggle('on', h); }; a.onclick = () => pick(false); b.onclick = () => pick(true); pick(false); }
+const order = { hard: false, pick() {} }; // a mission is played alone: how hard, instead of which mode
+if (MISSION) { const [a, b] = document.querySelectorAll('#modeSeg button'); a.textContent = 'Normal, 3 lives'; b.textContent = 'Hard, 1 life'; const pick = order.pick = (h) => { order.hard = h; a.classList.toggle('on', !h); b.classList.toggle('on', h); }; a.onclick = () => pick(false); b.onclick = () => pick(true); pick(false); }
 else document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.mode === settings.mode);
   b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b)); A.initAudio(); A.playUi(); renderParty(); };
 });
-$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); send(MISSION ? { t: 'mission', map: MAP.id, hard } : { t: 'quick', map: MAP.id, mode: settings.mode }); };
+$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); if (MISSION) return mission.order(order, () => send({ t: 'mission', map: MAP.id, hard: order.hard })); send({ t: 'quick', map: MAP.id, mode: settings.mode }); };
 $('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', map: MAP.id, mode: settings.mode, bots: +$('botCount').value }); };
 $('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', map: MAP.id, code: c }); };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
 
 // ---- modals: settings and custom room ----
-function closeModals() { ['settingsModal', 'customModal'].forEach((id) => $(id).classList.add('hidden')); }
+function closeModals() { mission.closeOrder(); ['settingsModal', 'customModal'].forEach((id) => $(id).classList.add('hidden')); }
 $('btnSettings').onclick = () => { A.initAudio(); A.playUi(); $('settingsModal').classList.remove('hidden'); };
 $('btnCustom').onclick = () => { A.initAudio(); A.playUi(); $('customModal').classList.remove('hidden'); };
 document.querySelectorAll('#settingsModal, #customModal').forEach((m) => {
@@ -1474,7 +1474,7 @@ function renderParty() {
   const n = members.length, friends = n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''} against other players` : settings.mode === 'ffa' ? 'Everyone for themselves' : 'Two teams, first to 60 kills';
   if (mapLost) { /* the button says Reload */ } else if (!G.mapReady) playSays(Math.round(share * 100) + '%', 'Loading the map', true);
   else if (waiting) playSays('Wait', 'Your party leader starts the match', true);
-  else if (MISSION) playSays('Accept', 'Kill the Iron Commander. You go alone');
+  else if (MISSION) playSays('Your order', 'Kill the Iron Commander. You go alone');
   else playSays('Play', settings.mode === 'ffa' && n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''}, everyone for themselves` : friends);
   if (G.wantCopy && p) { G.wantCopy = false; copyPartyLink(); }
 }
@@ -1583,6 +1583,7 @@ function* everybody(L) {
     const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
     for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m, L); yield m; }
   }
+  if (MISSION) { const m = makePlayer(playerColor('A', 'warm'), 'atlas', 'iron'); setBand(m, 'enemy'); fitFighter(m, L); yield m; }
   // each third-person gun on its own (a character only holds one gun at a time)
   for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
     const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);

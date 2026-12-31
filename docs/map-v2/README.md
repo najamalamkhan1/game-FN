@@ -1115,12 +1115,12 @@ A new map needs:
 - Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
 - The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
 
-### The mission Iron Commander (2026-12-31, asked for by the user; first playable draft)
+### The mission Iron Commander (2026-12-31, asked for by the user; real look the same day)
 
-One player goes in alone to kill a commander. Plan and what is still to come: `docs/iron-commander-plan.md`. Closed for players until it has its real
-look: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
+One player goes in alone to kill a commander. Plan and what is still to come: `docs/iron-commander-plan.md`. Closed for players until stars and
+progress are kept: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
 
-- **Map** `shared/deadfront.js`: 200 x 120 m, 295 plain boxes, drawn by `public/js/deadfrontWorld.js`. `PLACES` in it says where everything of the
+- **Map** `shared/deadfront.js`: 200 x 120 m, its boxes (what is solid); how it looks: below. `PLACES` in it says where everything of the
   mission is (radio room, alarm, the commander's three places with his guards, patrols, posts, sniper, exit). Doors are two grid squares wide for the bots.
 - **Rules** `server/mission.js`: `MissionRoom` is a match room (`room.js`) with its own spawning, bots' minds and course (`step`). Message
   `{ t: 'mission', map, hard }` starts one, for one player only. Stages: radio -> commander -> out. `LEVELS` holds what Normal and Hard differ in.
@@ -1129,9 +1129,25 @@ look: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
 - **What they notice** (`sight`, `noise`): a guard sees 45 m, a crouching player at 16 m; the sniper 85 and 30 m. Seen in full it takes half a second
   close by, some seconds far off, so one can run from cover to cover. `?` he comes to look, `!` he fights and tells those within 22 m.
   A shot is heard 32 m (pistol) to 90 m (sniper rifle) away, running steps 11 m, crouching ones not at all.
-- **Page** `public/js/mission.js`: what to do, marker, marks over heads, lives, last screen. `main.js` only hands it messages, the key E and each frame.
+- **Page** `public/js/mission.js`: the order (`order()`: target, map, how hard; opened by the lobby's button), what to do, marker, marks over heads, lives, last
+  screen; it tells the helicopter when to come (`world.helicopter.call`) and plays the sounds (`startWar`, `warAround` in `audio.js`, all synthesized:
+  wind, far guns, the alarm for 24 s, rotor, radio). `main.js` only hands it messages, the key E and each frame.
 - **Check** `node tools/check_mission.mjs` (2 s, a clock of its own): places, all stages for all three places, every way to win and lose, what they
   notice. Somebody crouching along the north who never looks out for patrols gets to the map unseen about 10 times of 24, running never.
+
+**The look of Dead Front** (picture: `docs/iron-commander/look.jpg`). Built in code onto the boxes, no Blender, nothing downloaded; its photos are the factory's.
+
+- `deadfrontWorld.js`: smoky sky (it moves with the player: the map is longer than the camera sees), light, props. `deadfront_build.js`: houses, church,
+  bunker, walls, shed, sandbags, trench, furniture, the bank of earth and what lies beyond. `deadfront_ground.js`: mud, street, slabs, shell holes, heaps,
+  grass. `war_machines.js`: tanks, trucks, helicopter. `pieces.js`: building tools shared with the port (`Pieces`, `sower`, `far`).
+- The map tells the look where walls, doors and windows are (`HOUSES`). What is drawn fills its box; nothing without a box stands above 0.5 m.
+  The roofs are drawn sloped over stepped boxes (`gable`); for shots the drawn triangles count, as on the other maps.
+- The helicopter is never solid. It flies by the seconds that are left, hovers over the pad and comes down only at the very end; if the commander dies it turns away.
+- The commander wears `iron` (`shared/skins.js`), which is in no fighter's list, so no player can choose it; his gold shoulder boards: `rankBoards` in `characterModels.js`.
+- After a change of the boxes: `node tools/bake_map_light.mjs deadfront`. After a change of boxes or look: `node tools/bake_shots.mjs deadfront`, then
+  `node tools/check_shots.mjs deadfront` (both with `FIRELINE_TEST_MAPS=1`): 0.3 % of shots end in the air. The order's pictures: `node tools/order_pictures.mjs`.
+- Frame time (Intel UHD 620, 1920x1080 page, five enemies there, no limit of 60, the game's own resolution control on), field / street / base in ms: Low 18 / 15 / 12,
+  Medium 16 / 15 / 12, High 15 / 16 / 15, Ultra 19 / 18 / 15; one frame in twenty takes 25 to 58. Loading 34 s with nothing kept by the browser, the port 28 s.
 
 ### Abandoned Port, the second map (open since 2026-12-24)
 
@@ -1154,7 +1170,7 @@ routes (agreed 2026-12-24); 2. the big things in their real shape (done); 3. wea
   and puddles by it. `debris(P)`: fallen roof sheets, boards, torn plates, ropes. `scatter(root)`: holes, oil, rubble, weeds (real blades, no
   picture), tags and creepers. Nothing of it is solid or above 0.5 m; stones and weeds shrink to nothing over the last 12 m before 38 and 42 m and are left out beyond (`far()`).
   Holes and oil come from `ground_marks.js`, shared with the factory's `decay.js`.
-- Light: `public/models/port/daylight.png`, made by `node tools/bake_port_light.mjs`: run it after a change of the boxes or of the roof.
+- Light: `public/models/port/daylight.png`, made by `node tools/bake_map_light.mjs port`: run it after a change of the boxes or of the roof.
 - Shared with the factory: `prop_kit.js` (loading and placing prop models), `dayMap()` in `daylight.js`, `joints: false` in `groundLayers`.
 - Pictures used are the factory's (ground photos copied out of `ground.glb` into `public/models/port/`); nothing new was downloaded.
 - Frame time (2026-12-24), real page with bots at 1440x900, Intel UHD 620, no limit of 60, average over the places in ms, port / factory: Low 14 / 22,

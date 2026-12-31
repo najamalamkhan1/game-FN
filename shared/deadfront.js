@@ -1,4 +1,4 @@
-// Dead Front, the map of the mission "Iron Commander" (docs/iron-commander-plan.md): first draft in plain boxes.
+// Dead Front, the map of the mission "Iron Commander" (docs/iron-commander-plan.md): what is solid. How it looks: public/js/deadfrontWorld.js.
 // Boxes: [x0, y0, z0, x1, y1, z1, type], metres, street = 0. The strip is 200 x 120 m; the player comes from the west (x = -95):
 // open field (-88..-42), village (-42..24), wall with three ways through (x = 26), base with the bunker (28..76), helipad (78..97).
 // The places the mission uses are in PLACES, below. Bots walk at street level: every place but the sniper's stand is there.
@@ -6,10 +6,19 @@ export const MAP_HALF = 100, PLATFORM = 0, WIDE = 60; // WIDE: half the strip's 
 export const MAP_BOXES = [];
 const add = (x0, z0, x1, z1, h, type, y = 0) => MAP_BOXES.push([x0, y, z0, x1, y + h, z1, type]);
 const at = (x, z, w, d, h, type, y) => add(x - w / 2, z - d / 2, x + w / 2, z + d / 2, h, type, y); // by its middle
+// a pitched roof in four steps, over the ceiling, where nobody comes: for shots until the drawn roof takes their place (surface.js), and for who sees whom.
+// Its ridge runs along the longer side; roofRise: how high it stands over the ceiling
+export const roofRise = (x0, z0, x1, z1) => Math.min(4.6, Math.min(x1 - x0, z1 - z0) * 0.32), ridgeAlongX = (x0, z0, x1, z1) => x1 - x0 > z1 - z0;
+function gable(x0, z0, x1, z1, h) {
+  const H = roofRise(x0, z0, x1, z1) / 4, alongX = ridgeAlongX(x0, z0, x1, z1), half = (alongX ? z1 - z0 : x1 - x0) / 2;
+  return [0, 1, 2, 3].map((k) => { const d = half * (k + 0.5) / 4, s = alongX ? [x0, z0 + d, x1, z1 - d, H] : [x0 + d, z0, x1 - d, z1, H]; s.y = h + 0.3 + k * H; return s; });
+}
+export const HOUSES = []; // every room as it was asked for, for what is drawn: { box, h, type, doors, windows, roof }
 // walls around a room; doors: [side n|s|w|e, where it begins, its width, its height] with a lintel above; windows the same with a sill of 1.05 m
-function house(x0, z0, x1, z1, h, type, doors = [], windows = [], roof = true) {
+function house(x0, z0, x1, z1, h, type, doors = [], windows = [], roof = type === 'bunker' ? 'bunker' : 'planks') {
   const T = 0.35;
   doors = doors.map(([s, p, w, t]) => (w < 2.9 ? [s, Math.round(p) - 0.5, 2, t] : [s, p, w, t])); // bots walk on a grid of 1 m: two metres from a half on let them through
+  HOUSES.push({ box: [x0, z0, x1, z1], h, type, doors, windows, roof });
   for (const side of 'nswe') {
     const along = side === 'n' || side === 's', a = along ? x0 : z0 + T, b = along ? x1 : z1 - T;
     const wall = (p, q, y0, y1) => { if (q - p < 0.01 || y1 - y0 < 0.01) return; if (along) { const z = side === 'n' ? z0 : z1 - T; add(p, z, q, z + T, y1 - y0, type, y0); } else { const x = side === 'w' ? x0 : x1 - T; add(x, p, x + T, q, y1 - y0, type, y0); } };
@@ -18,15 +27,17 @@ function house(x0, z0, x1, z1, h, type, doors = [], windows = [], roof = true) {
     for (const [, p, w, top, sill] of holes) { wall(from, p, 0, h); wall(p, p + w, 0, sill); wall(p, p + w, top, h); from = p + w; }
     wall(from, b, 0, h);
   }
-  if (roof) add(x0, z0, x1, z1, 0.3, 'roof', h);
+  if (roof) add(x0, z0, x1, z1, 0.3, roof, h);
+  if (roof && /^house/.test(type)) for (const s of gable(x0, z0, x1, z1, h)) add(...s, 'gable', s.y);
 }
 const sand = (x, z, w, d, h = 1.12) => at(x, z, w, d, h, 'sand'), mound = (x, z, w, d, h = 1.1) => at(x, z, w, d, h, 'mound');
 const tank = (x, z, turned) => { const [w, d] = turned ? [3.4, 6.6] : [6.6, 3.4]; at(x, z, w, d, 1.5, 'wreck'); at(x + (turned ? 0 : -0.5), z + (turned ? -0.5 : 0), 2.8, 2.6, 0.9, 'wreck', 1.5); };
 const truck = (x, z, turned) => { const [w, d] = turned ? [2.5, 6.5] : [6.5, 2.5]; at(x, z, w, d, 2.7, 'truck'); };
 
 // ---------- edges ----------
-add(-100, -WIDE - 1, 100, -WIDE, 6, 'boundary'); add(-100, WIDE, 100, WIDE + 1, 6, 'boundary');
-add(-100, -WIDE, -99, WIDE, 6, 'boundary'); add(99, -WIDE, 100, WIDE, 6, 'boundary');
+// a bank of earth round field and village, a wall round the base
+for (const [a, b, t] of [[-100, 26.5, 'boundary_earth'], [26.5, 100, 'boundary']]) { add(a, -WIDE - 1, b, -WIDE, 6, t); add(a, WIDE, b, WIDE + 1, 6, t); }
+add(-100, -WIDE, -99, WIDE, 6, 'boundary_earth'); add(99, -WIDE, 100, WIDE, 6, 'boundary');
 
 // ---------- the start: the last own trench, sandbags with three ways out, high enough that the sniper does not see in ----------
 for (const [z, d] of [[-9, 14], [9, 14], [-32, 20], [32, 20]]) sand(-88, z, 1, d, 2.3);
@@ -43,9 +54,9 @@ for (const [a, b] of [[-84, -77], [-74, -66], [-63, -56], [-53, -45]]) add(a, -2
 house(-40, -20, -29, -8, 3.2, 'house_a', [['w', -16, 1.6, 2.3], ['s', -34, 1.6, 2.3]], [['s', -38.6, 1.6], ['e', -15, 1.8]]);
 house(-40, 8, -28, 19, 3.2, 'house_b', [['n', -36, 1.6, 2.3], ['e', 14, 1.6, 2.3]], [['w', 12, 1.8], ['n', -32, 1.8]]);
 house(-23, 10, -11, 24, 3.2, 'house_a', [['n', -18, 1.6, 2.3], ['s', -15, 1.6, 2.3]], [['w', 15, 1.8], ['e', 14, 1.8]]);
-house(-4, 9, 10, 21, 3.2, 'house_b', [['n', 1, 1.6, 2.3], ['s', 5, 1.6, 2.3]], [['n', 6, 1.8], ['e', 14, 1.8]]);            // the radio room: the map lies here; a guard in front, a back door
+house(-4, 9, 10, 21, 3.2, 'house_b', [['n', 1, 1.6, 2.3], ['s', 5, 1.6, 2.3]], [['n', 6, 1.8], ['e', 14, 1.8]]); at(1, 20.15, 2.2, 0.9, 0.8, 'table'); // the radio room: the map lies here; a guard in front, a back door
 house(-38, 32, -24, 46, 3.2, 'house_b', [['e', 37, 1.6, 2.3], ['n', -34, 1.6, 2.3]], [['w', 38, 1.8], ['s', -32, 1.8]]);
-house(-14, 34, 2, 47, 3.2, 'house_a', [['w', 39, 1.6, 2.3], ['n', -4, 1.6, 2.3]], [['e', 39, 1.8], ['n', -11, 1.8]], false);  // its roof is gone
+house(-14, 34, 2, 47, 3.2, 'house_a', [['w', 39, 1.6, 2.3], ['n', -4, 1.6, 2.3]], [['e', 39, 1.8], ['n', -11, 1.8]], '');  // its roof is gone
 house(-2, -21, 11, -9, 3.2, 'house_a', [['s', 3, 1.6, 2.3], ['w', -17, 1.6, 2.3]], [['s', 7.4, 1.8], ['e', -16, 1.8]]);
 house(-25, -52, -5, -30, 7, 'house_b', [['s', -16.5, 3, 3.2], ['w', -36, 1.6, 2.3], ['e', -46, 1.6, 2.3]], [['w', -46, 1.8], ['e', -39, 1.8]]);  // the church
 at(-15, -48.6, 3, 1.4, 1.1, 'crate'); for (const z of [-44, -40.5, -37]) for (const x of [-19.5, -10.5]) at(x, z, 5, 0.6, 0.9, 'planks');

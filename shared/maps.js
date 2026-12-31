@@ -9,14 +9,14 @@ import { surface } from './surface.js';
 export const MAPS = {
   factory: { name: 'Abandoned Factory', open: true, load: () => import('./map.js'), shots: () => import('./shots/factory.js') },
   port: { name: 'Abandoned Port', open: true, load: () => import('./port.js'), shots: () => import('./shots/port.js') }, // README, "Abandoned Port"
-  deadfront: { name: 'Dead Front', open: false, mission: 'iron', load: () => import('./deadfront.js') }, // played as a mission only (server/mission.js)
+  deadfront: { name: 'Dead Front', open: false, mission: 'iron', load: () => import('./deadfront.js'), shots: () => import('./shots/deadfront.js') }, // played as a mission only (server/mission.js)
   harbor: { name: 'Harbor Yard', open: false, load: () => import('./harbor.js') }, // the first draft of 2026, plain boxes: for tests
 };
 export const FIRST_MAP = 'factory';
 export const isMap = (id) => typeof id === 'string' && Object.hasOwn(MAPS, id);
 
 // boxes that what is drawn does not fill: a shot meets what is drawn instead. sumOf: shots made from other boxes than today's are not used
-export const COARSE = (b) => /^(proxy|truck_|wreck|barrier|bin|crate|shelf|fence|fallen|cont_|boundary|drum)/.test(b[6]);
+export const COARSE = (b) => /^(proxy|truck|mound|rubble|gable|wreck|barrier|bin|crate|shelf|fence|fallen|cont_|boundary|drum)/.test(b[6]);
 export const sumOf = (boxes) => boxes.reduce((s, b) => { for (let i = 0; i < 6; i++) s = (s * 31 + Math.round(b[i] * 100)) | 0; return s; }, boxes.length);
 
 const loaded = new Map();

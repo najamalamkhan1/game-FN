@@ -236,3 +236,30 @@ export function playUi() {
   if (!ctx) return;
   tone(out(0.2), { f0: 700, f1: 900, dur: 0.06, type: 'triangle', vol: 0.4 });
 }
+
+// ---------- a mission's war around the player: wind, guns far off, the alarm, the helicopter, the radio in its room ----------
+const pannedLoop = () => { const g = ctx.createGain(), p = ctx.createStereoPanner(); g.gain.value = 0; g.connect(p); p.connect(master); return { g, p }; };
+const hiss = (dest, type, freq, q, vol) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(dest); s.start(); return { s, g, f }; };
+const swing = (param, hz, depth, type = 'sine') => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = hz; g.gain.value = depth; o.connect(g); g.connect(param); o.start(); return o; };
+let war = null;
+export function startWar() {
+  if (!ctx || war) return; const all = [], wind = pannedLoop(), heli = pannedLoop(), siren = pannedLoop(), radio = pannedLoop();
+  const w = hiss(wind.g, 'bandpass', 320, 0.6, 1); all.push(w.s, swing(w.f.frequency, 0.07, 140), swing(w.g.gain, 0.11, 0.4));
+  // rotor: every blade that passes is a beat of low air; the turbine whistles over it
+  const beat = hiss(heli.g, 'lowpass', 190, 1.2, 1.1), swish = hiss(heli.g, 'bandpass', 900, 0.8, 0.22), whine = ctx.createOscillator(), wg = ctx.createGain(); whine.type = 'triangle'; whine.frequency.value = 1240; wg.gain.value = 0.025; whine.connect(wg); wg.connect(heli.g); whine.start();
+  all.push(beat.s, swish.s, whine, swing(beat.g.gain, 11.5, 1.1, 'sawtooth'), swing(swish.g.gain, 11.5, 0.2, 'sawtooth'));
+  const horn = ctx.createOscillator(), hf = ctx.createBiquadFilter(); horn.type = 'sawtooth'; horn.frequency.value = 520; hf.type = 'lowpass'; hf.frequency.value = 1500; horn.connect(hf); hf.connect(siren.g); horn.start(); all.push(horn, swing(horn.frequency, 0.22, 170));
+  const cr = hiss(radio.g, 'bandpass', 1900, 2.5, 0.5); all.push(cr.s, swing(cr.g.gain, 3.1, 0.3, 'square'), swing(cr.f.frequency, 0.6, 500));
+  war = { all, wind, heli, siren, radio, gun: ctx.currentTime + 4, on: null };
+}
+export function stopWar() { if (!war) return; for (const k of ['wind', 'heli', 'siren', 'radio']) { war[k].g.gain.cancelScheduledValues(0); war[k].g.disconnect(); war[k].p.disconnect(); } for (const s of war.all) s.stop(); war = null; }
+// heli, siren, radio: null (silent) or { d: metres, pan }
+export function warAround({ heli, siren, radio }) {
+  if (!war) return; const t = ctx.currentTime, set = (k, v, pan = 0) => { war[k].g.gain.setTargetAtTime(v, t, 0.25); war[k].p.pan.setTargetAtTime(pan, t, 0.1); };
+  set('wind', 0.055); set('heli', heli ? 0.75 / (1 + (heli.d / 22) ** 1.6) : 0, heli?.pan);
+  if (siren && !war.on) war.on = t; if (!siren) war.on = null; set('siren', siren && t - war.on < 24 ? 0.1 / (1 + siren.d / 45) : 0, siren?.pan); // it howls for a while, then everybody knows
+  set('radio', radio && radio.d < 14 ? 0.07 * (1 - radio.d / 14) ** 2 : 0, radio?.pan);
+  if (t > war.gun) { war.gun = t + 5 + Math.random() * 16; const o = out(0.05 + Math.random() * 0.07, Math.random() * 1.4 - 0.7), n = 1 + Math.floor(Math.random() * 3); for (let k = 0; k < n; k++) { const delay = k * (0.35 + Math.random() * 0.5); tone(o, { f0: 62, f1: 26, dur: 1.1, vol: 1, delay }); noise(o, { dur: 1.7, freq: 130, attack: 0.05, vol: 1.2, delay }); } } // artillery behind the hills
+}
+export function playSnip() { if (!ctx) return; const o = out(0.4); noise(o, { dur: 0.05, freq: 3200, type: 'bandpass', q: 3, vol: 1 }); noise(o, { dur: 0.25, freq: 5200, type: 'highpass', vol: 0.35, delay: 0.05 }); tone(o, { f0: 190, f1: 60, dur: 0.35, type: 'square', vol: 0.14, delay: 0.06 }); }
+export function playPaper() { if (!ctx) return; const o = out(0.3); for (const delay of [0, 0.09, 0.2]) noise(o, { dur: 0.11, freq: 2600 + Math.random() * 1500, type: 'bandpass', q: 0.7, attack: 0.02, vol: 0.5, delay }); }

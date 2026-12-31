@@ -15,7 +15,7 @@ export function surfaceAt(x, y, z) {
   const on = (list, m) => list.find((b) => x > b[0] - m && x < b[3] + m && y > b[1] - m && y < b[4] + m && z > b[2] - m && z < b[5] + m);
   const b = on(MAP.shots, .03) || on(MAP.boxes, .03) || on(MAP.boxes, .15); // (things are drawn a little beside the box that stops a player)
   if (b)
-    return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : b[6] === 'crate' ? 'wood' : b[6] === 'paving' ? 'ground' : 'concrete';
+    return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : /^(crate|planks|table)/.test(b[6]) ? 'wood' : /^(paving|sand|mound|boundary_earth)/.test(b[6]) ? 'ground' : 'concrete';
   return 'ground';
 }
 

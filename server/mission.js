@@ -72,7 +72,7 @@ export class MissionRoom extends Room {
   // ---------- who is there ----------
   enter(c) {
     const b = this.newPlayer({ id: 'm' + c.role[0] + Math.random().toString(36).slice(2, 8), name: { commander: 'Iron Commander', elite: 'Bodyguard', sniper: 'Sniper', patrol: 'Patrol', guard: 'Guard' }[c.role], bot: true });
-    Object.assign(b, { team: 'B', cast: c, primary: c.w, weapon: c.w, mags: { [c.w]: WEAPONS[c.w].mag, pistol: WEAPONS.pistol.mag }, skin: 'default', hp: c.hp, alive: true, spawnedAt: 0, lastDamage: Infinity, frags: c.role === 'elite' ? 1 : 0, smokes: 0 });
+    Object.assign(b, { team: 'B', cast: c, primary: c.w, weapon: c.w, mags: { [c.w]: WEAPONS[c.w].mag, pistol: WEAPONS.pistol.mag }, skin: c.role === 'commander' ? 'iron' : 'default', hp: c.hp, alive: true, spawnedAt: 0, lastDamage: Infinity, frags: c.role === 'elite' ? 1 : 0, smokes: 0 });
     b.body = makeBody(c.at[0], c.y || 0, c.at[1]); b.yaw = b.ai.aimYaw = c.yaw ?? Math.random() * 6.28;
     Object.assign(b.ai, { mind: CALM, doubt: 0, leg: 0, home: c.at, look: b.yaw, lookAt: 0, still: c.role === 'sniper', miss: this.level.miss, slow: c.role === 'sniper' ? 1.2 : this.level.slow });
     this.players.set(b.id, b); c.body = b; this.rosterDirty = true;
@@ -208,7 +208,7 @@ export class MissionRoom extends Room {
   }
   tell(me, t) {
     const P = this.map.places, boss = this.boss(), at = this.stage === 'radio' ? P.radio : this.stage === 'out' ? P.out : boss ? [Math.round(boss.body.x), Math.round(boss.body.z)] : this.spot.at;
-    const m = { t: 'mission', stage: this.stage, fled: this.fled, at, alarm: this.alarm && !this.helped ? P.alarm : null, lives: this.lives, use: this.use, held: this.use ? Math.round(this.held / USE[this.use] * 20) / 20 : 0, left: this.until ? Math.ceil(this.until - t) : null, time: Math.floor(t - this.began), boss: boss?.alive && boss.ai.mind === FIGHTS ? Math.round(boss.hp / this.level.hp * 100) : null };
+    const m = { t: 'mission', stage: this.stage, fled: this.fled, at, alarm: this.alarm && !this.helped ? P.alarm : null, lives: this.lives, use: this.use, held: this.use ? Math.round(this.held / USE[this.use] * 20) / 20 : 0, left: this.until ? Math.ceil(this.until - t) : null, time: Math.floor(t - this.began), siren: this.helped, boss: boss?.alive && boss.ai.mind === FIGHTS ? Math.round(boss.hp / this.level.hp * 100) : null };
     const s = JSON.stringify(m); if (s !== this.told) { this.told = s; this.broadcast(m); }
     const minds = {}; for (const q of this.players.values()) if (q.bot && q.alive && (q.ai.mind || q.ai.doubt > 0.05)) minds[q.id] = q.ai.mind === FIGHTS ? 2 : Math.round(Math.min(0.99, Math.max(q.ai.doubt, q.ai.mind ? 0.5 : 0)) * 10) / 10;
     const k = JSON.stringify(minds); if (k !== this.minded) { this.minded = k; this.broadcast({ t: 'minds', m: minds }); }

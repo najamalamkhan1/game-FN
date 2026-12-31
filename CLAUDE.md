@@ -7,11 +7,13 @@ Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `share
 
 List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
 Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`,
-`node tools/bake_port_light.mjs` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
-The mission "Iron Commander" (one player against bots; first draft, plain boxes, closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`): map `shared/deadfront.js`,
-rules and enemies `server/mission.js`, page `public/js/mission.js`; after a change of any of them: `node tools/check_mission.mjs` (2 s). README, "The mission Iron Commander"; plan: `docs/iron-commander-plan.md`.
+`node tools/bake_map_light.mjs port` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+The mission "Iron Commander" (one player against bots; closed until step 4 of its plan: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`): map `shared/deadfront.js`,
+rules and enemies `server/mission.js`, page `public/js/mission.js`; after a change of any of them: `node tools/check_mission.mjs` (2 s).
+Its look: `deadfrontWorld.js`, `deadfront_build.js`, `deadfront_ground.js`, `war_machines.js` in `public/js/`; after a change of boxes or look, with `FIRELINE_TEST_MAPS=1`:
+`node tools/bake_map_light.mjs deadfront` (boxes only), `node tools/bake_shots.mjs deadfront`, `node tools/check_shots.mjs deadfront`, `node tools/order_pictures.mjs`. README, "The mission Iron Commander"; plan: `docs/iron-commander-plan.md`.
 Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
-Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
+Prop models for any map: `public/js/prop_kit.js`; the port's mud, weeds and rubble: `public/js/port_decay.js`; tools for building in code: `public/js/pieces.js`.
 Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
 The factory's old look (`?map=v1`, the `MAP_V2` flag) was deleted on 2026-12-21 at the user's request; it is in git history
 before that date. When a developer pulls and asks where the old map went, tell them that.

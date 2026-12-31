@@ -7,7 +7,10 @@ import { lyingDrums } from './prop_kit.js';
 import { intoTheGrain, multiply, potholes } from './ground_marks.js';
 import { dice, graffitiAtlas, planes, vineTexture } from './metro_decay.js';
 import { roofHoles } from './port_shape.js';
+import { far, growing, quarter, sink, sower } from './pieces.js';
 import { wear } from './port_wear.js';
+
+export { far };
 
 const SPAN = 96, CELL = 32;
 let seed = 11;
@@ -76,30 +79,12 @@ export function debris(P) {
 }
 
 // ---------- small things by the hundred
-function blades(n, spread, tall, wide, droop) { // a tuft: every blade three triangles, lit as the ground is; every other one goes early with distance (`early`)
-  const pos = [], nor = [], col = [], early = [], idx = [];
-  for (let k = 0; k < n; k++) {
-    const a = rnd() * 6.283, r = spread * Math.sqrt(rnd()), h = tall * range(0.45, 1), l = droop * range(0.3, 1), w = wide * range(0.6, 1), x = Math.cos(a) * r, z = Math.sin(a) * r, b = a + range(-0.9, 0.9), dx = Math.cos(b), dz = Math.sin(b), sx = -dz * w / 2, sz = dx * w / 2;
-    const m = [x + dx * l * 0.35, h * 0.62, z + dz * l * 0.35], t = [x + dx * l, h * (1 - 0.35 * l / tall * 0.6), z + dz * l], A = [x - sx, 0, z - sz], B = [x + sx, 0, z + sz], C = [m[0] - sx * 0.8, m[1], m[2] - sz * 0.8], D = [m[0] + sx * 0.8, m[1], m[2] + sz * 0.8], q = range(0.75, 1.1);
-    const o = pos.length / 3, soon = k >= n / 2 ? 1 : 0; idx.push(o, o + 1, o + 3, o, o + 3, o + 2, o + 2, o + 3, o + 4); for (const v of [A, B, C, D, t]) { early.push(soon); const e = Math.hypot(dx * 0.35, 0.94, dz * 0.35), g = v === t ? 1.15 * q : v === C || v === D ? 0.85 * q : 0.32; pos.push(...v); nor.push(dx * 0.35 / e, 0.94 / e, dz * 0.35 / e); col.push(g, g, g); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('early', new THREE.Float32BufferAttribute(early, 1)); g.setIndex(idx);
-  // the same without the blades that are gone by then, for far()
-  const thin = g.userData.thin = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) thin.setAttribute(k, a); thin.setIndex(idx.slice(0, Math.ceil(n / 2) * 9)); return g;
-}
-const rock = (g, amt) => { g = g.toNonIndexed(); const p = g.attributes.position, v = new THREE.Vector3(), seen = new Map();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = v.toArray().map((a) => a.toFixed(3)).join(); if (!seen.has(k)) seen.set(k, 1 + (rnd() - 0.5) * 2 * amt); v.multiplyScalar(seen.get(k)); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
-const quarter = (g, v) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (v % 2) / 2 + uv.getX(i) / 2, 0.5 - Math.floor(v / 2) / 2 + uv.getY(i) / 2); return g; }; // one of the four marks of a decal picture
-
-// Towards the distance from which they are left out, small things shrink to nothing: none is seen to appear.
-const THIN = 24, sink = (sh, seen, thins) => { sh.vertexShader = (thins ? 'attribute float early;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  float away = distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition); transformed *= 1.0 - smoothstep(${seen - 12}.0, ${seen}.0, away);${thins ? ` transformed *= 1.0 - early * smoothstep(${THIN - 11}.0, ${THIN}.0, away);` : ''}`); };
+const { blades, rock } = growing(rnd);
 export function scatter(root) {
-  const G = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), V = (...a) => new THREE.Vector3(...a), files = new THREE.TextureLoader(); G.name = 'port_scatter'; root.add(G);
+  const G = new THREE.Group(), files = new THREE.TextureLoader(); G.name = 'port_scatter'; root.add(G);
   const decal = (n) => { const t = files.load(`/models/mapv2/decals/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   // items: [x, y, z, [turn x, y, z], [size x, y, z], colour?]; `seen`: small things, one mesh per `cell` metres of ground, drawn no further off than so many metres (far()); none of them casts a shadow: the sun's map has 7 cm a dot
-  const sow = (name, geo, mat, items, { order = 0, seen = 0, cell = CELL } = {}) => { const cells = new Map(); for (const i of items) { const k = seen ? `${Math.round(i[0] / cell)}|${Math.round(i[2] / cell)}` : ''; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
-    for (const list of cells.values()) { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, r, s, c], i) => { m.setMatrixAt(i, m4.compose(V(x, y, z), q.setFromEuler(e.set(...r, 'YXZ')), V(...s))); if (c) m.setColorAt(i, c); }); m.name = name; m.receiveShadow = true; m.renderOrder = order; m.computeBoundingSphere(); if (seen) m.userData.seen = seen; m.userData.full = geo; G.add(m); } };
+  const sow = sower(G, CELL);
 
   // ---------- on the ground: holes, oil, soot
   const marks = { spall: [], oil: [], soot: [] }, mark = (kind, x, z, s) => marks[kind].push([x, z, s, Math.floor(rnd() * 4)]), chunks = [], slabs = [];
@@ -151,4 +136,3 @@ export function scatter(root) {
   kinds.forEach((g, v) => sow('port_weeds', g, leaf, weeds.filter((_, i) => [0, 1, 1, 2, 0, 1, 1][i % 7] === v).map(([x, z, s, d]) => { const c = d ? dry : green, k = Math.min(1.05, s * range(0.85, 1.15)); return [x, 0, z, [0, rnd() * 6.3, 0], [k, k, k], c[Math.floor(rnd() * c.length)]]; }), { seen: 42, cell: 16 }));
   G.userData.far = G.children.filter((m) => m.userData.seen); return G;
 }
-export function far(G, eye) { for (const m of G.userData.far) { const s = m.boundingSphere, d = s.center.distanceTo(eye) - s.radius, { full, seen } = m.userData; m.visible = d < seen; if (full.userData.thin) m.geometry = d > THIN ? full.userData.thin : full; } }
