@@ -1,0 +1,56 @@
+// The page's side of a mission (server/mission.js): what to do now and where, how long, who suspects something, and how it ended.
+import * as THREE from 'three';
+
+const REASONS = { lives: 'You have no lives left', escaped: 'The commander got away by helicopter', late: 'You did not get out in time' };
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export function createMission({ $, send, camera, G }) {
+  const box = document.createElement('div'); box.id = 'mission'; box.className = 'hidden';
+  box.innerHTML = '<div class="mi-top"><b></b><span></span></div><div class="mi-boss hidden"><span>Iron Commander</span><i><u></u></i></div><div class="mi-use hidden"><kbd>E</kbd><span></span><i><u></u></i></div><div class="mi-at"><i></i><b class="num"></b></div>';
+  $('hud').prepend(box);
+  const q = (s) => box.querySelector(s), marks = new Map(), v = new THREE.Vector3();
+  let now = null, minds = {}, using = false, drawn = '';
+  const task = (m) => (m.stage === 'radio' ? ['Find out where the commander is', 'The map is in the radio room, in the village. Crouch: they see and hear you less']
+    : m.stage === 'out' ? ['He is dead. Get out', 'More of them are coming'] : m.fled ? ['He is running for the helicopter', 'Stop him before it takes off'] : ['Kill the Iron Commander', m.alarm ? 'You can cut the alarm first: then nobody comes to help him' : 'His guards are close to him']);
+  // from the world to the page; off the picture: at its edge, on the side to turn to
+  const place = (el, x, y, z, edge) => {
+    v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -0.1; if (behind && !edge) return el.style.display = 'none';
+    v.applyMatrix4(camera.projectionMatrix); let px = behind ? -v.x : v.x, py = behind ? -v.y : v.y;
+    if (edge) { const k = Math.max(Math.abs(px) / 0.9, Math.abs(py) / 0.72, behind ? 1e-3 : 0); if (behind || k > 1) { px /= k; py /= k; } } else if (Math.abs(px) > 1.05 || Math.abs(py) > 1.05) return el.style.display = 'none';
+    el.style.display = ''; el.style.transform = `translate(${((px + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - py) / 2 * innerHeight).toFixed(1)}px)`;
+  };
+  const clear = () => { for (const el of marks.values()) el.remove(); marks.clear(); minds = {}; now = null; drawn = ''; using = false; box.classList.add('hidden'); document.body.classList.remove('mission'); };
+  return {
+    clear,
+    on(m) { if (m.t === 'mission') { now = m; box.classList.remove('hidden'); document.body.classList.add('mission'); } else minds = m.m; },
+    key(down) { if (using !== down) send({ t: 'use', on: using = down }); },
+    update() {
+      if (!now) return;
+      const [head, tip] = task(now), at = now.use === 'alarm' ? now.alarm : now.at;
+      const s = JSON.stringify([now, G.alive]); if (s !== drawn) {
+        drawn = s; q('.mi-top b').textContent = head; q('.mi-top span').textContent = tip;
+        $('timer').textContent = now.left === null ? clock(now.time) : clock(now.left); $('timer').classList.toggle('hurry', now.left !== null);
+        $('roomBadge').textContent = `${now.lives} ${now.lives === 1 ? 'life' : 'lives'} left`;
+        q('.mi-boss').classList.toggle('hidden', now.boss === null); if (now.boss !== null) q('.mi-boss u').style.width = now.boss + '%';
+        q('.mi-use').classList.toggle('hidden', !now.use || !G.alive); if (now.use) { q('.mi-use span').textContent = now.use === 'radio' ? 'Hold to take the map' : 'Hold to cut the alarm'; q('.mi-use u').style.width = now.held * 100 + '%'; }
+      }
+      place(q('.mi-at'), at[0], now.stage === 'commander' && at !== now.alarm ? 3.2 : 1.7, at[1], true); q('.mi-at b').textContent = Math.round(Math.hypot(at[0] - camera.position.x, at[1] - camera.position.z)) + ' m';
+      // ? he wonders, ! he fights; a sniper who takes aim gives a glint
+      for (const [id, el] of marks) if (!(id in minds) || !G.remotes.get(id)?.model.visible) { el.remove(); marks.delete(id); }
+      for (const [id, mind] of Object.entries(minds)) {
+        const r = G.remotes.get(id); if (!r || !r.model.visible) continue;
+        let el = marks.get(id); if (!el) { el = document.createElement('div'); el.className = 'mi-mind'; el.innerHTML = '<b>?</b><i></i>'; box.append(el); marks.set(id, el); }
+        const c = 'mi-mind' + (mind === 2 ? ' fights' : '') + (mind === 2 && r.buf.at(-1)?.weapon === 'sniper' ? ' glint' : ''); if (el.className !== c) { el.className = c; el.firstChild.textContent = mind === 2 ? '!' : '?'; }
+        el.style.setProperty('--doubt', mind === 2 ? 1 : mind); const p = r.model.position; place(el, p.x, p.y + 2.35, p.z, false);
+      }
+    },
+    // the last screen, after Victory or Defeat (main.js: decide)
+    why: (m) => (m.won ? 'The Iron Commander is dead, and you are out' : REASONS[m.why]),
+    results(m) {
+      const star = (on, text) => `<div class="mi-star${on ? ' on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7 7.5.6-5.7 5 1.8 7.4L12 18l-6.6 4 1.800-7.400-5.700-5L9 9z"/></svg><b>${text}</b></div>`;
+      return `<div class="wall"></div><h1 class="${m.won ? '' : 'lost'}">${m.won ? 'Mission complete' : 'Mission failed'}</h1><p class="mi-why">${this.why(m)}</p>
+        <div class="mi-stars">${star(m.stars[0], 'Commander dead, and out')}${star(m.stars[1], 'Within 10 minutes')}${star(m.stars[2], 'No life lost')}</div>
+        <div class="rail"><div class="end-me num"><div><b>${clock(m.time)}</b>time</div><div><b>${m.kills}</b>kills</div><div><b>${m.lost}</b>${m.lost === 1 ? 'life' : 'lives'} lost</div></div>`;
+    },
+  };
+}

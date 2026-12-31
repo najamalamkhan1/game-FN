@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { Room, allowance } from './room.js';
+import { MissionRoom } from './mission.js';
 import { MAPS, FIRST_MAP, isMap, loadMap } from '../shared/maps.js';
 import * as accounts from './accounts.js';
 import { createParties, MOVING } from './parties.js';
@@ -125,7 +126,7 @@ function leaveRoom(c) {
 
 // One address may have so many pages open. This computer itself is not counted: tests, or a proxy that does not say who is behind it.
 const PAGES = 20, open = new Map(); // address -> pages
-const LOBBY = new Set(['quick', 'create', 'joinCode', 'leave', 'partyCreate', 'partyJoin', 'partyLeave', 'partyKick']);
+const LOBBY = new Set(['quick', 'mission', 'create', 'joinCode', 'leave', 'partyCreate', 'partyJoin', 'partyLeave', 'partyKick']);
 
 wss.on('connection', (ws, req) => {
   const from = addressOf(req);
@@ -172,6 +173,13 @@ wss.on('connection', (ws, req) => {
       const team = teamWithSpace(room, size);
       enter(room, group, team === 'F' ? undefined : team); parties.going(c, room, team);
       return;
+    }
+    if (m.t === 'mission') { // one player against the garrison (server/mission.js)
+      const map = mapFor(c, m); if (!map?.places) return ws.send(NOT_OPEN);
+      if (c.party?.members.length > 1) return ws.send(JSON.stringify({ t: 'error', text: 'This mission is for one. Leave your party first.' }));
+      leaveRoom(c);
+      const room = new MissionRoom({ code: newCode(), map, hard: m.hard === true, toLobby }); rooms.set(room.code, room);
+      return enter(room, [c]);
     }
     if (m.t === 'look') return void (looks() && parties.look(c, m.w, typeof m.sk === 'string' ? m.sk : ''));
     if (m.t === 'partyCreate') return parties.create(c);

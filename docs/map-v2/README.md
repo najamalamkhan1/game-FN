@@ -1115,6 +1115,24 @@ A new map needs:
 - Still made for the factory alone: the tools in `tools/mapv2/`, and the sun's direction for the gun in hand (`SUN` in `gun_finish.js`).
 - The factory came out the same: bots' grid, 300 paths, 2000 shots and 60 walks equal to the last digit; loading takes as long as before.
 
+### The mission Iron Commander (2026-12-31, asked for by the user; first playable draft)
+
+One player goes in alone to kill a commander. Plan and what is still to come: `docs/iron-commander-plan.md`. Closed for players until it has its real
+look: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
+
+- **Map** `shared/deadfront.js`: 200 x 120 m, 295 plain boxes, drawn by `public/js/deadfrontWorld.js`. `PLACES` in it says where everything of the
+  mission is (radio room, alarm, the commander's three places with his guards, patrols, posts, sniper, exit). Doors are two grid squares wide for the bots.
+- **Rules** `server/mission.js`: `MissionRoom` is a match room (`room.js`) with its own spawning, bots' minds and course (`step`). Message
+  `{ t: 'mission', map, hard }` starts one, for one player only. Stages: radio -> commander -> out. `LEVELS` holds what Normal and Hard differ in.
+- **At most nine enemies** are in the world (`MOST`), so that no more than ten fighters are ever drawn; 19 exist, 28 with the help that comes. The nearest are there, calm ones
+  far away and out of sight are taken out and keep their health and place.
+- **What they notice** (`sight`, `noise`): a guard sees 45 m, a crouching player at 16 m; the sniper 85 and 30 m. Seen in full it takes half a second
+  close by, some seconds far off, so one can run from cover to cover. `?` he comes to look, `!` he fights and tells those within 22 m.
+  A shot is heard 32 m (pistol) to 90 m (sniper rifle) away, running steps 11 m, crouching ones not at all.
+- **Page** `public/js/mission.js`: what to do, marker, marks over heads, lives, last screen. `main.js` only hands it messages, the key E and each frame.
+- **Check** `node tools/check_mission.mjs` (2 s, a clock of its own): places, all stages for all three places, every way to win and lose, what they
+  notice. Somebody crouching along the north who never looks out for patrols gets to the map unseen about 10 times of 24, running never.
+
 ### Abandoned Port, the second map (open since 2026-12-24)
 
 `shared/port.js`, `public/js/portWorld.js`; `/?map=port`. Stages: 1. plain boxes to try the

@@ -8,6 +8,8 @@ Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `share
 List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
 Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`,
 `node tools/bake_port_light.mjs` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
+The mission "Iron Commander" (one player against bots; first draft, plain boxes, closed: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`): map `shared/deadfront.js`,
+rules and enemies `server/mission.js`, page `public/js/mission.js`; after a change of any of them: `node tools/check_mission.mjs` (2 s). README, "The mission Iron Commander"; plan: `docs/iron-commander-plan.md`.
 Parties across maps and reloads: `server/parties.js`; after a change there or in `server/index.js`: `node tools/check_party.mjs`.
 Prop models for any map: `public/js/prop_kit.js`; its mud, weeds and rubble: `public/js/port_decay.js`.
 Code every map shares (physics, rooms, bots, `main.js`, `effects.js`) never imports `shared/map.js`: that file is the factory's own.
@@ -80,7 +82,7 @@ NOT in the repo (CC0 textures, downloaded from polyhaven.com); see `docs/map-v2/
 - After a change of what players may do or send (`server/`, `shared/physics.js`, `shared/weapons.js`): `node tools/check_bad.mjs` (broken messages, cheats, floods, match rules, accounts; honest players must not be put back; 30 s).
 - After a change of collision, factory, hall or metro stairs: `node tools/mapv2/check_unseen.mjs` (nothing visible may be left out).
 - After a change of bots, the course of a match or who meets whom (`server/room.js`, `server/index.js`): `node tools/check_match.mjs` (45 s). The rules, the user's own: alone you play with bots; friends who come as a team never meet bots (the match waits for another team); the next match begins only when the players press Play again. A match that is decided shows Victory or Defeat for 5.5 s (`OUTCOME` in `main.js`) before the results.
-- `npm test` runs `check_match`, `check_bad`, `check_line`, `check_party`, `check_map port`, and `metro-test` and `test-district` (ways through the factory's metro and streets), one after the other (2 min).
+- `npm test` runs `check_match`, `check_bad`, `check_line`, `check_party`, `check_mission`, `check_map port`, and `metro-test` and `test-district` (ways through the factory's metro and streets), one after the other (2 min).
 - After a change of props or of how they are fitted to their boxes: `node tools/check_gaps.mjs factory` and `port` (air between a player and what is drawn; prints a table, no pass or fail).
 - Look at the result in the real game, and check the browser console for errors.
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './again.js'; // before whatever loads something
-import { MAP, WORLD, addressOf, choices, goToMap } from './maps.js';
+import { MAP, WORLD, MISSION, addressOf, choices, goToMap } from './maps.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
 import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
@@ -22,6 +22,7 @@ import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels
 import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
 import { setBand } from './armband.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
+import { createMission } from './mission.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 import { intro, introAway } from './intro.js';
@@ -278,10 +279,14 @@ function onMsg(m) {
     case 'chat': addChat(m.from, m.text, m.team); break;
     case 'toast': toast(m.text); break;
     case 'matchEnd': onMatchEnd(m); break;
-    case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting') toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
+    case 'mission': case 'minds': if (G.inGame) mission.on(m); break;
+    case 'missionEnd': stopPlaying(); decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m))); break;
+    case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting' && !m.room.mission) toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
     case 'ping': send({ t: 'pong', ts: m.ts }); break;
   }
 }
+
+const mission = createMission({ $, send, camera, G });
 
 // ---------------- entering / leaving ----------------
 function enterGame(room, you) {
@@ -291,7 +296,7 @@ function enterGame(room, you) {
   $('menuError').textContent = '';
   closeModals(); showcase.setActive(false); document.body.classList.remove('in-menu');
   $('matchEnd').classList.add('hidden');
-  $('modeLabel').textContent = `${room.mode === 'tdm' ? 'Team 5 v 5' : 'Free for all'}, ${MAP.name}`;
+  $('modeLabel').textContent = `${room.mission ? 'Mission' : room.mode === 'tdm' ? 'Team 5 v 5' : 'Free for all'}, ${MAP.name}`;
   $('pauseSet').append($('settingsPanel')); document.body.classList.remove('dead');
   setTimeout(readyPictures, 20e3);
   updateRoomBadge(); updatePauseMenu();
@@ -303,7 +308,7 @@ function enterGame(room, you) {
   if (room.isPrivate) toast(`Room ${room.code} is ready, press Esc to copy the invite link`, 5000);
 }
 function exitGame() {
-  G.inGame = false; G.alive = false; outcomeOver(); clearInterval(showReady.iv);
+  G.inGame = false; G.alive = false; mission.clear(); outcomeOver(); clearInterval(showReady.iv);
   for (const r of G.remotes.values()) scene.remove(r.model);
   G.remotes.clear();
   effects.syncSmokes([]); effects.syncNades([]); hurt.clear();
@@ -342,6 +347,7 @@ function onSnap(m) {
   for (const [id, r] of G.remotes) if (!seen.has(id)) { scene.remove(r.model); G.remotes.delete(id); }
   effects.syncNades(m.n);
   effects.syncSmokes(m.s);
+  if (G.room?.mission) return;
   // top bar
   $('timer').textContent = fmtTime(m.time);
   if (G.room && G.room.mode === 'tdm') showScore(G.team === 'B' ? m.score.B : m.score.A, G.team === 'B' ? m.score.A : m.score.B);
@@ -373,7 +379,7 @@ function refreshRemoteTag(r) {
   if (r.name === info.name && r.tag) return;
   if (r.tag) r.model.remove(r.tag);
   const enemy = isEnemy(info.team);
-  r.tag = makeNameSprite(info.name + (info.bot ? ' [BOT]' : ''), enemy ? '#ff6b63' : '#8fb8ff');
+  r.tag = makeNameSprite(info.name + (info.bot && !G.room?.mission ? ' [BOT]' : ''), enemy ? '#ff6b63' : '#8fb8ff');
   if (!enemy) { r.tag.material.depthTest = false; }
   r.model.add(r.tag);
   r.name = info.name;
@@ -859,7 +865,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (!G.inGame) return;
   if (NOLOCK && e.key === 'Escape' && !G.matchEnded) { if ($('pause').classList.contains('hidden')) showPause(); else $('pause').classList.add('hidden'); return; }
-  if (e.code === 'Tab') { e.preventDefault(); renderBoard($('board')); $('board').classList.remove('hidden'); return; }
+  if (e.code === 'Tab') { e.preventDefault(); if (G.room?.mission) return; renderBoard($('board')); $('board').classList.remove('hidden'); return; }
   if (e.code === 'Enter') { openChat(); e.preventDefault(); return; }
   if (G.matchEnded) return;
   if (e.code === 'KeyB') { if ($('loadout').classList.contains('hidden')) openLoadout(); else closeLoadout(); return; }
@@ -869,6 +875,7 @@ window.addEventListener('keydown', (e) => {
   if (!keys[e.code] && (e.code === 'ShiftLeft' || e.code === 'ShiftRight')) G.slideQueued = true;
   keys[e.code] = true;
   if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyE' && G.room?.mission) mission.key(true);
   if (e.code === 'KeyQ') switchTo(G.weapon === 'pistol' ? G.primary : 'pistol');
   if (e.code === 'Digit1') switchTo(G.primary);
   if (e.code === 'Digit2') switchTo('pistol');
@@ -878,6 +885,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
+  if (e.code === 'KeyE' && G.room?.mission) mission.key(false);
   if (e.code === 'Tab') $('board').classList.add('hidden');
 });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; G.firing = false; G.adsHeld = false; });
@@ -1029,7 +1037,7 @@ function updateGame(dt) {
   hurt.update(dt, G.alive ? G.hp : 100, camera.position.x, camera.position.z, G.yaw);
   // smoke veil if camera inside smoke
   $('smokeVeil').style.opacity = (effects.smokeAt(camera.position) * 0.85).toFixed(2);
-  updateHud();
+  updateHud(); mission.update();
 }
 
 let bobT = 0;
@@ -1209,20 +1217,23 @@ function readyPictures() { if (G.inGame) for (const w of PRIMARIES) new Image().
 
 // The match is decided: first the moment itself, for OUTCOME seconds, in the match that has stopped; then the results.
 const OUTCOME = 5.5;
+const stopPlaying = () => { G.matchEnded = true; G.firing = G.adsHeld = G.adsToggled = false; for (const k in keys) keys[k] = false; };
 function onMatchEnd(m) {
-  G.matchEnded = true; G.firing = G.adsHeld = G.adsToggled = false; for (const k in keys) keys[k] = false;
+  stopPlaying();
   const tdm = G.room.mode === 'tdm', mine = m.teamScore[G.team], theirs = m.teamScore[G.team === 'A' ? 'B' : 'A'];
   const how = m.winner === 'draw' ? 'draw' : m.winner === (tdm ? G.team : myId) ? 'win' : 'loss', by = m.roster.find((p) => p.id === m.winner);
   if (tdm) showScore(mine, theirs);
+  decide(how, tdm ? `<span class="us">${mine}</span><i></i><span class="them">${theirs}</span>` : '', m.why === 'left' ? 'The other side has left the match' : !tdm && how === 'loss' ? `${by ? by.name : 'Nobody'} wins with ${by ? by.k : 0} kills`
+    : m.why === 'time' ? (how === 'draw' ? 'Time is up, nobody is ahead' : 'Time is up') : how === 'win' ? `You reached ${tdm ? 60 : 30} kills first` : 'They reached 60 kills first', () => showResults(m, how));
+}
+function decide(how, score, why, then) {
   const el = $('outcome'), word = $('ocWord'), [us, them] = G.score || [1, 1];
   el.className = how; el.style.setProperty('--from', frontAt(us, them)); el.style.setProperty('--to', { win: 1, loss: 0, draw: .5 }[how]);
   word.textContent = how === 'draw' ? 'Draw' : how === 'win' ? 'Victory' : 'Defeat';
-  $('ocScore').innerHTML = tdm ? `<span class="us">${mine}</span><i></i><span class="them">${theirs}</span>` : '';
-  $('ocWhy').textContent = m.why === 'left' ? 'The other side has left the match' : !tdm && how === 'loss' ? `${by ? by.name : 'Nobody'} wins with ${by ? by.k : 0} kills`
-    : m.why === 'time' ? (how === 'draw' ? 'Time is up, nobody is ahead' : 'Time is up') : how === 'win' ? `You reached ${tdm ? 60 : 30} kills first` : 'They reached 60 kills first';
+  $('ocScore').innerHTML = score; $('ocWhy').textContent = why;
   document.body.classList.add('over'); document.body.classList.remove('dead'); $('loadout').classList.add('hidden'); $('death').classList.add('hidden'); $('pause').classList.add('hidden');
   if (how === 'win') A.playVictory(); else A.playDefeat();
-  clearTimeout(onMatchEnd.t); onMatchEnd.t = setTimeout(() => { showResults(m, how); el.classList.add('gone'); onMatchEnd.t = setTimeout(outcomeOver, 280); }, OUTCOME * 1000);
+  clearTimeout(onMatchEnd.t); onMatchEnd.t = setTimeout(() => { then(); el.classList.add('gone'); onMatchEnd.t = setTimeout(outcomeOver, 280); }, OUTCOME * 1000);
 }
 function outcomeOver() { clearTimeout(onMatchEnd.t); $('outcome').className = 'hidden'; document.body.classList.remove('over'); }
 function showResults(m, how) {
@@ -1244,9 +1255,14 @@ function showResults(m, how) {
     field = half('ours', [w, ...all.filter((p) => p !== w)].filter(Boolean), [[2, 88, 28], [-34, 74, 21], [40, 74, 21]]);
     if (place > 1) title += `<small style="display:block;margin-top:2rem;font-size:5rem;letter-spacing:0;line-height:1">You came ${place}${['th', 'st', 'nd', 'rd'][place] || 'th'} of ${all.length}</small>`;
   }
-  el.innerHTML = `${field}<h1 class="${how === 'loss' && tdm ? 'lost' : ''}">${title}</h1>${score}
-    <div class="rail"><div class="end-me num"><div><b>${me.k}</b>kills</div><div><b>${me.d}</b>deaths</div><div><b>${me.a}</b>assists</div><div><b>${me.s.toLocaleString('en')}</b>points</div></div>
-      <div class="end-more"><span class="hint"><kbd>Tab</kbd> Scoreboard</span><button id="endLeave" class="btn">Back to lobby</button></div></div>
+  showEnd(`${field}<h1 class="${how === 'loss' && tdm ? 'lost' : ''}">${title}</h1>${score}
+    <div class="rail"><div class="end-me num"><div><b>${me.k}</b>kills</div><div><b>${me.d}</b>deaths</div><div><b>${me.a}</b>assists</div><div><b>${me.s.toLocaleString('en')}</b>points</div></div>`, '<span class="hint"><kbd>Tab</kbd> Scoreboard</span>');
+}
+// the last screen: what it shows, then the way back to the lobby and the button to play on
+function showEnd(html, more = '') {
+  const el = $('matchEnd');
+  el.innerHTML = `${html}
+      <div class="end-more">${more}<button id="endLeave" class="btn">Back to lobby</button></div></div>
     <button id="endStay" class="play go"><b>Play again</b><span id="endSays" class="num">Starts when you are ready</span></button>`;
   $('endLeave').onclick = () => send({ t: 'leave' });
   $('endStay').onclick = () => { $('endStay').firstElementChild.textContent = 'Ready'; send({ t: 'again' }); lockPointer(); }; // (the mouse is caught again by this click)
@@ -1286,7 +1302,7 @@ function updatePauseMenu() {
   const isHost = G.room.isPrivate && G.host === myId;
   $('hostControls').classList.toggle('hidden', !isHost);
   $('inviteBox').classList.toggle('hidden', !G.room.isPrivate);
-  $('pTeam').classList.toggle('hidden', G.room.mode !== 'tdm');
+  $('pTeam').classList.toggle('hidden', G.room.mode !== 'tdm' || !!G.room.mission);
   $('roomCode').textContent = G.room.code;
   $('botNum').textContent = G.room.targetBots;
   $('openPublic').checked = !!G.room.openToPublic;
@@ -1339,11 +1355,13 @@ async function fetchMe() {
     $('onlineCount').textContent = s.online === 1 ? 'You are the only one online' : `${s.online} players online`;
   } catch { /* offline */ }
 }
-document.querySelectorAll('#modeSeg button').forEach((b) => {
+let hard = false; // a mission is played alone: how hard, instead of which mode
+if (MISSION) { const [a, b] = document.querySelectorAll('#modeSeg button'); a.textContent = 'Normal, 3 lives'; b.textContent = 'Hard, 1 life'; const pick = (h) => { hard = h; a.classList.toggle('on', !h); b.classList.toggle('on', h); }; a.onclick = () => pick(false); b.onclick = () => pick(true); pick(false); }
+else document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.mode === settings.mode);
   b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b)); A.initAudio(); A.playUi(); renderParty(); };
 });
-$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); send({ t: 'quick', map: MAP.id, mode: settings.mode }); };
+$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); send(MISSION ? { t: 'mission', map: MAP.id, hard } : { t: 'quick', map: MAP.id, mode: settings.mode }); };
 $('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', map: MAP.id, mode: settings.mode, bots: +$('botCount').value }); };
 $('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', map: MAP.id, code: c }); };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
@@ -1359,7 +1377,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !G.inGame) closeM
 
 // ---- fighter roster + 3D stage ----
 let places = []; // where the party stands on the page (menuShowcase.js)
-$('lobbyBg').onerror = () => $('lobbyBg').classList.add('hidden'); $('lobbyBg').src = `/images/lobby/${MAP.id}.webp`;
+$('lobbyBg').onerror = () => $('lobbyBg').classList.add('hidden'); if (WORLD.lobby) $('lobbyBg').src = `/images/lobby/${MAP.id}.webp`; else $('lobbyBg').classList.add('hidden');
 function showView(name) {
   $('menu').dataset.view = name; showcase.show(name); fitName();
   document.querySelectorAll('.m-top nav button').forEach((b) => { b.classList.toggle('on', b.dataset.view === name); b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false'); });
@@ -1456,6 +1474,7 @@ function renderParty() {
   const n = members.length, friends = n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''} against other players` : settings.mode === 'ffa' ? 'Everyone for themselves' : 'Two teams, first to 60 kills';
   if (mapLost) { /* the button says Reload */ } else if (!G.mapReady) playSays(Math.round(share * 100) + '%', 'Loading the map', true);
   else if (waiting) playSays('Wait', 'Your party leader starts the match', true);
+  else if (MISSION) playSays('Accept', 'Kill the Iron Commander. You go alone');
   else playSays('Play', settings.mode === 'ffa' && n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''}, everyone for themselves` : friends);
   if (G.wantCopy && p) { G.wantCopy = false; copyPartyLink(); }
 }

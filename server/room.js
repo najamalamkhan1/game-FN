@@ -179,10 +179,14 @@ export class Room {
   }
 
   // ---------- spawning ----------
-  spawn(p) {
+  startPlace(p) { // [x, z, yaw]
     const best = chooseSpawn(this, p, now()); // server/spawns.js
-    p.body = makeBody(best[0] + (Math.random() - 0.5), 0, best[1] + (Math.random() - 0.5));
-    p.yaw = this.fought ? lookFrom(this.map, best) : this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0);
+    return [best[0] + (Math.random() - 0.5), best[1] + (Math.random() - 0.5), this.fought ? lookFrom(this.map, best) : this.mode === 'ffa' ? Math.atan2(best[0], best[1]) : (best[1] < 0 ? Math.PI : 0)];
+  }
+  spawn(p) {
+    const best = this.startPlace(p);
+    p.body = makeBody(best[0], 0, best[1]);
+    p.yaw = best[2];
     p.pitch = 0;
     p.hp = PLAYER.maxHp; p.alive = true; p.spawnedAt = now(); p.lastDamage = 0;
     p.mags = { [p.primary]: WEAPONS[p.primary].mag, pistol: WEAPONS.pistol.mag };
@@ -537,7 +541,7 @@ export class Room {
         if (!body && !(q.body.crouch && sees(PLAYER.crouchEye))) continue; // (who looks and shoots over low cover can be seen there)
         best = q; bestD = d; ai.headOnly = !body;
       }
-      if (best && ai.target !== best.id) ai.react = t + 0.3 + Math.random() * 0.45;
+      if (best && ai.target !== best.id) ai.react = t + 0.3 + Math.random() * 0.45 + (ai.slow ?? 0); // slow, miss: a mission's enemies (server/mission.js)
       ai.target = best ? best.id : null;
       if (best) ai.lastSeen = [best.body.x, best.body.z];
     }
@@ -568,7 +572,7 @@ export class Room {
       const err = Math.abs(angleDiff(wantYaw, ai.aimYaw)) + Math.abs(wantPitch - ai.aimPitch);
       if (p.mags[p.weapon] <= 0) this.startReload(p);
       else if (t >= ai.react && err < 0.12 && t >= p.nextFireAt && p.reloadUntil <= t && this.state === 'playing') {
-        const extra = p.weapon === 'sniper' ? 0.012 : 0.022 + dist * 0.0006;
+        const extra = (p.weapon === 'sniper' ? 0.012 : 0.022 + dist * 0.0006) * (ai.miss ?? 1);
         const spread = w.spreadAds + extra;
         const dirs = [];
         for (let i = 0; i < w.pellets; i++) {

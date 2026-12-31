@@ -9,6 +9,7 @@ import { surface } from './surface.js';
 export const MAPS = {
   factory: { name: 'Abandoned Factory', open: true, load: () => import('./map.js'), shots: () => import('./shots/factory.js') },
   port: { name: 'Abandoned Port', open: true, load: () => import('./port.js'), shots: () => import('./shots/port.js') }, // README, "Abandoned Port"
+  deadfront: { name: 'Dead Front', open: false, mission: 'iron', load: () => import('./deadfront.js') }, // played as a mission only (server/mission.js)
   harbor: { name: 'Harbor Yard', open: false, load: () => import('./harbor.js') }, // the first draft of 2026, plain boxes: for tests
 };
 export const FIRST_MAP = 'factory';
@@ -26,7 +27,7 @@ export function loadMap(id) {
     if (fine?.SURFACE && fine.OF === sumOf(boxes)) { shots = boxes.filter((b) => !COARSE(b)); shots.surface = surface(fine.SURFACE); }
     else if (MAPS[id].shots) console.warn(`map ${id}: its boxes have changed, shots use the coarse ones: node tools/bake_shots.mjs ${id}`);
     shots.floor = boxes.floor = m.PLATFORM; // it goes wherever the boxes go: physics.js reads it there
-    return { id, name: MAPS[id].name, boxes, shots, half: m.MAP_HALF, floor: m.PLATFORM, spawns: m.SPAWNS, bots: m.BOTS || {} };
+    return { id, name: MAPS[id].name, boxes, shots, half: m.MAP_HALF, places: m.PLACES, floor: m.PLATFORM, spawns: m.SPAWNS, bots: m.BOTS || {} };
   }));
   return loaded.get(id);
 }
