@@ -1,14 +1,15 @@
 # Map v2: realistic rebuild
 
-**Where things stand (2026-12-29).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
+**Where things stand (2026-12-30).** Two maps are open: Abandoned Factory (this "map v2", now the only factory) and Abandoned Port. The file is a
 diary: sections up to "Phase 8" tell how the factory was built, and what they say about `?map=v1` and `?map=v2` no longer works (the old map was
 deleted on 2026-12-21). For today's state read "Graphics levels", "What is not drawn", "Loading", "The factory's walls, and smooth edges",
-"Adding a map" and "Abandoned Port".
+"Adding a map", "Fighters stand upright", "Dark corners on Ultra", "What fell off the buildings" and "Abandoned Port".
 
 Still open:
 
 - Frame rate in the factory: on an Intel UHD 620 about 40 fps on Medium in a match with bots, still short of 45 ("Drawn after the ground"). No single
   thing stands out any more: the ground, the factory's walls and the sun's shadow take 3 to 5 ms each.
+- What the rubble at the buildings costs in a match ("What fell off the buildings"): to be measured on mains power.
 - Playing over the internet ("Over the internet"): there is no hosting yet, only a tunnel from a developer's computer. The first download is still
   39 MB in the factory (`factory.glb` 5, `ground.glb` 3.5 packed) and 18 MB on the port. Tried through the tunnel alone (it opens, a match runs), not yet with real players far away. `BUNCH` lets a
   changed page fire a few rounds at once or reload 0.2 s sooner: fine among
@@ -1240,16 +1241,48 @@ First time in a match, from Medium (Intel UHD 620, headless Chrome, a browser pr
 - A crouched player looks and shoots from 1.18 m (`crouchEye`), not 1.0: as far below the top of the head as standing. Of 129 places behind cover 0.98 to 1.15 m
   high on both maps, one now sees an enemy 8 m away over it in 86, before in 2. No place on either map has a ceiling between 1.15 and 1.4 m (it would cut the view).
 - Bots look for a crouched player at 0.8 m, and now also at the eye, and then aim at the head (`headOnly` in `server/room.js`): who shoots over cover can be shot at.
-- Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/lower_crouch.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
+- Drawn: the four crouched walks held the head at 1.5 to 1.66 m. `node tools/hips.mjs` lowered their hips by 0.24 m, feet unmoved; now 1.27 to 1.43 m.
 - Drawn: behind a rifle the head is right of the middle and ahead of it. `MIDDLE` in `characterModels.js` moves the whole fighter so that the head is in the middle.
 - Head box and outfit belong together: after a change of posture, clip or outfit measure again how much of the drawn head is inside.
 
 | Share of the drawn head inside the boxes (five fighters) | before | after |
 |---|---|---|
-| Crouched, still | 17 to 63 % | 97 to 100 % |
-| Crouched, walking | 0 % | 77 to 100 % |
-| Standing | 59 to 87 % | 90 to 100 % |
-| Running ahead | 23 to 50 % | 90 to 100 % |
+| Crouched, still | 17 to 63 % | 99 to 100 % |
+| Crouched, walking | 0 % | 84 to 100 % |
+| Standing | 59 to 87 % | 97 to 100 % (firing 96 to 99) |
+| Running ahead | 23 to 50 % | 100 % |
+| Running back or sideways | not measured | 83 to 100 % |
+
+("After" is as measured on 2026-12-30, with the upright posture below.)
+
+### Fighters stand upright (2026-12-30, asked for by the user)
+
+The straightening of 2026-12-29 (`TALL`) dealt only with neck and upper back, forward and back. Measured in the recorded standing clip: the upper back hung 22
+degrees over to the gun's side, the head 35 to 44 degrees, the hips stood beside the feet, the knees were bent (thighs 29 degrees forward).
+
+- `TALL` has two more numbers: how far back and head are turned upright sideways. While firing or reloading half of it, those clips hang over less.
+  The arms make up for it (`ARMS`), so the gun points about where it did (up -1 to 5 degrees, before 8 to 9).
+- The last two turn the small of the back over the hips, standing only: recorded it leans back 6 to 9 degrees, now 1 to 4 ahead.
+- `node tools/hips.mjs` (was `lower_crouch.mjs`) also works on `anim_idle.glb`: hips up to 0.972 m and above the middle of the feet, legs worked out anew.
+- `SIZE`: upright, helmets reached 1.98 m, above the shot box's 1.84. Each fighter is a little smaller or bigger (0.94 to 1.02) so that all end at 1.84 or 1.85.
+- `MIDDLE` measured again; running back or to a side has its own (`aside`).
+- Left as recorded: the lean ahead while running, and the bent knees running back or sideways.
+
+### Dark corners on Ultra (2026-12-30, asked for by the user)
+
+Close to containers, crates and barriers their edges went black, on Ultra only: `post.js` darkens corners (contact shading), and it reached 1.1 m far and all the way to
+black. Now 0.6 m, a corner keeps at least half its light, and what lies in full sun is darkened a third less. The other levels never had it.
+Also: the floors of the open containers were blue ribbed sheet whatever the container's colour, now rusty steel plate (`catwalk` in `world.js`); the factory's
+pallets and planks had blue and purple blotches from the model's picture, now weathered wood (`wood` in `factory_v2.js`).
+
+### What fell off the buildings (2026-12-30, asked for by the user)
+
+`fallen_walls.js`: 33 heaps of broken concrete and dust at the feet of the factory's buildings and the hall, with bricks, lumps, slabs with bent bars and planks on them.
+Drawn only: no collision, nothing above 0.46 m. A heap needs tall solid wall behind its whole length and open ground before it, so none lies in a door or on
+the metro's stairs. One mesh of heaps and one of pieces for each 32 m of ground, about 124,000 triangles in all.
+After a change here: `node tools/bake_shots.mjs factory` (shots meet the pieces too).
+Cost: not known yet. Shown and hidden in turn at four places on Medium the frame stayed at 33 or 17 ms, but that is the screen's own beat and hides small costs; the match
+with bots could not be compared (laptop on its battery, at half its usual frame rate; the old version's run crashed). To do on mains power: `bench_match.mjs` and `OLD=356e42c`.
 
 ### Gloves, and guns in the player's skin (2026-12-22)
 

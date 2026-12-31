@@ -20,7 +20,7 @@ const STYLE = {
   concrete: { map: () => T.concrete('#a3a198'), tile: 2 },
   warehouse: { map: () => surface('worn_corrugated_iron'), tile: 4 },
   roof: { map: () => T.metalSheet('#5f666c'), tile: 4 },
-  catwalk: { map: () => T.metalSheet('#55595d'), tile: 1.5 },
+  catwalk: { map: () => surface('../mapv2/tex/rust_coarse_01_diff'), tile: 1.5 }, // the containers' floors
   rail: { map: () => T.hazard(), tile: 1 },
   shelf: { map: () => T.metalSheet('#3f6c8a'), tile: 1.5 },
   house_a: { map: () => T.brick('#8a4b3a'), tile: 3 },
@@ -99,6 +99,7 @@ export function buildWorld(scene, renderer) {
     const map = st.map();
     map.repeat.set(1, 1);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: type.startsWith('cont') || type === 'warehouse' ? 0.6 : 0.9, metalness: type.startsWith('cont') ? 0.15 : 0 });
+    if(type==='catwalk')mat.color.set(0x8f9088);
     if(type==='cont_blue')mat.color.set(0x779ab7);
     if(type==='bin')mat.color.set(0x607665);
     if(type==='cont_green')mat.color.set(0x879587);

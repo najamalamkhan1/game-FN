@@ -15,14 +15,14 @@ void main() {
   if (z > 45.0) { gl_FragColor = vec4(1.0); return; }
   vec3 a = posAt(vUv + vec2(uPx.x, 0.0)) - p, b = p - posAt(vUv - vec2(uPx.x, 0.0)), c = posAt(vUv + vec2(0.0, uPx.y)) - p, d = p - posAt(vUv - vec2(0.0, uPx.y));
   vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));
-  float r = 1.1, t0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832, sum = 0.0;
-  vec2 k = min(r / (z * uTan) * 0.5, vec2(0.16));
+  float r = 0.6, t0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832, sum = 0.0;
+  vec2 k = min(r / (z * uTan) * 0.5, vec2(0.12));
   for (int i = 0; i < 14; i++) {
     float f = (float(i) + 0.5) / 14.0, t = t0 + float(i) * 2.399963;
     vec3 v = posAt(vUv + vec2(cos(t), sin(t)) * sqrt(f) * k) - p; float vv = dot(v, v);
     sum += max(0.0, dot(v, n) - 0.012 * z * 0.3 - 0.01) / (vv + 0.02) * max(0.0, 1.0 - vv / (r * r * 1.6));
   }
-  float ao = max(0.0, 1.0 - sum * 2.0 * r / 14.0 * 1.35);
+  float ao = 1.0 - 0.5 * (1.0 - exp(-sum * 2.0 * r / 14.0 * 1.6)); // the darkest corner keeps half its light: air and walls throw some into it
   gl_FragColor = vec4(vec3(mix(ao, 1.0, smoothstep(28.0, 45.0, z))), 1.0);
 }`;
 const BRIGHT = `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uPx; void main() { vec3 c = vec3(0.0);
@@ -38,7 +38,7 @@ void main() {
   // crisper surfaces: what differs from its four neighbours stands out a little more (held in, so no bright rims)
   vec2 e = uAoPx * 0.5; vec3 m = (texture2D(tSrc, vUv + vec2(e.x, 0.0)).rgb + texture2D(tSrc, vUv - vec2(e.x, 0.0)).rgb + texture2D(tSrc, vUv + vec2(0.0, e.y)).rgb + texture2D(tSrc, vUv - vec2(0.0, e.y)).rgb) * 0.25;
   c = max(c + clamp(c - m, -0.35 * m, 0.35 * m) * 0.7, vec3(0.0));
-  c *= mix(1.0, s / w, 0.95);
+  c *= mix(s / w, 1.0, 0.35 * smoothstep(0.3, 1.0, dot(c, vec3(0.3, 0.59, 0.11)))); // in full sun a third less: it is the sky's light that a corner misses
   c += texture2D(tGlow, vUv).rgb * 0.4 + texture2D(tWide, vUv).rgb * 0.4;
   vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.3;
   gl_FragColor = vec4(c, 1.0);

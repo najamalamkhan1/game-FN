@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { grain, intoTheGrain, multiply, potholes, knockedOut } from './ground_marks.js';
 import { MAP_BOXES } from '/shared/map.js';
 import { lyingDrums } from './prop_kit.js';
+import { fallenWalls } from './fallen_walls.js';
 
 // the perimeter wall is drawn this much taller than its 5 m collision (district.js); nothing can get up there
 export const WALL_EXTRA = 2.5;
@@ -321,6 +322,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
     }
   }
   dirtPiles(scene, loader);
+  fallenWalls(scene, loader);
 }
 
 // ---------------------------------------------------------------- heaps of earth and spoil, dumped and washed flat

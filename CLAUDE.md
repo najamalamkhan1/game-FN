@@ -34,6 +34,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Built models and decal textures (load at runtime) | `public/models/mapv2/` |
 | Ground, wall, city and hall loaders; metro and factory tweaks | `public/js/district.js` |
 | Battle damage: broken concrete, oil, soot, cracks, rubble, fallen drums | `public/js/decay.js`, `ground_marks.js` (holes, oil; the port's too) |
+| Rubble at the feet of the buildings: heaps, bricks, slabs, planks (README, "What fell off the buildings") | `public/js/fallen_walls.js` |
 | Abandoned metro: rust, graffiti, broken steps, cracks, weeds, creepers | `public/js/metro_decay.js` |
 | Light in the metro: daylight from the mouths, emergency lamps, the tube, fighters down there | `public/js/station_light.js` |
 | Factory outside: clip, concrete photo, soot, scorch, impacts, burnt windows (shaders) | `public/js/factory_v2.js` |
@@ -44,9 +45,9 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | What is not sent to the card because it cannot be seen (a mesh that moves: README, "What is not drawn") | `public/js/unseen.js` |
 | Pictures packed on the graphics card, a quarter of the memory (README, "Memory for pictures") | `public/js/small_tex.js` |
 | The page keeps the models' pictures as small files, not unpacked (same README section) | `public/js/picture_files.js` |
-| How others move: time and place, legs, looking up and down, upright posture (`TALL`) (README, "How other fighters move") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
+| How others move: time and place, legs, looking up and down, upright posture (`TALL`, `SIZE`, and `node tools/hips.mjs` for the standing legs) (README, "How other fighters move", "Fighters stand upright") | `others_motion.js`, `characterModels.js` in `public/js/`, `server/room.js` |
 | The run straight ahead (made by `node tools/make_run.mjs`), boots on the ground (`BOOTS`) (README, "The run, and boots on the ground") | `public/models/characters/anim_run.glb`, `characterModels.js` |
-| Head drawn where shots hit it: `MIDDLE`, crouched walks (`node tools/lower_crouch.mjs`), `crouchTop`, `crouchEye` (README, "The head where shots hit it") | `characterModels.js`, `shared/weapons.js`, `hitboxes` in `shared/physics.js` |
+| Head drawn where shots hit it: `MIDDLE`, crouched walks (`node tools/hips.mjs`), `crouchTop`, `crouchEye` (README, "The head where shots hit it") | `characterModels.js`, `shared/weapons.js`, `hitboxes` in `shared/physics.js` |
 | Fighters: seen is the outfit `hf_*.glb`; `models/characters/` holds only bones for the movements (`tools/mapv2/bones_only.mjs`) | `characterModels.js`, `retarget.js` in `public/js/` |
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |

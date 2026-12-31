@@ -50,7 +50,7 @@ Guns: assault rifle, SMG, machine gun, shotgun, sniper rifle, aur pistol hamesha
 ## Graphics
 
 Settings mein (ya match ke dauran Esc dabakar) Low, Medium, High ya Ultra. Shuru mein Medium hota hai. Level foran badalta hai, page refresh nahi
-karna parta. Laptop ke andar wale graphics (jaise Intel UHD) ke liye Low ya Medium behtar hai; High aur Ultra achhe card ke liye hain.
+karna parta. Ultra par bhi ab cheezon ke kinare paas jane par kaale nahi hote. Laptop ke andar wale graphics (jaise Intel UHD) ke liye Low ya Medium behtar hai; High aur Ultra achhe card ke liye hain.
 Low aur Medium par bhi ab kinare hamwar hain (seerhi jaise daant nahi).
 
 ## Dosto ke saath khelna (public link)
