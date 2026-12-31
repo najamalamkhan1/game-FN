@@ -3,6 +3,7 @@
 // players running, sliding, jumping and climbing over both maps on good and bad lines: none of them may be put back.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
@@ -22,10 +23,10 @@ async function serve(prepare, env) {
   s.post = (at, body, headers) => fetch(`http://127.0.0.1:${P}/api/${at}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return s;
 }
-async function page(s, token, headers) {
+async function page(s, token, headers, proof) {
   const ws = new WebSocket(`ws://127.0.0.1:${s.P}/ws`, { headers }), c = { ws, got: {}, all: [], send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
   ws.on('error', () => {}); ws.on('message', (d) => { const m = JSON.parse(d); c.got[m.t] = m; if (m.t !== 'snap') c.all.push(m); });
-  await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory', token }); await until(() => c.got.welcome);
+  await new Promise((r) => ws.once('open', r)); c.send({ t: 'hello', map: 'factory', token, proof }); await until(() => c.got.welcome);
   c.seen = (o = c) => c.got.snap.p.find((p) => p[0] === o.got.welcome.id); return c;
 }
 async function duel(s) { const a = await page(s), b = await page(s); a.send({ t: 'create', mode: 'ffa', bots: 0 }); await until(() => a.got.joined); b.send({ t: 'joinCode', map: 'factory', code: a.got.joined.room.code }); await until(() => b.got.joined && b.got.snap && a.seen(b)); return [a, b]; }
@@ -87,10 +88,23 @@ async function accounts() {
 // the rules of a match, asked of a room directly: a wall 0.5 m thick on an empty field, then every thin wall of both maps
 async function missions() { // a mission (server/mission.js) over a real line
   const [shut, s] = await Promise.all([serve(null, { FIRELINE_TEST_MAPS: '' }), serve(null, { FIRELINE_TEST_MAPS: '1' })]), c = await page(shut), d = await page(s), e = await page(s);
-  c.send({ t: 'mission', map: 'deadfront' }); await until(() => c.got.error); ok('no mission where its map is closed', c.got.error && !c.got.joined);
+  c.send({ t: 'mission', map: 'harbor' }); await until(() => c.got.error); ok('no mission on a closed map', c.got.error && !c.got.joined);
+  for (const t of ['quick', 'create']) { delete c.got.error; c.send({ t, map: 'deadfront', mode: 'tdm' }); await until(() => c.got.error); ok(`no match on a mission's map (${t})`, c.got.error && !c.got.joined); }
+  c.send({ t: 'mission', map: 'deadfront' }); await until(() => c.got.joined); ok('the mission is open to players', c.got.joined?.room.mission === 'iron');
   d.send({ t: 'mission', map: 'port' }); await until(() => d.got.error); ok('nor on a map without one', d.got.error && !d.got.joined);
   for (const hard of [{ valueOf: 1 }, 'x', null]) e.send({ t: 'mission', map: 'deadfront', hard }); for (const map of [{}, null, '__proto__', 7]) e.send({ t: 'mission', map }); for (let i = 0; i < 200; i++) e.send({ t: 'mission', map: 'deadfront' });
   await until(() => e.got.snap); await wait(800); const n = e.all.filter((m) => m.t === 'joined').length; ok('200 times Accept start few missions', n >= 1 && n <= 12 && !s.ended && e.got.mission?.lives === 3, `${n} missions`);
+}
+async function rewards() { // stars, and the skin they bring: only what this server has signed counts
+  const secret = 'ab'.repeat(32), s = await serve((d) => fs.writeFileSync(d + '/users.json', JSON.stringify({ users: {}, tokens: {}, secret }))), say = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const run = (stars, hard, best) => ({ iron: { stars, hard, best } }), sign = (o, by = secret) => { const t = say(o); return `${t}.${crypto.createHmac('sha256', by).update(t).digest('base64url')}`; };
+  const guest = async (proof) => { const c = await page(s, null, undefined, proof); c.send({ t: 'partyCreate' }); c.send({ t: 'look', w: 'smg', sk: 'iron' }); await until(() => c.got.party?.members[0]?.sk); c.sk = c.got.party.members[0].sk; return c; };
+  const real = sign(run([true, false, true], false, 700)), good = await guest(real); ok('a guest keeps his stars and the skin', good.sk === 'iron' && good.got.welcome.missions.iron.best === 700);
+  good.send({ t: 'create', map: 'factory', mode: 'ffa', bots: 0 }); await until(() => good.got.roster); good.send({ t: 'skin', skin: 'iron' }); const worn = () => good.got.roster.list[0]; await until(() => worn().sk === 'iron'); ok('and wears it in a match', worn().sk === 'iron', JSON.stringify(worn()));
+  for (const [name, proof] of Object.entries({ none: undefined, 'one of his own': sign(run([true, true, true], true, 1), 'x'), 'unsigned': say(run([true], true, 1)), 'a changed one': say(run([true, true, true], true, 1)) + '.' + real.split('.')[1], 'no text': { a: 1 }, 'an endless one': 'x'.repeat(9000) })) { const c = await guest(proof); ok(`proof, ${name}: nothing`, c.sk === 'default' && !Object.keys(c.got.welcome.missions).length, c.sk); }
+  const made = await (await s.post('register', { name: 'null', password: 'test-pass', proof: real })).json(), me = await page(s, made.token); ok('an account takes the stars over', me.got.welcome.missions.iron?.stars.join() === 'true,false,true');
+  ok('nobody else has them', !Object.keys((await page(s)).got.welcome.missions).length);
+  const again = await (await s.post('login', { name: 'null', password: 'test-pass', proof: sign(run([true, true, false], true, 500)) })).json(), now = (await page(s, again.token)).got.welcome.missions.iron; ok('the best of both is kept', now.stars.every(Boolean) && now.hard && now.best === 500, JSON.stringify(now));
 }
 async function rules() {
   const maps = [await loadMap('factory'), await loadMap('port')], field = { ...maps[0], floor: 0, boxes: Object.assign([[-20, 0, -.5, 20, 4, 0]], { floor: 0 }) }; field.shots = field.boxes;
@@ -149,6 +163,6 @@ async function honest(id) {
   const T = setInterval(() => all.forEach((q) => { q.move(); q.arrive(); }), 4); await wait(22000); clearInterval(T); await wait(1300); room.destroy();
   ok(`honest players on the ${id} are left alone`, back === 0, `${Math.round(metres)} m, from ${lowest.toFixed(1)} to ${highest.toFixed(1)} m high, put back ${back} times${where.length ? '\n' + where.slice(0, 12).join('\n') : ''}`);
 }
-try { await Promise.all([broken(), cheats(), accounts(), floods(), missions(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
+try { await Promise.all([broken(), cheats(), accounts(), floods(), missions(), rewards(), rules(), honest('factory'), honest('port')]); } catch (e) { bad++; console.log('BAD', e); }
 for (const p of servers) p.kill(); await wait(300); fs.rmSync(temp, { recursive: true, force: true });
 console.log(bad ? `${bad} wrong` : 'nothing gets through'); process.exit(bad ? 1 : 0);

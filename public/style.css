@@ -75,7 +75,7 @@ kbd { display: inline-grid; place-items: center; min-width: 3.4rem; height: 3.4r
 .user-stats { color: var(--haze); font-size: max(11px, 1.7rem); }
 .icon-btn { width: 4.4rem; height: 4.4rem; display: grid; place-items: center; color: var(--haze); }
 .icon-btn:hover { color: var(--paint); } .icon-btn svg { width: 3rem; height: 3rem; }
-#menu[data-view=lobby] :is(.v-fighters, .wall, .bigname), #menu[data-view=fighters] :is(.v-lobby, #lobbyBg) { display: none; }
+#menu[data-view=lobby] :is(.v-fighters, .v-missions, .wall, .bigname), #menu[data-view=fighters] :is(.v-lobby, .v-missions, #lobbyBg), #menu[data-view=missions] :is(.v-lobby, .v-fighters, .wall, .bigname, #fighterView) { display: none; }
 #menu[data-view=lobby] #fighterView { pointer-events: none; }
 #menu[data-view=fighters] #fighterView { cursor: grab; }
 
@@ -300,7 +300,17 @@ body.mission :is(#topBar, #frontUs) { display: none; } body.mission #toast { top
 /* the order: a typed sheet with the target's picture and the staff's map */
 .or-paper { display: flex; width: 146rem; max-width: 96vw; max-height: 94vh; overflow: auto; background: #d9d2c0; color: #1d1b17; box-shadow: 0 2rem 8rem rgba(0,0,0,.6); } .or-left { flex: 0 0 44rem; background: #1b1a18; color: #d9d2c0; display: flex; flex-direction: column; } .or-left img { width: 100%; flex: 1; min-height: 0; object-fit: cover; object-position: 50% 20%; }
 .or-left b { padding: 2.4rem 3.2rem 0; font-size: 2.7rem; font-weight: 800; color: #e2705f; } .or-left p { margin: 0.6rem 3.2rem 3rem; font-size: max(12px, 2.1rem); } .or-right { flex: 1; min-width: 0; padding: 4rem 4.6rem 3.6rem; display: flex; flex-direction: column; gap: 1.8rem; } .or-right p, .or-right ol { margin: 0; font-size: max(12px, 2.2rem); line-height: 1.35; } .or-right ol { padding-left: 3rem; } .or-right li + li { margin-top: 0.7rem; }
-.or-map { width: 100%; border: 1px solid #8f866f; } .or-right .seg button:not(.on) { color: #1d1b17; }   .or-right .seg button { background: rgba(29,27,23,.12); } .or-right .seg button.on { background: #1d1b17; color: #eee7d6; } .or-right .btn.link { color: #3d392f; }
+.or-map { max-width: 100%; max-height: 46rem; align-self: flex-start; border: 1px solid #8f866f; } .or-right .seg button:not(.on) { color: #1d1b17; }   .or-right .seg button { background: rgba(29,27,23,.12); } .or-right .seg button.on { background: #1d1b17; color: #eee7d6; } .or-right .btn.link { color: #3d392f; }
 .mi-why { position: absolute; left: 5.6rem; top: 25rem; margin: 0; font-size: 3.2rem; font-weight: 700; color: var(--ink); } #matchEnd:has(.mi-stars) h1 { font-size: 13rem; }
 .mi-stars { position: absolute; left: 5.6rem; top: 42rem; display: flex; gap: 8rem; } .mi-star { width: 26rem; } .mi-star svg { color: rgba(13,36,52,.35); } .mi-star svg { display: block; width: 16rem; fill: currentColor; } .mi-star b { display: block; margin-top: 2rem; font-size: max(13px, 2.6rem); color: var(--ink); } .mi-star.on svg { color: var(--brass); }
 body.over #mission { visibility: hidden; } #hud:has(#pause:not(.hidden)) #mission { visibility: hidden; } @media (prefers-reduced-motion: reduce) { .mi-mind.glint i { animation: none; } }
+
+/* the missions: over a picture of the battlefield */
+.v-missions { position: absolute; inset: 8.4rem 0 0; background: linear-gradient(90deg, rgba(13,36,52,.94) 0 34%, rgba(13,36,52,.1) 78%), url(/images/lobby/deadfront.webp) center / cover; }
+.v-missions h1 { position: absolute; left: 5.2rem; top: 5rem; margin: 0; font-size: 11rem; font-weight: 900; font-stretch: 125%; letter-spacing: -.04em; line-height: .9; }
+.v-missions > p { position: absolute; left: 5.6rem; top: 19rem; margin: 0; width: 78rem; font-size: max(13px, 2.6rem); line-height: 1.4; }
+.v-missions .mi-stars { top: 37rem; gap: 4rem; } .v-missions .mi-star b { color: var(--paint); } .v-missions .mi-star:not(.on) svg { color: rgba(238,243,242,.24); }
+.mi-facts { position: absolute; left: 5.6rem; right: 51rem; top: 3.8rem; display: flex; gap: 6rem; color: var(--haze); font-size: max(12px, 2.1rem); white-space: nowrap; } .mi-facts b { display: block; color: var(--paint); font-size: 4.4rem; font-weight: 800; line-height: 1.25; }
+.mi-prize { display: flex; align-items: center; gap: 1.8rem; } .mi-prize i { width: 6.4rem; height: 6.4rem; border-radius: 50%; border: 0.3rem solid var(--haze); }
+.mi-new { position: absolute; left: 5.6rem; top: 72rem; margin: 0; width: 100rem; font-size: max(13px, 2.4rem); color: var(--ink); } .mi-new b { font-weight: 800; }
+.skin.shut { opacity: .45; border-style: dashed; border-color: var(--ink); }

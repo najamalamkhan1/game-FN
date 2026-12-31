@@ -20,9 +20,9 @@ const far = (b, p) => Math.hypot(b.x - p[0], b.z - p[1]);
 const turned = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 export class MissionRoom extends Room {
-  constructor({ code, map, hard, toLobby }) {
+  constructor({ code, map, hard, toLobby, won }) { // won(run): keeps what was done, and says what the player has now (server/index.js)
     super({ code, map, mode: 'tdm', isPrivate: false, botCount: 0, toLobby });
-    this.openToPublic = false; this.level = LEVELS[hard ? 'hard' : 'normal']; this.hard = !!hard;
+    this.openToPublic = false; this.won = won; this.level = LEVELS[hard ? 'hard' : 'normal']; this.hard = !!hard;
     this.reset();
   }
   // ---------- what a match room does otherwise ----------
@@ -217,6 +217,7 @@ export class MissionRoom extends Room {
     if (this.state === 'ended') return;
     this.state = 'ended'; this.restartAt = 0; this.endedAt = now(); const me = this.human(), time = Math.floor(now() - this.began), lost = this.level.lives - this.lives;
     if (me) me.ready = false;
-    this.broadcast({ t: 'missionEnd', won, why, time, lost, kills: me?.kills || 0, hard: this.hard, stars: won ? [true, time <= 600, lost === 0] : [false, false, false] });
+    const stars = won ? [true, time <= 600, lost === 0] : [false, false, false];
+    this.broadcast({ t: 'missionEnd', won, why, time, lost, kills: me?.kills || 0, hard: this.hard, stars, ...(won && this.won?.({ stars, hard: this.hard, best: time })) });
   }
 }

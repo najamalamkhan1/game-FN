@@ -70,10 +70,11 @@ Commander ki 3 jagahein: bunker, gaon ka girja, gaariyon ka adda.
 1. "Spy" dono taraf: dushman player ko dhoondte hain, aur player un se chhup kar commander tak jata hai.
 2. 3 zindagiyan. 3. Commander bhaagta hai. 4. Player apni gun khud chunta hai.
 
-## Ab tak kya bana (2026-12-31): qadam 1, 2 aur 3
+## Ab tak kya bana (2026-12-31): chaaron qadam
 
 Naqsha: `iron-commander/map.png`; game se tasveerein: `iron-commander/look.jpg`. Kaise chalta hai aur kahan likha hai: `map-v2/README.md`,
 "The mission Iron Commander". Bana: poora map, saare marhale, commander aur us ka bhaagna, gasht, pehra, shak, awaz, sniper, Hard,
 stars ki aakhri screen. User ne map aur mushkil theek kahi, phir asli shakl bani: tooti chhaton wale ghar, girja, bunker, khandaq, boriyan, jale tank aur
 truck, gaariyon ka shed, helipad, aata jata helicopter, commander ki kaali wardi sone ke tamghon ke saath, awazein (hawa, door ki topein, alarm, helicopter,
-radio) aur order ki screen. Baqi (qadam 4): inaam, stars aur progress ka save hona, menu mein "Missions", players ke liye kholna.
+radio) aur order ki screen. Qadam 4 bhi bana: stars, behtareen waqt aur Hard ki jeet save hoti
+hai, inaam mein Iron skin, menu mein "Missions", aur mission sab players ke liye khula hai.

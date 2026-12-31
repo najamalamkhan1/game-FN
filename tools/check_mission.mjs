@@ -14,7 +14,7 @@ const off = all.filter(([, [x, z]]) => bodyCollides(map.boxes, x, 0, z, 1.85) ||
 
 // ---------- a player made of a room and a list of what it was told ----------
 function begin(hard, spot) {
-  const room = new MissionRoom({ code: 'TEST', map, hard, toLobby: (id) => { room.sentHome = true; room.removePlayer(id); } }); room.destroy(); // (its own clock stands still)
+  const room = new MissionRoom({ code: 'TEST', map, hard, toLobby: (id) => { room.sentHome = true; room.removePlayer(id); }, won: (run) => { room.kept = run; return { first: true }; } }); room.destroy(); // (its own clock stands still)
   if (spot !== undefined) { room.spot = P.commander[spot]; room.cast[0].at = room.spot.at; room.spot.guards.forEach((g, i) => { room.cast[1 + i].at = g; }); }
   const got = [], me = room.addHuman({ id: 'me', name: 'Me', ws: { readyState: 1, send: (s) => { const m = JSON.parse(s); if (m.t !== 'snap') got.push(m); } } });
   me.spawnedAt = T; const g = { room, me, got, most: 0, slow: 0, last: (t) => got.filter((m) => m.t === t).at(-1), alive: () => [...room.players.values()].filter((p) => p.bot && p.alive) };
@@ -39,12 +39,12 @@ for (let i = 0; i < P.commander.length; i++) {
   let there = null; const t0 = T; g.run(50, () => { if (far(b.body, P.helipad) < 2.5) there ??= T - t0; return there !== null; }); say(there !== null, '  reaches the helipad', there?.toFixed(0) + ' s');
   const shots = g.got.filter((m) => m.t === 'shot' && m.id === b.id).length; g.at([P.helipad[0] - 8, P.helipad[1] + 7]); g.run(5); say(g.got.filter((m) => m.t === 'shot' && m.id === b.id).length > shots, '  and fights there');
   room.damage(b, 999, g.me, 'ar', true); g.run(6); say(room.stage === 'out' && g.last('mission').at.join() === P.out.join(), '  dead: out to the exit'); say(g.alive().some((q) => q.cast.rush), '  with others behind', g.alive().filter((q) => q.cast.rush).length);
-  g.walk(P.out); g.run(1); const e = g.last('missionEnd'); say(e?.won && e.stars.join() === 'true,true,true', '  won, three stars', JSON.stringify(e));
+  g.walk(P.out); g.run(1); const e = g.last('missionEnd'); say(e?.won && e.first && e.stars.join() === 'true,true,true' && room.kept.stars.every(Boolean) && room.kept.best === e.time && room.kept.hard === false, '  won, three stars, kept', JSON.stringify(e));
   say(g.most <= 9, '  never more than nine enemies', `most ${g.most}, slowest tick ${g.slow.toFixed(0)} ms`);
   room.handle(g.me, { t: 'again' }); g.run(1); const m = g.last('mission'); say(room.state === 'playing' && m.stage === 'radio' && m.alarm && m.lives === 3 && !room.helped && g.me.alive && far(g.me.body, P.back.field) < 1, '  and once more from the beginning');
 }
 // ---------- the ways to lose ----------
-{ const g = begin(false, 0); g.god = true; g.at([60, -12]); g.run(1); g.room.damage(boss(g), 250, g.me, 'ar'); g.at(P.start); g.run(63); const e = g.last('missionEnd'); say(e && !e.won && e.why === 'escaped', 'he escapes after a minute');
+{ const g = begin(false, 0); g.god = true; g.at([60, -12]); g.run(1); g.room.damage(boss(g), 250, g.me, 'ar'); g.at(P.start); g.run(63); const e = g.last('missionEnd'); say(e && !e.won && e.why === 'escaped' && !g.room.kept, 'he escapes after a minute');
   g.run(182); say(g.room.sentHome, 'nobody plays on: back to the lobby through the server'); }
 { const g = begin(false, 0); g.god = true; g.at([60, -12]); g.run(1); g.room.damage(boss(g), 999, g.me, 'ar'); g.at(P.start); g.run(92); say(g.last('missionEnd')?.why === 'late', 'not out within 90 s'); }
 { const g = begin(false, 0); for (let k = 0; k < 3; k++) { g.run(6); g.room.kill(g.me, null, 'fall'); } const e = g.last('missionEnd'); say(e?.why === 'lives' && e.lost === 3, 'three lives'); }

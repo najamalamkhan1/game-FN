@@ -1117,8 +1117,8 @@ A new map needs:
 
 ### The mission Iron Commander (2026-12-31, asked for by the user; real look the same day)
 
-One player goes in alone to kill a commander. Plan and what is still to come: `docs/iron-commander-plan.md`. Closed for players until stars and
-progress are kept: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
+One player goes in alone to kill a commander. Plan: `docs/iron-commander-plan.md`. Open to everybody, under Missions in the menu
+(`/?map=deadfront`).
 
 - **Map** `shared/deadfront.js`: 200 x 120 m, its boxes (what is solid); how it looks: below. `PLACES` in it says where everything of the
   mission is (radio room, alarm, the commander's three places with his guards, patrols, posts, sniper, exit). Doors are two grid squares wide for the bots.
@@ -1135,6 +1135,17 @@ progress are kept: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
 - **Check** `node tools/check_mission.mjs` (2 s, a clock of its own): places, all stages for all three places, every way to win and lose, what they
   notice. Somebody crouching along the north who never looks out for patrols gets to the map unseen about 10 times of 24, running never.
 
+**Stars, reward, menu**
+
+- What a player has done is `{ iron: { stars, hard, best } }`; each star counts once, whichever run brought it (`addMissions` in `server/accounts.js`). An
+  account keeps it in `data/users.json`. A guest's page keeps it (`localStorage fl_proof`), signed with the server's `secret` from the same file: a page cannot
+  write itself a win. It is handed over when he makes an account or logs in. If `users.json` is lost, guests' stars are no longer believed.
+- Reward skins: `REWARDS` in `shared/skins.js` (skin -> mission). The server asks `validSkin(fighter, skin, missions)` wherever a page names a skin; the page
+  shows one not earned yet with a dashed edge, a click leads to Missions.
+- `mission: 'iron'` in `shared/maps.js`: the map is no choice under Play, and `quick` and `create` refuse it. The Missions view is `.v-missions` and
+  `renderMissions` in `main.js`; from another map's page the button goes to the mission's page and the order opens there by itself (`fl_order`).
+- Checks: `check_mission.mjs` (what a win keeps), `check_bad.mjs` (`rewards`: forged proofs, the skin, the account taking over).
+
 **The look of Dead Front** (picture: `docs/iron-commander/look.jpg`). Built in code onto the boxes, no Blender, nothing downloaded; its photos are the factory's.
 
 - `deadfrontWorld.js`: smoky sky (it moves with the player: the map is longer than the camera sees), light, props. `deadfront_build.js`: houses, church,
@@ -1144,7 +1155,8 @@ progress are kept: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
   The roofs are drawn sloped over stepped boxes (`gable`); for shots the drawn triangles count, as on the other maps.
 - The sniper's stand has no ladder and its braces begin above people's heads: nobody climbs it, and what is drawn lower would have to be solid.
 - The helicopter is never solid. It flies by the seconds that are left, hovers over the pad and comes down only at the very end; if the commander dies it turns away.
-- The commander wears `iron` (`shared/skins.js`), which is in no fighter's list, so no player can choose it; his gold shoulder boards: `rankBoards` in `characterModels.js`.
+- The commander wears `iron` (`shared/skins.js`), the skin a player earns; his gold shoulder boards are his alone: `rankBoards` in `characterModels.js`, laid
+  on the cloth by rays (called in `main.js` for ids that begin with `mc`).
 - After a change of the boxes: `node tools/bake_map_light.mjs deadfront`. After a change of boxes or look: `node tools/bake_shots.mjs deadfront`, then
   `node tools/check_shots.mjs deadfront` (both with `FIRELINE_TEST_MAPS=1`): 0.3 % of shots end in the air. The order's pictures: `node tools/order_pictures.mjs`.
 - Frame time (Intel UHD 620, 1920x1080 page, five enemies there, no limit of 60, the game's own resolution control on), field / street / base in ms: Low 18 / 15 / 12,

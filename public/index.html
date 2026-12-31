@@ -22,7 +22,8 @@
     <img class="mark" src="/wordmark.svg" alt="FIRELINE">
     <nav aria-label="Menu">
       <button data-view="lobby">Play</button><button data-view="fighters">Fighters</button>
-      <span class="soon">Missions</span><span class="soon">Shop</span><span class="soon">Tournaments</span><small class="soon">coming later</small>
+      <button data-view="missions">Missions</button>
+      <span class="soon">Shop</span><span class="soon">Tournaments</span><small class="soon">coming later</small>
     </nav>
     <div id="userBox" class="user-box">
       <div class="user-line"><b id="userName">…</b><span id="userTag" class="tag"></span><div id="userStats" class="user-stats"></div></div>
@@ -46,6 +47,14 @@
       </div>
     </footer>
     <button id="btnPlay" class="play go"><b id="playBig">Play</b><span id="playHint"></span></button>
+  </section>
+
+  <section class="v-missions" aria-labelledby="miName">
+    <h1 id="miName">Iron Commander</h1>
+    <p>He holds Dead Front, an old battlefield. Find him, kill him and get out. You go alone, and everybody there is against you.</p>
+    <div id="miStars" class="mi-stars"></div>
+    <footer class="rail"><div id="miFacts" class="mi-facts num"></div></footer>
+    <button id="btnMission" class="play go long"><b>Your order</b><span id="miHint"></span></button>
   </section>
 
   <section class="v-fighters" aria-label="Choose a fighter">

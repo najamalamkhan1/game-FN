@@ -8,6 +8,16 @@ Do maps hain, lobby mein chune jate hain:
 - **Abandoned Factory** (`/`)
 - **Abandoned Port** (`/?map=port`)
 
+## Mission: Iron Commander
+
+Menu mein **Missions** kholein. Yeh akele player ka mission hai: Dead Front par commander ko dhoondo, maaro, aur zinda niklo. Wahan sab dushman hain. Jhuk kar
+chalne se woh kam dekhte aur sunte hain.
+
+- **Normal** mein 3 zindagiyan, **Hard** mein 1.
+- **Stars:** commander khatam aur aap bahar, 10 minute ke andar, koi zindagi khoye baghair. Har star ek dafa mil jaye to rehta hai, chahe alag alag koshishon mein mile.
+- **Inaam:** pehli jeet par **Iron** skin, jo har fighter pehen sakta hai (Fighters mein sab se aakhri rang).
+- Baghair account ke stars isi browser mein rehte hain. "Save your name" karne par account mein chale jate hain, phir har computer par milte hain.
+
 ## Chalane ka tareeqa
 
 1. Node.js 20 ya naya install karein (https://nodejs.org).
@@ -81,8 +91,7 @@ toot jaye to player khud usi match aur team mein wapas aata hai, magar us ke kil
 
 - `CLAUDE.md`: kaunsi cheez kis file mein hai, aur kis tabdeeli ke baad kaunsi jaanch chalani hai.
 - `docs/map-v2/README.md`: dono maps ki poori tafseel, naya map kaise banta hai ("Adding a map"), kya abhi baqi hai.
-- `docs/iron-commander-plan.md`: pehla mission, akele player ka (map Dead Front, asli shakl mein). Khelne ke liye server `FIRELINE_TEST_MAPS=1` ke saath chalayein, phir
-  `/?map=deadfront` kholein. Players ke liye abhi band hai. Baqi missions ka plan: `docs/missions-plan.md`.
+- `docs/iron-commander-plan.md`: pehle mission ka plan (ban chuka hai). Baqi missions ka plan: `docs/missions-plan.md`.
 - `docs/naya-map-idea.md`: agle, chote map ka idea (abhi bana nahi).
 
 3D models ke credits: `public/credits.html` (game mein `/credits.html`). Yeh file game ke saath rehni chahiye.

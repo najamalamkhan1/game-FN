@@ -71,7 +71,7 @@ export class Room {
 
   // ---------- membership ----------
   addHuman(client, preferredTeam) {
-    const p = this.newPlayer({ id: client.id, name: client.name, bot: false, ws: client.ws, accountKey: client.accountKey });
+    const p = this.newPlayer({ id: client.id, name: client.name, bot: false, ws: client.ws, accountKey: client.accountKey }); p.missions = client.missions;
     p.team = this.pickTeam(preferredTeam, false);
     this.players.set(p.id, p);
     if (!this.hostId) this.hostId = p.id;
@@ -212,7 +212,7 @@ export class Room {
       case 'reload': return this.startReload(p);
       case 'switch': return this.onSwitch(p, m.weapon);
       case 'loadout': return this.onLoadout(p, m.primary, m.skin);
-      case 'skin': p.skin = validSkin(FIGHTERS[p.primary].id, String(m.skin || '')); this.rosterDirty = true; return;
+      case 'skin': p.skin = validSkin(FIGHTERS[p.primary].id, String(m.skin || ''), p.missions); this.rosterDirty = true; return;
       case 'nade': return this.onNade(p, m);
       case 'chat': {
         const text = String(m.text || '').slice(0, 120).trim();
@@ -296,7 +296,7 @@ export class Room {
   onLoadout(p, primary, skin) {
     if (!PRIMARIES.includes(primary)) return;
     p.primary = primary;
-    p.skin = validSkin(FIGHTERS[primary].id, String(skin || ''));
+    p.skin = validSkin(FIGHTERS[primary].id, String(skin || ''), p.missions);
     this.rosterDirty = true;
     p.mags[primary] ??= WEAPONS[primary].mag; // a gun had before in this life comes back as it was left: choosing is no reload
     p.weapon = primary; p.reloadUntil = 0; p.nextFireAt = Math.max(p.nextFireAt, now() + 0.5);

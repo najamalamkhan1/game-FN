@@ -87,7 +87,25 @@ export function userFromToken(token) {
   const key = db.tokens[token];
   if (!key || !db.users[key]) return null;
   const u = db.users[key];
-  return { key, name: u.name, kills: u.kills || 0, deaths: u.deaths || 0, matches: u.matches || 0 };
+  return { key, name: u.name, kills: u.kills || 0, deaths: u.deaths || 0, matches: u.matches || 0, missions: u.missions || {} };
+}
+
+// ---------- missions: { iron: { stars: [out alive, in time, no life lost], hard: won on Hard, best: seconds } } ----------
+// Each star counts once, whichever run brought it. An account keeps this here; a guest's page keeps it itself, signed, so
+// that nobody can write one for himself (`proof`), and hands it over when he makes an account or logs in.
+const together = (a, b) => { const all = { ...a }; for (const [id, r] of Object.entries(b)) { const w = all[id]; all[id] = w ? { stars: r.stars.map((s, i) => s || w.stars[i]), hard: r.hard || w.hard, best: Math.min(r.best, w.best) } : r; } return all; };
+const sign = (text) => { if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); save(); } return crypto.createHmac('sha256', db.secret).update(text).digest(); };
+const proofOf = (missions) => { const text = Buffer.from(JSON.stringify(missions)).toString('base64url'); return `${text}.${sign(text).toString('base64url')}`; };
+export function readProof(proof) {
+  if (typeof proof !== 'string' || proof.length > 2000) return {};
+  const [text, by = ''] = proof.split('.'), given = Buffer.from(by, 'base64url'), right = sign(text);
+  return given.length === right.length && crypto.timingSafeEqual(given, right) ? JSON.parse(Buffer.from(text, 'base64url')) : {};
+}
+// what a player has done from now on: `more` on top of it. key: the account, or null for a guest, who had `have`
+export function addMissions(key, more, have = {}) {
+  const u = key && db.users[key]; if (!u) { const missions = together(have, more); return { missions, proof: proofOf(missions) }; }
+  if (Object.keys(more).length) { u.missions = together(u.missions || {}, more); save(); }
+  return { missions: u.missions || {} };
 }
 
 export function isNameTaken(name) {

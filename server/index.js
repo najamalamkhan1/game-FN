@@ -40,14 +40,15 @@ function limited(req) {
   return a.n > 20;
 }
 const failed = (e) => { console.error('account:', e); return { error: 'That did not work, please try again' }; }; // (express 4 does not catch it, and the server would end)
+const takeOver = (r, req) => { if (r.token) accounts.addMissions(accounts.userFromToken(r.token).key, accounts.readProof(req.body?.proof)); }; // what he did as a guest
 app.post('/api/register', async (req, res) => {
   if (limited(req)) return res.status(429).json({ error: 'Too many attempts, wait a minute' });
-  const r = await accounts.register(req.body?.name, req.body?.password).catch(failed);
+  const r = await accounts.register(req.body?.name, req.body?.password).catch(failed); takeOver(r, req);
   res.status(r.error ? 400 : 200).json(r);
 });
 app.post('/api/login', async (req, res) => {
   if (limited(req)) return res.status(429).json({ error: 'Too many attempts, wait a minute' });
-  const r = await accounts.login(req.body?.name, req.body?.password).catch(failed);
+  const r = await accounts.login(req.body?.name, req.body?.password).catch(failed); takeOver(r, req);
   res.status(r.error ? 400 : 200).json(r);
 });
 app.post('/api/logout', (req, res) => { accounts.logout(req.body?.token); res.json({ ok: true }); });
@@ -69,6 +70,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 const maps = new Map(); // id -> loadMap's answer, for the maps this server plays
 for (const [id, m] of Object.entries(MAPS)) if (m.open || process.env.FIRELINE_TEST_MAPS === '1') maps.set(id, await loadMap(id));
 const mapFor = (c, m) => { if (isMap(m.map)) c.map = m.map; return maps.get(c.map); }; // (nothing: that map is not played here)
+const matchMap = (c, m) => { const map = mapFor(c, m); return map?.places ? null : map; }; // (a mission's map has no matches)
 const NOT_OPEN = JSON.stringify({ t: 'error', text: 'That map is not open yet.' });
 // everyone of a group goes into the room; whoever has another map on the page is sent to the right one first (main.js: otherMap)
 function enter(room, group, team) {
@@ -136,7 +138,7 @@ wss.on('connection', (ws, req) => {
     ws.on('close', () => { const n = open.get(from) - 1; if (n) open.set(from, n); else open.delete(from); });
   }
   const lobby = allowance(3, 12), looks = allowance(4, 20);
-  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP };
+  const c = { id: 'p' + (nextClientId++), ws, name: null, guestN: null, accountKey: null, room: null, party: null, map: FIRST_MAP, missions: {} };
   clients.set(c.id, c); c.heard = performance.now(); ws.on('pong', () => { c.heard = performance.now(); });
   ws.on('error', () => {}); // a message too long or no message at all: ws closes the line by itself, but without this the server would end
   // whatever a page sends, only that message may fail, never the server with everybody's matches
@@ -149,10 +151,11 @@ wss.on('connection', (ws, req) => {
       mapFor(c, m);
       const u = accounts.userFromToken(m.token);
       if (c.name) return; // once per connection
+      c.missions = u ? u.missions : accounts.readProof(m.proof);
       const seat = parties.held(m.seat); // its place in a party, from the page before this one
       if (u) { c.name = u.name; c.accountKey = u.key; }
       else { const g = seat?.guestN ? { name: seat.name, n: seat.guestN } : guestName(); c.name = g.name; c.guestN = g.n; }
-      ws.send(JSON.stringify({ t: 'welcome', id: c.id, name: c.name, account: !!u }));
+      ws.send(JSON.stringify({ t: 'welcome', id: c.id, name: c.name, account: !!u, missions: c.missions }));
       if (!seat) return parties.none(c);
       const due = parties.back(c, seat), room = due && rooms.get(due.code); // the party started while this page was on its way
       if (room && due.leader.room === room && !room.isFullForHumans()) enter(room, [c], due.team);
@@ -162,7 +165,7 @@ wss.on('connection', (ws, req) => {
     if (LOBBY.has(m.t) && !lobby()) return ws.send(JSON.stringify({ t: 'error', text: 'Too fast. Wait a moment and try again.' }));
     if (m.t === 'quick') {
       const mode = m.mode === 'ffa' ? 'ffa' : 'tdm';
-      const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
+      const map = matchMap(c, m); if (!map) return ws.send(NOT_OPEN);
       // in a party only the leader starts, and the whole party goes in together
       if (c.party && c.party.leaderId !== c.id) return ws.send(JSON.stringify({ t: 'error', text: 'Your party leader starts the match.' }));
       const { there: group, size } = parties.group(c);
@@ -178,7 +181,7 @@ wss.on('connection', (ws, req) => {
       const map = mapFor(c, m); if (!map?.places) return ws.send(NOT_OPEN);
       if (c.party?.members.length > 1) return ws.send(JSON.stringify({ t: 'error', text: 'This mission is for one. Leave your party first.' }));
       leaveRoom(c);
-      const room = new MissionRoom({ code: newCode(), map, hard: m.hard === true, toLobby }); rooms.set(room.code, room);
+      const room = new MissionRoom({ code: newCode(), map, hard: m.hard === true, toLobby, won: (run) => { const first = !c.missions[map.mission], now = accounts.addMissions(c.accountKey, { [map.mission]: run }, c.missions); c.missions = now.missions; return { ...now, first }; } }); rooms.set(room.code, room);
       return enter(room, [c]);
     }
     if (m.t === 'look') return void (looks() && parties.look(c, m.w, typeof m.sk === 'string' ? m.sk : ''));
@@ -187,7 +190,7 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'partyLeave') return parties.leave(c);
     if (m.t === 'partyKick') return parties.kick(c, m.id);
     if (m.t === 'create') {
-      const map = mapFor(c, m); if (!map) return ws.send(NOT_OPEN);
+      const map = matchMap(c, m); if (!map) return ws.send(NOT_OPEN);
       leaveRoom(c);
       // custom room: no bots unless the host asks for them; the host's party comes along
       const room = new Room({ code: newCode(), map, mode: m.mode, isPrivate: true, hostId: c.id, toLobby, botCount: Math.max(0, Math.min(9, m.bots ?? 0)) });

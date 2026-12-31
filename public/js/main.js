@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import './again.js'; // before whatever loads something
-import { MAP, WORLD, MISSION, addressOf, choices, goToMap } from './maps.js';
+import { MAP, WORLD, MISSION, addressOf, choices, goToMap, missionMap } from './maps.js';
 import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
-import { CAMOS, SKINS, validSkin } from '/shared/skins.js';
+import { CAMOS, SKINS, REWARDS, earned, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
 import { wearSleeve } from './arms_finish.js';
 import { GunLight } from './gun_finish.js';
@@ -19,10 +19,10 @@ import { createHurt } from './hurt.js';
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
 import { Effects, GunFx, blastSize } from './effects.js';
 import { loadWeaponModels, weaponModelsReady, weaponModel } from './weaponModels.js';
-import { loadCharacters, makeCharacter, poseCharacter } from './characterModels.js';
+import { loadCharacters, makeCharacter, poseCharacter, rankBoards } from './characterModels.js';
 import { setBand } from './armband.js';
 import { loadFpsArms, fpsArmsReady, makeFpsViewmodel, makeTpGun, playFps, updateFps } from './fpsArms.js';
-import { createMission } from './mission.js';
+import { createMission, starsOf } from './mission.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 import { intro, introAway } from './intro.js';
@@ -118,7 +118,7 @@ const mapReady=(async()=>{
 mapReady.catch(()=>{ mapLost=true; playSays('Reload','The map did not load. Try again'); });
 playable.then(()=>{
   matchButtons.forEach(el=>el.disabled=false);
-  built.add(kindOf(graphics.level)); G.mapReady=true; renderParty();
+  built.add(kindOf(graphics.level)); G.mapReady=true; renderParty(); if(wantOrder&&!G.inGame)openOrder();
   window.__mapReady=Math.round(performance.now()); // debugging aid: when the Play button unlocked
 });
 renderer.shadowMap.autoUpdate = false;
@@ -196,7 +196,7 @@ const G = {
   lastSend: 0, stepDist: 0, lastSnap: null, matchEnded: false,
   slideQueued: false,
 };
-let myId = null, myName = null, myAccount = false;
+let myId = null, myName = null, myAccount = false, missions = {}; // missions: what you have done, as the server says (server/accounts.js)
 const keys = {};
 
 // ---------------- networking ----------------
@@ -204,7 +204,7 @@ let ws = null, quiet = 0, backTo = null; // when the server was last heard; the 
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), seat: sessionStorage.getItem('fl_seat') });
+  ws.onopen = () => send({ t: 'hello', map: MAP.id, token: localStorage.getItem('fl_token'), proof: localStorage.getItem('fl_proof'), seat: sessionStorage.getItem('fl_seat') });
   quiet = 0; ws.onmessage = (e) => { quiet = 0; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = (e) => {
     if (G.inGame) backTo = { code: G.room.code, team: G.team, until: performance.now() + 40e3 };
@@ -236,7 +236,7 @@ function followLeader() { const p = G.party; if (p?.map && p.leaderId !== myId &
 function onMsg(m) {
   switch (m.t) {
     case 'welcome': {
-      myId = m.id; myName = m.name; myAccount = m.account;
+      myId = m.id; myName = m.name; myAccount = m.account; const wore = skinFor(menuPrimary()); missions = m.missions || {}; renderMissions(); renderFighterList(); if (window.__warmed && skinFor(menuPrimary()) !== wore) readyArms().catch((e) => console.warn('arms not readied', e));
       if (introAway.done) $('loading').classList.add('hidden'); else intro.then(() => { introAway.done = true; introAway(); });
       updateUserBox();
       sendLook(); renderParty();
@@ -280,7 +280,7 @@ function onMsg(m) {
     case 'toast': toast(m.text); break;
     case 'matchEnd': onMatchEnd(m); break;
     case 'mission': case 'minds': if (G.inGame) mission.on(m); break;
-    case 'missionEnd': mission.ended(m); stopPlaying(); decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m))); break;
+    case 'missionEnd': mission.ended(m); stopPlaying(); if (m.missions) { missions = m.missions; if (m.proof) localStorage.setItem('fl_proof', m.proof); renderMissions(); } decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m, myAccount))); break;
     case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting' && !m.room.mission) toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
     case 'ping': send({ t: 'pong', ts: m.ts }); break;
   }
@@ -353,11 +353,12 @@ function onSnap(m) {
   if (G.room && G.room.mode === 'tdm') showScore(G.team === 'B' ? m.score.B : m.score.A, G.team === 'B' ? m.score.A : m.score.B);
 }
 
+const bodyFor = (id, team, fighter, skin) => { const m = makePlayer(playerColor(team, id), fighter, skin); return id.startsWith('mc') ? rankBoards(m) : m; }; // mc: the commander (server/mission.js)
 function createRemote(id) {
   const info = G.rosterById.get(id);
   const team = info ? info.team : 'F';
   const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
-  const model = makePlayer(playerColor(team, id), fighter, skin);
+  const model = bodyFor(id, team, fighter, skin);
   setBand(model, sideOf(team)); fitFighter(model); scene.add(model);
   const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, speed: 0, fresh: true };
   G.remotes.set(id, r);
@@ -373,7 +374,7 @@ function refreshRemoteTag(r) {
   const skin = info.sk || 'default';
   if (info.team !== r.team || fighter !== r.fighter || skin !== r.skin) { // team, fighter or skin changed: rebuild the model
     scene.remove(r.model);
-    r.model = makePlayer(playerColor(info.team, r.id), fighter, skin); setBand(r.model, sideOf(info.team)); fitFighter(r.model); scene.add(r.model);
+    r.model = bodyFor(r.id, info.team, fighter, skin); setBand(r.model, sideOf(info.team)); fitFighter(r.model); scene.add(r.model);
     r.team = info.team; r.fighter = fighter; r.skin = skin; r.name = null; r.tag = null;
   }
   if (r.name === info.name && r.tag) return;
@@ -1361,7 +1362,20 @@ else document.querySelectorAll('#modeSeg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.mode === settings.mode);
   b.onclick = () => { settings.mode = b.dataset.mode; saveSettings(); document.querySelectorAll('#modeSeg button').forEach((x) => x.classList.toggle('on', x === b)); A.initAudio(); A.playUi(); renderParty(); };
 });
-$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); if (MISSION) return mission.order(order, () => send({ t: 'mission', map: MAP.id, hard: order.hard })); send({ t: 'quick', map: MAP.id, mode: settings.mode }); };
+$('btnPlay').onclick = () => { if (mapLost) return location.reload(); A.initAudio(); if (MISSION) return openOrder(); send({ t: 'quick', map: MAP.id, mode: settings.mode }); };
+// ---- missions: what there is to do, and what you have done ----
+// The order opens on the mission's own page, as soon as its map is in; from another map's page this goes there first.
+let wantOrder = !!MISSION && !!sessionStorage.getItem('fl_order'); sessionStorage.removeItem('fl_order');
+function openOrder() { wantOrder = false; showView('lobby'); mission.order(order, () => { A.initAudio(); send({ t: 'mission', map: MAP.id, hard: order.hard }); }); }
+$('btnMission').onclick = () => {
+  A.initAudio(); if (!MISSION) { sessionStorage.setItem('fl_order', '1'); changeMap(missionMap('iron')); } else if (mapLost) location.reload(); else if (G.mapReady) openOrder(); else { wantOrder = true; showView('lobby'); }
+};
+function renderMissions() {
+  const r = missions.iron, team = G.party?.members.length > 1; $('miStars').innerHTML = starsOf(r?.stars);
+  $('miFacts').innerHTML = `<div><b>${r ? fmtTime(r.best) : 'None yet'}</b>best time</div><div><b>${r?.hard ? 'Done' : 'Not yet'}</b>on Hard, with one life</div><div class="mi-prize"><i style="${skinSwatch('iron')}"></i><div><b>Iron skin</b>${r ? 'yours, for every fighter' : 'for finishing the mission'}</div></div>`;
+  $('btnMission').disabled = !!team; $('miHint').textContent = team ? 'This mission is for one. Leave your party first' : 'Normal or Hard, about 10 minutes';
+}
+if (MISSION) { $('btnCustom').classList.add('hidden'); $('partyHint').textContent = ''; }
 $('btnCreate').onclick = () => { A.initAudio(); send({ t: 'create', map: MAP.id, mode: settings.mode, bots: +$('botCount').value }); };
 $('btnJoin').onclick = () => { A.initAudio(); const c = $('codeInput').value.trim(); if (c.length < 4) { $('menuError').textContent = 'Room codes have 5 letters'; return; } send({ t: 'joinCode', map: MAP.id, code: c }); };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
@@ -1379,7 +1393,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !G.inGame) closeM
 let places = []; // where the party stands on the page (menuShowcase.js)
 $('lobbyBg').onerror = () => $('lobbyBg').classList.add('hidden'); if (WORLD.lobby) $('lobbyBg').src = `/images/lobby/${MAP.id}.webp`; else $('lobbyBg').classList.add('hidden');
 function showView(name) {
-  $('menu').dataset.view = name; showcase.show(name); fitName();
+  $('menu').dataset.view = name; showcase.setActive(name !== 'missions'); showcase.show(name); fitName();
   document.querySelectorAll('.m-top nav button').forEach((b) => { b.classList.toggle('on', b.dataset.view === name); b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false'); });
   if (name === 'fighters') { $('gunBig').src = `/images/guns/g_${menuPrimary()}.webp`; for (const w of PRIMARIES) new Image().src = `/images/guns/g_${w}.webp`; }
 }
@@ -1393,7 +1407,7 @@ const PAINT = { smg: '#e0a07c', ar: '#8fb0c4', lmg: '#a9b8a8', shotgun: '#d3988a
 function sendLook() { const w = menuPrimary(); send({ t: 'look', w, sk: skinFor(w) }); }
 const showcase = createShowcase($('fighterView'), (spots) => { places = spots; placeParty(); }); showcase.first.then(() => intro).then(lobbyDone); // (the map is built after the logo's film, or the bullet would stumble)
 // camo skins (shared/skins.js): one choice kept per fighter
-function skinFor(primary) { const f = fighterOf(primary); return validSkin(f, localStorage.getItem('fl_skin_' + f) || 'default'); }
+function skinFor(primary) { const f = fighterOf(primary); return validSkin(f, localStorage.getItem('fl_skin_' + f) || 'default', missions); }
 function skinSwatch(id) {
   if (id === 'default') return 'background: linear-gradient(135deg, #5a5d55, #2c2e2b)';
   const c = CAMOS[id].colors.map((h) => '#' + h.toString(16).padStart(6, '0'));
@@ -1401,9 +1415,9 @@ function skinSwatch(id) {
 }
 function renderSkinList(cur) {
   const f = fighterOf(cur), mine = skinFor(cur);
-  $('skinList').innerHTML = SKINS[f].map((id) => { const name = id === 'default' ? 'Default' : CAMOS[id].name; return `<button class="skin ${id === mine ? 'on' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" aria-label="${name}" title="${name}" style="${skinSwatch(id)}"></button>`; }).join('');
+  $('skinList').innerHTML = [...SKINS[f], ...Object.keys(REWARDS)].map((id) => { const shut = Object.hasOwn(REWARDS, id) && !earned(id, missions), name = id === 'default' ? 'Default' : shut ? `${CAMOS[id].name}: finish the mission Iron Commander to get it` : CAMOS[id].name; return `<button class="skin ${id === mine ? 'on' : ''}${shut ? ' shut' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" aria-label="${name}" title="${name}" style="${skinSwatch(id)}"></button>`; }).join('');
   $('skinList').querySelectorAll('.skin').forEach((el) => {
-    const pick = () => { localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); sendLook(); if (G.inGame) send({ t: 'skin', skin: el.dataset.skin }); if (window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); };
+    const pick = () => { if (el.classList.contains('shut')) { A.initAudio(); A.playUi(); return showView('missions'); } localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); sendLook(); if (G.inGame) send({ t: 'skin', skin: el.dataset.skin }); if (window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); };
     el.onclick = pick;
   });
 }
@@ -1432,7 +1446,7 @@ async function copyPartyLink() {
 // the line beside the modes; with the link itself if the browser would not copy it
 function tellParty(text, link) {
   $('partyHint').textContent = text; $('partyLink').classList.toggle('hidden', !link);
-  clearTimeout(tellParty.t); if (!link) tellParty.t = setTimeout(() => { $('partyHint').textContent = 'Make a private room or enter a code'; }, 6000);
+  clearTimeout(tellParty.t); if (!link) tellParty.t = setTimeout(() => { $('partyHint').textContent = MISSION ? '' : 'Make a private room or enter a code'; }, 6000);
 }
 // the maps to choose from; in a party the leader chooses
 function renderMaps(locked) {
@@ -1457,11 +1471,11 @@ function renderParty() {
   const looks = line.map((m) => (m.id === myId ? { w: mine, sk: skinFor(mine) } : { w: PRIMARIES.includes(m.w) ? m.w : 'ar', sk: m.sk || 'default' }));
   showcase.set(looks);
   $('partySlots').innerHTML = [0, 1, 2].map((i) => {
-    const m = line[i]; if (!m) return waitingFor(p, iLead) ? '' : `<button class="slot" data-invite data-at="${i}"><div class="plus"></div><b>Invite a friend</b><span>Copies your link</span></button>`;
+    const m = line[i]; if (!m) return waitingFor(p, iLead) || MISSION ? '' : `<button class="slot" data-invite data-at="${i}"><div class="plus"></div><b>Invite a friend</b><span>Copies your link</span></button>`;
     const me = m.id === myId;
     return `<div class="tagn ${me ? 'you' : ''}" data-at="${i}"><b>${esc(m.name)}</b><span>${m.away ? 'On the way' : FIGHTERS[looks[i].w].name}${p && members.length > 1 && m.id === leader ? ', leader' : ''}</span>${iLead && !me ? `<button class="btn link kick" data-kick="${esc(m.id)}">Remove</button>` : ''}</div>`;
   }).join('');
-  placeParty();
+  placeParty(); renderMissions();
   $('partySlots').querySelectorAll('[data-invite]').forEach((el) => {
     el.onclick = () => { A.initAudio(); A.playUi(); if (G.party) copyPartyLink(); else { G.wantCopy = true; send({ t: 'partyCreate' }); } };
   });
@@ -1548,10 +1562,10 @@ $('authName').oninput = () => {
 };
 $('authPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('authSubmit').click(); });
 $('authSubmit').onclick = async () => {
-  const body = { name: $('authName').value.trim(), password: $('authPass').value };
+  const body = { name: $('authName').value.trim(), password: $('authPass').value, proof: localStorage.getItem('fl_proof') };
   const r = await ask('/api/' + (authTab === 'register' ? 'register' : 'login'), body);
   if (r.error) { $('authError').textContent = r.error; return; }
-  localStorage.setItem('fl_token', r.token);
+  localStorage.setItem('fl_token', r.token); localStorage.removeItem('fl_proof'); // (the account has it now)
   $('auth').classList.add('hidden'); $('authPass').value = '';
   ws.close(); // reconnect with the new identity
 };
@@ -1580,10 +1594,9 @@ function panFor(p) {
 function* everybody(L) {
   // in every kind of camo (bots wear them; skins of one pattern share a shader)
   for (const w of PRIMARIES) {
-    const kinds = new Map(SKINS[fighterOf(w)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m, L); yield m; }
+    const kinds = new Map([...SKINS[fighterOf(w)], ...Object.keys(REWARDS)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
+    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); if (MISSION && w === 'lmg' && skin === 'iron') rankBoards(m); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m, L); yield m; }
   }
-  if (MISSION) { const m = makePlayer(playerColor('A', 'warm'), 'atlas', 'iron'); setBand(m, 'enemy'); fitFighter(m, L); yield m; }
   // each third-person gun on its own (a character only holds one gun at a time)
   for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
     const gun = makeTpGun(g) || makeGun(g).group; if (skin !== 'default') applyGunSkin(gun, skin);

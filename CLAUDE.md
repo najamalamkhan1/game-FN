@@ -1,6 +1,6 @@
 # FIRELINE: notes for Claude (and every developer)
 
-Browser multiplayer FPS. Two maps: Abandoned Factory and Abandoned Port. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
+Browser multiplayer FPS. Two maps: Abandoned Factory and Abandoned Port, and a mission for one on Dead Front. Server: Node + Express + `ws` (`npm install`, `npm start`, then http://localhost:3000).
 Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `shared/`.
 
 ## Maps
@@ -8,7 +8,7 @@ Client: Three.js r170 in `public/js`. Shared maps, weapons and physics in `share
 List of maps: `shared/maps.js`; how to add one: README, "Adding a map". Players choose between the Abandoned Factory (map v2, `/`) and the
 Abandoned Port (`/?map=port`; README, "Abandoned Port"; after a change of its boxes `node tools/check_map.mjs port`,
 `node tools/bake_map_light.mjs port` and `node tools/bake_shots.mjs port`). `harbor` is a closed test map (`FIRELINE_TEST_MAPS=1 npm start`, then `/?map=harbor`), plain boxes on purpose.
-The mission "Iron Commander" (one player against bots; closed until step 4 of its plan: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`): map `shared/deadfront.js`,
+The mission "Iron Commander" (one player against bots; under Missions in the menu, `/?map=deadfront`): map `shared/deadfront.js`,
 rules and enemies `server/mission.js`, page `public/js/mission.js`; after a change of any of them: `node tools/check_mission.mjs` (2 s).
 Its look: `deadfrontWorld.js`, `deadfront_build.js`, `deadfront_ground.js`, `war_machines.js` in `public/js/`; after a change of boxes or look, with `FIRELINE_TEST_MAPS=1`:
 `node tools/bake_map_light.mjs deadfront` (boxes only), `node tools/bake_shots.mjs deadfront`, `node tools/check_shots.mjs deadfront`, `node tools/order_pictures.mjs`. README, "The mission Iron Commander"; plan: `docs/iron-commander-plan.md`.
@@ -60,6 +60,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | The lobby: the party stands in a picture taken in the game (`images/lobby/<map>.webp`), its camera and places are `lobby` in the map's World file. Retake the picture when that corner of the map changes | `public/js/menuShowcase.js`, `factoryWorld.js`, `portWorld.js` |
 | The logo's film while the page loads, once per visit (`?nointro=1` leaves it out) | `public/js/intro.js`, `public/video/` |
 | Which fighter friends see in the lobby (`look`) | `server/parties.js` |
+| Stars of missions, kept for accounts and (signed) for guests; reward skins (README, "The mission Iron Commander"); after a change: `node tools/check_bad.mjs` | `server/accounts.js`, `REWARDS` in `shared/skins.js`, `renderMissions` in `main.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |

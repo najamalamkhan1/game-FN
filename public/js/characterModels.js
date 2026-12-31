@@ -116,14 +116,22 @@ function findBone(root, part) {
   return found;
 }
 
-// The Iron Commander's shoulder boards: gold with a red edge, on the bones of his shoulders.
+// The Iron Commander's shoulder boards: gold with a red edge, laid on the cloth (looked for from just above it: the helmet is over it), and held by the bones
+// of his shoulders. Only he has them (main.js): the Iron skin a player earns is the black uniform alone.
 const RANK = { gold: new THREE.MeshStandardMaterial({ color: 0x8a6a2e, roughness: 0.6 }), red: new THREE.MeshStandardMaterial({ color: 0x6a1611, roughness: 0.9 }) };
-function rankBoards(root, inner) {
-  root.updateMatrixWorld(true); const at = (n) => findBone(inner, n)?.getWorldPosition(new THREE.Vector3()), neck = at('Neck'); if (!neck) return;
-  for (const s of ['Left', 'Right']) { const arm = at(s + 'Arm'), bone = findBone(inner, s + 'Shoulder'); if (!arm || !bone) continue; const g = new THREE.Group(); g.name = 'rank';
-    for (const [m, w, h, d, y] of [['red', 0.135, 0.016, 0.068, 0], ['gold', 0.123, 0.02, 0.05, 0.004]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), RANK[m]); b.position.y = y; b.castShadow = true; g.add(b); }
-    for (const x of [-0.035, 0, 0.035]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 6), RANK.red); b.position.set(x, 0.016, 0); g.add(b); }
-    g.position.copy(arm).lerp(neck, 0.02); g.position.y = arm.y + 0.135; g.rotation.z = (s === 'Left' ? 1 : -1) * Math.sign(arm.x - neck.x) * (s === 'Left' ? 1 : -1) * -0.22; root.add(g); root.updateMatrixWorld(true); bone.attach(g); }
+export function rankBoards(root) {
+  const c = root.userData.char; if (!c) return root; c.mixer.update(0); root.updateMatrixWorld(true);
+  const V = THREE.Vector3, at = (n) => findBone(c.inner, n).getWorldPosition(new V()), neck = at('Neck'), cloth = []; c.inner.traverse((o) => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); cloth.push(o); } });
+  const down = new V(0, -1, 0), on = (p, top) => new THREE.Raycaster(p.setY(top), down, 0, 0.6).intersectObjects(cloth, false)[0]?.point;
+  for (const s of ['Left', 'Right']) {
+    const arm = at(s + 'Arm'), top = arm.y + 0.2, a = on(arm.clone().lerp(neck, -0.1), top), b = on(arm.clone().lerp(neck, 0.22), top); if (!a || !b) continue;
+    const g = new THREE.Group(), x = b.clone().sub(a).normalize(), z = x.clone().cross(new V(0, 1, 0)).normalize(), y = z.clone().cross(x); g.name = 'rank';
+    for (const [m, w, h, d, up] of [['red', 0.082, 0.008, 0.046, 0], ['gold', 0.074, 0.01, 0.036, 0.002]]) { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), RANK[m]); q.position.y = up; q.castShadow = true; g.add(q); }
+    for (const k of [-0.022, 0, 0.022]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 6), RANK.red); q.position.set(k, 0.009, 0); g.add(q); }
+    g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); g.position.copy(a).add(b).multiplyScalar(0.5);
+    const mid = on(g.position.clone(), top); if (mid) g.position.y = Math.max(g.position.y, mid.y); g.position.addScaledVector(y, 0.003); root.parent?.updateMatrixWorld(true); findBone(c.inner, s + 'Shoulder').attach(g);
+  }
+  return root;
 }
 
 // Returns a Group facing -Z with userData.char, or null if not loaded yet.
@@ -167,7 +175,7 @@ export function makeCharacter(fighter,skin='default') {
     leftKnuckle: findBone(inner, 'LeftHandMiddle1') || findBone(inner, 'LeftHandIndex1'),
   };
   c.pistol = pistolArms((n) => findBone(inner, n));
-  root.userData.char = c; if (skin === 'iron') rankBoards(root, inner);
+  root.userData.char = c;
   c.chest = chests.get(fighter);
   if (!c.chest) { // how the chest is turned standing and crouching (for lean())
     c.chest = [[lower.crouchIdle, upper.crouchAim], [lower.idle, upper.aim]].map((pair) => {

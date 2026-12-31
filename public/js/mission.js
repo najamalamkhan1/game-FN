@@ -5,6 +5,9 @@ import * as A from './audio.js';
 const REASONS = { lives: 'You have no lives left', escaped: 'The commander got away by helicopter', late: 'You did not get out in time' };
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+const star = (on, text) => `<div class="mi-star${on ? ' on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7 7.5.6-5.7 5 1.8 7.4L12 18l-6.6 4 1.800-7.400-5.700-5L9 9z"/></svg><b>${text}</b></div>`;
+const GOALS = ['Commander dead, and out', 'Within 10 minutes', 'No life lost'];
+export const starsOf = (stars = []) => GOALS.map((text, i) => star(stars[i], text)).join('');
 export function createMission({ $, send, camera, G, world, panFor }) {
   const box = document.createElement('div'); box.id = 'mission'; box.className = 'hidden';
   box.innerHTML = '<div class="mi-top"><b></b><span></span></div><div class="mi-boss hidden"><span>Iron Commander</span><i><u></u></i></div><div class="mi-use hidden"><kbd>E</kbd><span></span><i><u></u></i></div><div class="mi-at"><i></i><b class="num"></b></div>';
@@ -70,10 +73,10 @@ export function createMission({ $, send, camera, G, world, panFor }) {
     closeOrder() { $('order')?.classList.add('hidden'); },
     // the last screen, after Victory or Defeat (main.js: decide)
     why: (m) => (m.won ? 'The Iron Commander is dead, and you are out' : REASONS[m.why]),
-    results(m) {
-      const star = (on, text) => `<div class="mi-star${on ? ' on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7 7.5.6-5.7 5 1.8 7.4L12 18l-6.6 4 1.800-7.400-5.700-5L9 9z"/></svg><b>${text}</b></div>`;
+    results(m, account) {
       return `<div class="wall"></div><h1 class="${m.won ? '' : 'lost'}">${m.won ? 'Mission complete' : 'Mission failed'}</h1><p class="mi-why">${this.why(m)}</p>
-        <div class="mi-stars">${star(m.stars[0], 'Commander dead, and out')}${star(m.stars[1], 'Within 10 minutes')}${star(m.stars[2], 'No life lost')}</div>
+        <div class="mi-stars">${starsOf(m.stars)}</div>
+        ${m.won ? `<p class="mi-new">${m.first ? '<b>You have earned the Iron skin.</b> Every fighter can wear it: choose it under Fighters. ' : ''}${account ? '' : 'Your stars are kept in this browser. Save your name in the lobby to have them everywhere.'}</p>` : ''}
         <div class="rail"><div class="end-me num"><div><b>${clock(m.time)}</b>time</div><div><b>${m.kills}</b>kills</div><div><b>${m.lost}</b>${m.lost === 1 ? 'life' : 'lives'} lost</div></div>`;
     },
   };

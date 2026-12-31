@@ -1,4 +1,4 @@
-# Missions ka plan (plan, 2026-12-31; Iron Commander asli shakl mein ban gaya, players ke liye abhi band; baqi abhi sirf plan)
+# Missions ka plan (plan, 2026-12-31; Iron Commander ban gaya aur players ke liye khula hai; baqi abhi sirf plan)
 
 ## Khulasa
 

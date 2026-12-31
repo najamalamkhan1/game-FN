@@ -49,7 +49,7 @@ export function createParties({ newCode, isOpen, freeGuest }) {
     leave(c) { if (c.party) remove(seatOf(c)); },
     // the fighter somebody stands there as in their friends' lobby
     look(c, w, sk) {
-      if (!PRIMARIES.includes(w)) return; const look = { w, sk: validSkin(FIGHTERS[w].id, String(sk || '')) };
+      if (!PRIMARIES.includes(w)) return; const look = { w, sk: validSkin(FIGHTERS[w].id, String(sk || ''), c.missions) };
       if (c.look?.w === look.w && c.look.sk === look.sk) return; c.look = look;
       const s = c.party && seatOf(c); if (s) { s.look = look; tell(c.party); }
     },

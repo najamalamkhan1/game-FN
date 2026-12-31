@@ -15,8 +15,8 @@ try {
   await p.goto(`http://127.0.0.1:${PORT}/?nolock=1&nointro=1&map=deadfront`); await p.waitForFunction(() => window.__warmed && !document.getElementById('btnPlay').disabled, null, { timeout: 120e3 });
   await p.click('#btnPlay'); await p.click('#orGo'); await p.waitForFunction(() => __game.alive, null, { timeout: 30e3 });
   await p.evaluate(async () => {
-    const { makePlayer, setPlayerGun, posePlayer } = await import('/js/models.js'); document.getElementById('hud').style.visibility = 'hidden'; const at = [76.4, 0, 2.6], eye = [77.2, 1.62, 4.3];
-    const m = makePlayer(0xffffff, 'atlas', 'iron'); setPlayerGun(m, 'lmg'); m.position.set(...at); m.rotation.y = Math.atan2(at[0] - eye[0], at[2] - eye[2]) + 0.35; __scene.add(m);
+    const { makePlayer, setPlayerGun, posePlayer } = await import('/js/models.js'); const { rankBoards } = await import('/js/characterModels.js'); document.getElementById('hud').style.visibility = 'hidden'; const at = [76.4, 0, 2.6], eye = [77.2, 1.62, 4.3];
+    const m = rankBoards(makePlayer(0xffffff, 'atlas', 'iron')); setPlayerGun(m, 'lmg'); m.position.set(...at); m.rotation.y = Math.atan2(at[0] - eye[0], at[2] - eye[2]) + 0.35; __scene.add(m);
     let n = 0; const go = () => { posePlayer(m, { speed: 0, crouch: false, pitch: 0, dt: 0.016, alive: true }); if (n++ < 300) requestAnimationFrame(go); }; go();
     window.__fly = { x: eye[0], y: eye[1], z: eye[2], yaw: Math.atan2(eye[0] - at[0], eye[2] - at[2]), pitch: -0.13 };
   });
