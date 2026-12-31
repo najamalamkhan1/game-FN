@@ -63,7 +63,7 @@ export function createMission({ $, send, camera, G, world, panFor }) {
           <div class="or-right"><h2 id="orHead">Kill the Iron Commander</h2><p>He holds Dead Front, and the village with it. Nobody goes with you, and everybody there is against you.</p>
           <img class="or-map" src="/images/missions/deadfront-map.webp" alt="Map: you start in the trench in the west, the radio room is in the village, the base is in the east">
           <ol><li><b>Find him.</b> The map in the village's radio room shows where he is.</li><li><b>Kill him.</b> Cut the alarm at the gate first and nobody comes to help. Wounded, he runs for his helicopter: you have 60 seconds.</li><li><b>Get out</b> by the south-east corner within 90 seconds.</li></ol>
-          <div class="seg"><button data-h="0">Normal, 3 lives</button><button data-h="1">Hard, 1 life</button></div><div class="row tight right"><button class="btn link" id="orBack">Not now</button><button class="btn primary" id="orGo">Accept the order</button></div></div></div>`;
+          <div class="seg"><button data-h="0">Normal, 3 lives</button><button data-h="1">Hard, 1 life</button></div><div class="row tight right"><button class="btn link" id="orBack">Not now</button><button class="btn primary" id="orGo">Accept and start</button></div></div></div>`;
         document.body.append(el); el.onclick = (e) => { if (e.target === el) this.closeOrder(); };
       }
       const show = () => el.querySelectorAll('[data-h]').forEach((b) => { const on = !!+b.dataset.h === choice.hard; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });

@@ -10,8 +10,8 @@ Do maps hain, lobby mein chune jate hain:
 
 ## Mission: Iron Commander
 
-Menu mein **Missions** kholein. Yeh akele player ka mission hai: Dead Front par commander ko dhoondo, maaro, aur zinda niklo. Wahan sab dushman hain. Jhuk kar
-chalne se woh kam dekhte aur sunte hain.
+Menu mein **Missions** kholein, **Play mission** dabayein, Normal ya Hard chunein, phir **Accept and start**. Yeh akele player ka mission hai: Dead Front par commander ko dhoondo, maaro, aur zinda niklo. Wahan sab dushman hain. Jhuk kar
+chalne (C) se woh kam dekhte aur sunte hain. Radio room ka naqsha dekhne aur alarm kaatne ke liye E dabaye rakhein.
 
 - **Normal** mein 3 zindagiyan, **Hard** mein 1.
 - **Stars:** commander khatam aur aap bahar, 10 minute ke andar, koi zindagi khoye baghair. Har star ek dafa mil jaye to rehta hai, chahe alag alag koshishon mein mile.

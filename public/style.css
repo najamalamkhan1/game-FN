@@ -309,8 +309,10 @@ body.over #mission { visibility: hidden; } #hud:has(#pause:not(.hidden)) #missio
 .v-missions { position: absolute; inset: 8.4rem 0 0; background: linear-gradient(90deg, rgba(13,36,52,.94) 0 34%, rgba(13,36,52,.1) 78%), url(/images/lobby/deadfront.webp) center / cover; }
 .v-missions h1 { position: absolute; left: 5.2rem; top: 5rem; margin: 0; font-size: 11rem; font-weight: 900; font-stretch: 125%; letter-spacing: -.04em; line-height: .9; }
 .v-missions > p { position: absolute; left: 5.6rem; top: 19rem; margin: 0; width: 78rem; font-size: max(13px, 2.6rem); line-height: 1.4; }
-.v-missions .mi-stars { top: 37rem; gap: 4rem; } .v-missions .mi-star b { color: var(--paint); } .v-missions .mi-star:not(.on) svg { color: rgba(238,243,242,.24); }
-.mi-facts { position: absolute; left: 5.6rem; right: 51rem; top: 3.8rem; display: flex; gap: 6rem; color: var(--haze); font-size: max(12px, 2.1rem); white-space: nowrap; } .mi-facts b { display: block; color: var(--paint); font-size: 4.4rem; font-weight: 800; line-height: 1.25; }
+.mi-how { position: absolute; left: 5.6rem; top: 28.5rem; margin: 0; padding-left: 3.4rem; width: 92rem; font-size: max(13px, 2.4rem); line-height: 1.75; } .mi-how li::marker { color: var(--orange); font-weight: 800; }
+.mi-keys { position: absolute; left: 5.6rem; top: 44rem; display: flex; gap: 4rem; font-size: max(12px, 2.1rem); color: var(--haze); white-space: nowrap; } .mi-keys span { display: flex; align-items: center; gap: 1.2rem; }
+.v-missions .mi-stars { top: 53rem; gap: 4rem; } .v-missions .mi-star svg { width: 11rem; } .v-missions .mi-star b { color: var(--paint); } .v-missions .mi-star:not(.on) svg { color: rgba(238,243,242,.24); }
+.mi-facts { position: absolute; left: 39.6rem; right: 51rem; top: 3.8rem; display: flex; gap: 6rem; color: var(--haze); font-size: max(12px, 2.1rem); white-space: nowrap; } .mi-facts b { display: block; color: var(--paint); font-size: 4.4rem; font-weight: 800; line-height: 1.25; }
 .mi-prize { display: flex; align-items: center; gap: 1.8rem; } .mi-prize i { width: 6.4rem; height: 6.4rem; border-radius: 50%; border: 0.3rem solid var(--haze); }
 .mi-new { position: absolute; left: 5.6rem; top: 72rem; margin: 0; width: 100rem; font-size: max(13px, 2.4rem); color: var(--ink); } .mi-new b { font-weight: 800; }
 .skin.shut { opacity: .45; border-style: dashed; border-color: var(--ink); }

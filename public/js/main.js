@@ -1488,7 +1488,7 @@ function renderParty() {
   const n = members.length, friends = n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''} against other players` : settings.mode === 'ffa' ? 'Everyone for themselves' : 'Two teams, first to 60 kills';
   if (mapLost) { /* the button says Reload */ } else if (!G.mapReady) playSays(Math.round(share * 100) + '%', 'Loading the map', true);
   else if (waiting) playSays('Wait', 'Your party leader starts the match', true);
-  else if (MISSION) playSays('Your order', 'Kill the Iron Commander. You go alone');
+  else if (MISSION) playSays('Play mission', 'Kill the Iron Commander. You go alone');
   else playSays('Play', settings.mode === 'ffa' && n > 1 ? `You and ${n - 1} friend${n > 2 ? 's' : ''}, everyone for themselves` : friends);
   if (G.wantCopy && p) { G.wantCopy = false; copyPartyLink(); }
 }
