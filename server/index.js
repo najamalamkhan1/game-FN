@@ -181,7 +181,7 @@ wss.on('connection', (ws, req) => {
       const map = mapFor(c, m); if (!map?.places) return ws.send(NOT_OPEN);
       if (c.party?.members.length > 1) return ws.send(JSON.stringify({ t: 'error', text: 'This mission is for one. Leave your party first.' }));
       leaveRoom(c);
-      const room = new MissionRoom({ code: newCode(), map, hard: m.hard === true, toLobby, won: (run) => { const first = !c.missions[map.mission], now = accounts.addMissions(c.accountKey, { [map.mission]: run }, c.missions); c.missions = now.missions; return { ...now, first }; } }); rooms.set(room.code, room);
+      const room = new MissionRoom({ code: newCode(), map, hard: m.hard === true, toLobby, won: (run) => { const first = !c.missions[map.mission], now = accounts.addMissions(c.accountKey, { [map.mission]: run }, c.missions); Object.assign(c.missions, now.missions); return { ...now, first }; } }); rooms.set(room.code, room);
       return enter(room, [c]);
     }
     if (m.t === 'look') return void (looks() && parties.look(c, m.w, typeof m.sk === 'string' ? m.sk : ''));

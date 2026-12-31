@@ -91,6 +91,8 @@ async function missions() { // a mission (server/mission.js) over a real line
   c.send({ t: 'mission', map: 'harbor' }); await until(() => c.got.error); ok('no mission on a closed map', c.got.error && !c.got.joined);
   for (const t of ['quick', 'create']) { delete c.got.error; c.send({ t, map: 'deadfront', mode: 'tdm' }); await until(() => c.got.error); ok(`no match on a mission's map (${t})`, c.got.error && !c.got.joined); }
   c.send({ t: 'mission', map: 'deadfront' }); await until(() => c.got.joined); ok('the mission is open to players', c.got.joined?.room.mission === 'iron');
+  const g = await page(shut), h = await page(shut); g.send({ t: 'joinCode', map: 'deadfront', code: c.got.joined.room.code }); await until(() => g.got.error || g.got.joined); ok('nobody comes into it by its code', g.got.error && !g.got.joined);
+  g.send({ t: 'partyCreate' }); await until(() => g.got.party?.code); h.send({ t: 'partyJoin', code: g.got.party.code }); await until(() => g.got.party.members.length === 2); delete g.got.error; g.send({ t: 'mission', map: 'deadfront' }); await until(() => g.got.error); ok('nor a party into one', g.got.error && !g.got.joined);
   d.send({ t: 'mission', map: 'port' }); await until(() => d.got.error); ok('nor on a map without one', d.got.error && !d.got.joined);
   for (const hard of [{ valueOf: 1 }, 'x', null]) e.send({ t: 'mission', map: 'deadfront', hard }); for (const map of [{}, null, '__proto__', 7]) e.send({ t: 'mission', map }); for (let i = 0; i < 200; i++) e.send({ t: 'mission', map: 'deadfront' });
   await until(() => e.got.snap); await wait(800); const n = e.all.filter((m) => m.t === 'joined').length; ok('200 times Accept start few missions', n >= 1 && n <= 12 && !s.ended && e.got.mission?.lives === 3, `${n} missions`);
