@@ -1142,6 +1142,7 @@ progress are kept: `FIRELINE_TEST_MAPS=1 npm start`, then `/?map=deadfront`.
   grass. `war_machines.js`: tanks, trucks, helicopter. `pieces.js`: building tools shared with the port (`Pieces`, `sower`, `far`).
 - The map tells the look where walls, doors and windows are (`HOUSES`). What is drawn fills its box; nothing without a box stands above 0.5 m.
   The roofs are drawn sloped over stepped boxes (`gable`); for shots the drawn triangles count, as on the other maps.
+- The sniper's stand has no ladder and its braces begin above people's heads: nobody climbs it, and what is drawn lower would have to be solid.
 - The helicopter is never solid. It flies by the seconds that are left, hovers over the pad and comes down only at the very end; if the commander dies it turns away.
 - The commander wears `iron` (`shared/skins.js`), which is in no fighter's list, so no player can choose it; his gold shoulder boards: `rankBoards` in `characterModels.js`.
 - After a change of the boxes: `node tools/bake_map_light.mjs deadfront`. After a change of boxes or look: `node tools/bake_shots.mjs deadfront`, then

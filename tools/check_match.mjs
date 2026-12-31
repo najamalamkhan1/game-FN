@@ -11,7 +11,7 @@ const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.
 server.stderr.on('data', (d) => { bad++; console.log('BAD server says', String(d).slice(0, 300)); });
 await new Promise((r) => server.stdout.once('data', r));
 async function page() {
-  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), p = { got: {}, say: async (m) => { ws.send(JSON.stringify(m)); await wait(250); }, leave: () => ws.close() };
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), p = { got: {}, say: async (m) => { if (m.t === 'quick') delete p.got.roster; ws.send(JSON.stringify(m)); await wait(250); for (let i = 0; m.t === 'quick' && !p.got.roster && i < 40; i++) await wait(50); }, leave: () => ws.close() };
   ws.on('message', (d) => { const m = JSON.parse(d); p.got[m.t] = m; if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong', ts: m.ts })); });
   await new Promise((r) => ws.once('open', r)); await p.say({ t: 'hello' }); return p;
 }

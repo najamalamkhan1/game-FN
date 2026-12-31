@@ -23,7 +23,8 @@ export function createMission({ $, send, camera, G, world, panFor }) {
   const clear = () => { over = null; world.helicopter?.call(null); A.stopWar(); for (const el of marks.values()) el.remove(); marks.clear(); minds = {}; now = null; drawn = ''; using = false; box.classList.add('hidden'); document.body.classList.remove('mission'); };
   return {
     clear,
-    on(m) { if (m.t === 'mission') { if (!now) { over = null; world.helicopter?.call(null); A.startWar(); } if (now && now.use !== m.use) { if (now.use === 'radio' && m.stage !== 'radio') A.playPaper(); if (now.use === 'alarm' && !m.alarm && !m.siren) A.playSnip(); }
+    on(m) { if (m.t === 'mission') { if (!now || over) { now = over = null; // (nothing comes after the end: this is the next round)
+       world.helicopter?.call(null); A.startWar(); } if (now && now.use !== m.use) { if (now.use === 'radio' && m.stage !== 'radio') A.playPaper(); if (now.use === 'alarm' && !m.alarm && !m.siren) A.playSnip(); }
       const end = performance.now() / 1000 + (m.left ?? 0); if (m.left === null || !now || now.left === null || Math.abs(end - till) > 1.2) till = end; now = m; // (the countdown comes in whole seconds; the helicopter flies by the smooth one)
       box.classList.remove('hidden'); document.body.classList.add('mission'); } else minds = m.m; },
     key(down) { if (using !== down) send({ t: 'use', on: using = down }); },

@@ -221,10 +221,9 @@ function shed(P) { // the open shed of the vehicle yard
   for (const b of of(/^pole$/)) { if (b[4] !== 4.4) continue; const [a, , c, d, Y, f] = b; box(P, 'steel', a, 0, c, d, Y, f); box(P, 'concrete', a - 0.12, 0, c - 0.12, d + 0.12, 0.3, f + 0.12); }
   box(P, 'steel', x0, 4.1, z0 + 0.1, x1, 4.4, z0 + 0.3);
 }
-function stand(P) { // the sniper's: poles, a floor of boards, a low wall of boards, a ladder
+function stand(P) { // the sniper's: poles, a floor of boards, a low wall of boards; braces only above people's heads (nothing drawn there is solid)
   for (const b of of(/^pole$/)) if (b[4] === 5.4) upright(P, 'beam', ...b.slice(0, 6)); for (const b of of(/^planks$/)) if (b[1] > 5) lying(P, 'timber', ...b.slice(0, 6), b[3] - b[0] > 1);
-  const X = [-42.2, -39.8], Z = [24.8, 27.2]; for (const z of Z) { P.beam('beam', [X[0], 0.4, z], [X[1], 3, z], 0.1); P.beam('beam', [X[1], 2.7, z], [X[0], 5.2, z], 0.1); } for (const x of X) { P.beam('beam', [x, 2.6, Z[0]], [x, 5.2, Z[1]], 0.1); P.beam('beam', [x, 2.65, Z[0]], [x, 2.65, Z[1]], 0.12); }
-  for (const z of [25.75, 26.25]) P.beam('beam', [-39.42, 0, z], [-39.42, 6.2, z], 0.07); for (let y = 0.35; y < 6.1; y += 0.34) P.beam('beam', [-39.42, y, 25.72], [-39.42, y, 26.28], 0.045);
+  const X = [-42.2, -39.8], Z = [24.8, 27.2]; for (const z of Z) { P.beam('beam', [X[1], 2.7, z], [X[0], 5.2, z], 0.1); } for (const x of X) { P.beam('beam', [x, 2.6, Z[0]], [x, 5.2, Z[1]], 0.1); P.beam('beam', [x, 2.65, Z[0]], [x, 2.65, Z[1]], 0.12); }
   for (const [x, z] of [[-42.3, 24.7], [-39.7, 24.7], [-42.3, 27.3], [-39.7, 27.3]]) P.beam('beam', [x, 5.6, z], [x, 7.9, z], 0.1); flat(P, 'sheet', [[-42.7, 7.8, 27.7], [-39.3, 7.95, 27.7], [-39.3, 7.95, 24.3], [-42.7, 7.8, 24.3]], 2.4);
 }
 function trench(P) {
