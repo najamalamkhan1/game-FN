@@ -7,10 +7,11 @@ const DEAD = (x, z) => (x < 26 && z === 4) || (x > 26 && z === -12);
 const SUN = new THREE.Vector3(60, 86, 42).normalize();
 
 export function hallInside(scene, roomLight) {
-  // the lamp nearest to a place and its neighbours along the hall; both rows
-  roomLight(`IN: wR.x > 18.95 && wR.x < 33.05 && abs(wR.z) < 16.9 && wR.y > -0.3 && wR.y < 7.7 :DO
-    float row = floor((wR.z + 16.0) / 8.0); for (int i = -1; i <= 1; i++) for (int j = 0; j < 2; j++) { float z = clamp(row + float(i), 0.0, 3.0) * 8.0 - 12.0, x = j == 0 ? ${XS[0]} : ${XS[1]}; if ((j == 0 && z > 3.0 && z < 5.0) || (j == 1 && z < -11.0) || abs(row + float(i) - 1.5) > 2.0) continue;
-      vec3 d = vec3(x, ${Y.toFixed(1)}, z) - wR; float q = dot(d, d), k = inversesqrt(q); glow += vec3(5.6, 4.9, 3.9) * max(0.0, dot(nR, d) * k * 0.85 + 0.15) * smoothstep(0.12, 0.6, d.y * k) / (1.5 + q * 0.3); } }`.replace(/ \} \}$/, ' }'));
+  // The lamps hang on a grid, so the nearest one is found by folding the hall up: no loop. Only for what stands in there: in every shader of
+  // the map it made the first start of a match half a minute longer (the graphics driver builds them all then).
+  roomLight(/^(hall_|v2_hall|Material|crate_timber|lamp_shade|metal_container|spoil_)/, `if (wR.x > 18.95 && wR.x < 33.05 && abs(wR.z) < 16.9 && wR.y > -0.3 && wR.y < 7.7) {
+    vec3 nR = (vec4(normal, 0.0) * viewMatrix).xyz; float side = sign(wR.x - 26.0), cz = floor(wR.z / 8.0) * 8.0 + 4.0; vec3 d = vec3(26.0 + side * 3.3, ${Y.toFixed(1)}, cz) - wR; float q = dot(d, d), k = inversesqrt(q);
+    float on = (side < 0.0 && abs(cz - 4.0) < 1.0) || (side > 0.0 && abs(cz + 12.0) < 1.0) ? 0.0 : 1.0; glow = vec3(5.6, 4.9, 3.9) * (0.055 + on * max(0.0, dot(nR, d) * k * 0.85 + 0.15) * smoothstep(0.12, 0.6, d.y * k) / (1.3 + q * 0.28)); }`);
   const g = new THREE.Group(); g.name = 'hall_inside'; scene.add(g); const m4 = new THREE.Matrix4(), at = []; for (const x of XS) for (const z of ZS) at.push([x, z]);
   const put = (geo, mat, list, y) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, z], i) => m.setMatrixAt(i, m4.makeTranslation(x, y, z))); m.computeBoundingSphere(); g.add(m); return m; };
   const shade = new THREE.MeshStandardMaterial({ color: 0x3b4340, roughness: 0.7, side: THREE.DoubleSide }); shade.name = 'lamp_shade_iron';

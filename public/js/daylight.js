@@ -131,19 +131,19 @@ const PANE = EYE + `
     float one = fract(sin(dot(floor((cameraPosition - toEye) * vec3(0.8, 0.6, 0.8)), vec3(12.9898, 78.233, 37.719))) * 43758.5453); // no two panes hang quite alike
     ry += (one - 0.5) * 0.4; float s = saturate(2.0 * nv * dot(wN, vec3(0.531, 0.761, 0.372)) - dot(eye, vec3(0.531, 0.761, 0.372)) + (one - 0.5) * 0.1); s *= s; s *= s; s *= s; s *= s; s *= s;
     reflectedLight.directDiffuse += (mix(vec3(0.46, 0.48, 0.48), vec3(0.17, 0.22, 0.27), saturate(ry * 1.6)) * saturate(ry * 2.8 + 0.7) * (0.3 + 0.7 * f) + vec3(1.6, 1.35, 1.0) * s) * ((0.35 + 0.65 * one) * open);`;
-// lamps of a room, added to everything inside it: GLSL with wR (where), nR (which way it faces) and glow (to fill). Before the first daylight()
-let rooms = ''; export const roomLight = (glsl) => { rooms = `\n  { vec3 wR = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, glow = vec3(0.0); ${glsl.replace('IN:', 'if (').replace(':DO', ') { vec3 nR = (vec4(normal, 0.0) * viewMatrix).xyz;')} } reflectedLight.indirectDiffuse += diffuseColor.rgb * glow; }`; };
+// lamps of a room, added to what is inside it (by the materials' names): GLSL with wR (where) and glow (to fill). Before the first daylight()
+let rooms = '', inRoom = null; export const roomLight = (names, glsl) => { inRoom = names; rooms = `\n  { vec3 wR = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, glow = vec3(0.0); ${glsl} reflectedLight.indirectDiffuse += diffuseColor.rgb * glow; }`; };
 const lit = new WeakSet();
 export function daylight(root, others = (m) => [m]) {
   if (!light) { const t = new THREE.TextureLoader().load(picture); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; light = { value: t }; }
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material).flatMap(others)) {
     if (lit.has(m) || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial)) continue; lit.add(m);
     const patch = m.onBeforeCompile, key = m.customProgramCacheKey(), far = /^(modular_|city_|exterior_)/.test(m.name); // far: the city ring, outside the map
-    const g = /^v2_(asphalt|slabs)$/.test(m.name) ? 'ground' : gloss(m), body = g === 'ground' ? GROUND : (far ? FAR : NEAR) + (g === 'pane' ? PANE : m.isMeshStandardMaterial ? '' : SHEEN(g)) + '\n  }';
+    const here = inRoom?.test(m.name), g = /^v2_(asphalt|slabs)$/.test(m.name) ? 'ground' : gloss(m), body = g === 'ground' ? GROUND : (far ? FAR : NEAR) + (g === 'pane' ? PANE : m.isMeshStandardMaterial ? '' : SHEEN(g)) + '\n  }';
     m.onBeforeCompile = (sh, r) => {
       patch.call(m, sh, r); sh.uniforms.dayMap = light;
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + cloudy(body + (far ? '' : rooms)).replaceAll('PER_METRE', (1 / SPAN).toFixed(6)));
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D dayMap;\nvoid main() {').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + cloudy(body + (here ? rooms : '')).replaceAll('PER_METRE', (1 / SPAN).toFixed(6)));
     };
-    m.customProgramCacheKey = () => `day${g}${far}_` + key; m.needsUpdate = true;
+    m.customProgramCacheKey = () => `day${g}${far}${here ? 'r' : ''}_` + key; m.needsUpdate = true;
   } });
 }

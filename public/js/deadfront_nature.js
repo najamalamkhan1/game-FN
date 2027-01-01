@@ -12,8 +12,8 @@ export const blow = (t) => { wind.value = t; };
 
 // the shapes by name (bush0_leaf, heap1_rubble, tree3_bark ...), and the leaves' materials
 export async function loadNature() {
-  const [file, map] = await Promise.all([new GLTFLoader().loadAsync('/models/deadfront/nature.glb'), new THREE.TextureLoader().loadAsync('/models/deadfront/foliage.webp')]);
-  const shape = {}; file.scene.traverse((o) => { if (o.isMesh) shape[o.name] = o.geometry; });
+  const [file, piles, map] = await Promise.all([new GLTFLoader().loadAsync('/models/deadfront/nature.glb'), new GLTFLoader().loadAsync('/models/deadfront/rubble.glb'), new THREE.TextureLoader().loadAsync('/models/deadfront/foliage.webp')]);
+  const shape = {}; for (const f of [file, piles]) f.scene.traverse((o) => { if (o.isMesh) shape[o.name] = o.geometry; });
   map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; // (uv as in a .glb: v downwards)
   for (const [name, g] of Object.entries(shape)) if (/_leaf$/.test(name)) cards(g, /^bush/.test(name) ? 0.55 : /^reed/.test(name) ? 0.35 : 0);
   return { shape, bush: leaves(map, 'bush'), turf: leaves(map, 'turf') };

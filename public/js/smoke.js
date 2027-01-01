@@ -39,7 +39,7 @@ void main() {
   vec4 t = texture2D(map, vUv); float thin = smoothstep(0.0, 1.0, vS.x), a = smoothstep(0.02 + 0.2 * thin, 0.9, t.r) * vS.w * mix(0.96, 0.34, thin) * (1.0 - smoothstep(0.6, 1.0, vS.x) * 0.8); if (a < 0.004) discard;
   float side = (t.g - 0.5) * vLit.x + (t.b - 0.5) * vLit.y * 0.6, top = (t.b - 0.5) * vLit.x - (t.g - 0.5) * vLit.y * 0.5, light = clamp(0.5 + side * 0.9 + top * 1.3, 0.0, 1.0);
   vec3 c = mix(mix(vec3(0.3, 0.295, 0.285), vec3(0.012, 0.0115, 0.011), vS.y), vec3(0.2, 0.198, 0.192), pow(vS.x, 1.1) * 0.8) * (0.22 + 1.9 * light * light);
-  c += vec3(0.3, 0.06, 0.006) * vS.z * t.r * (1.0 - 0.7 * light);                                                                                      // lit from below by the fire
+  c += vec3(0.13, 0.026, 0.003) * vS.z * t.r * (1.0 - 0.7 * light);                                                                                      // lit from below by the fire
   c = mix(c, fogC, 1.0 - exp(-max(vFar - 30.0, 0.0) / fogAt)); gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb * a, a); }` });

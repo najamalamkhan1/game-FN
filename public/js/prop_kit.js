@@ -50,7 +50,6 @@ export async function loadProps(files) {
       }
       const g = await loader.loadAsync(`/models/props/${f}.glb`);
       if (f === 'dumpster') g.scene.traverse((o) => { if (/4Y/.test(o.name)) o.visible = false; if (o.isMesh) o.material.color.setRGB(1.75, 1.7, 1.55); }); // the file holds two, all but black
-      if (f === 'portable_generator') g.scene.traverse((o) => { if (o.isMesh) o.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { vec3 c = diffuseColor.rgb; float y = smoothstep(0.3, 0.6, (min(c.r, c.g * 1.5) - c.b) / max(c.r, 0.01)) * smoothstep(0.08, 0.2, c.r); diffuseColor.rgb = mix(c, vec3(0.14, 0.165, 0.13) * (0.35 + 1.4 * dot(c, vec3(0.3, 0.59, 0.11))), y); }'); }; }); // (taxi yellow: a faded army green)
       if (f === 'dumpster') g.scene.rotation.y += 0.24; // and stands askew in it: it sat turned and too small in its box
       if (f === 'metal_trash_can' || f === 'fire_hydrant') { // two variants side by side: keep the first
         const meshes = []; g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -145,8 +144,17 @@ export function placeBoxes(boxes, T, fit, other = () => {}) {
   }
 }
 
+// The generators were taxi yellow: a faded army green. After lambertAll(), which leaves a material with a shader of its own as it is: the
+// generator's glass then stayed real glass, and for that three.js drew the whole map a second time.
+function noYellow(root) {
+  const done = new Set();
+  root.traverse((o) => { const m = o.material; if (!o.isMesh || Array.isArray(m) || !/^portable_generator/.test(m.name) || done.has(m)) return; done.add(m); const before = m.onBeforeCompile, was = m.customProgramCacheKey();
+    m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  { vec3 c = diffuseColor.rgb; float y = smoothstep(0.3, 0.6, (min(c.r, c.g * 1.5) - c.b) / max(c.r, 0.01)) * smoothstep(0.08, 0.2, c.r); diffuseColor.rgb = mix(c, vec3(0.14, 0.165, 0.13) * (0.35 + 1.4 * dot(c, vec3(0.3, 0.59, 0.11))), y); }'); };
+    m.customProgramCacheKey = () => was + '_green'; });
+}
+
 // cell: metres; heavy models then go together per square of that size, instead of one by one
-export function finishProps(root, { cell = 0 } = {}) { lambertAll(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root, cell); }
+export function finishProps(root, { cell = 0 } = {}) { lambertAll(root); noYellow(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root, cell); }
 
 // Phase 8 (performance): the props' PBR materials (environment map, roughness, metalness) cost half the frame
 // rate, measured in the browser: 24 -> 51 fps at the factory front, 28 -> 55 in the train. They become Lambert,

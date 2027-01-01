@@ -67,7 +67,7 @@ void main() { vec3 d = normalize(vWay); float y = max(d.y, 0.0), c = max(dot(d, 
 // broken clouds over factory and port, a closed, heavy sky over the front. Colours are what the screen shows (linear): the dome is not tone mapped
 const LOOKS = {
   fair: { cover: 0.43, low: 1900, high: 3500, thick: 0.0066, top: [0.17, 0.25, 0.34], rim: [0.5, 0.52, 0.52], sunlight: [0.98, 0.92, 0.82], skylight: [0.24, 0.27, 0.31], ground: [0.1, 0.095, 0.085], glowing: [0.32, 0.27, 0.2], veil: 0, wind: [34, 16] },
-  front: { cover: 0.66, low: 1500, high: 3100, thick: 0.0042, top: [0.2, 0.22, 0.24], rim: [0.42, 0.42, 0.4], sunlight: [0.72, 0.67, 0.6], skylight: [0.25, 0.26, 0.27], ground: [0.1, 0.095, 0.09], glowing: [0.1, 0.09, 0.07], veil: 0.6, wind: [40, 18] },
+  front: { cover: 0.66, low: 1900, high: 2900, thick: 0.0062, top: [0.2, 0.22, 0.24], rim: [0.42, 0.42, 0.4], sunlight: [0.72, 0.67, 0.6], skylight: [0.25, 0.26, 0.27], ground: [0.1, 0.095, 0.09], glowing: [0.1, 0.09, 0.07], veil: 0.6, wind: [40, 18] },
 };
 export class Clouds {
   constructor(renderer, look, rim) {

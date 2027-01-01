@@ -26,7 +26,7 @@ export function wear(mat, { rust = 0.4, run = 0.6, plates, low, high, inner, sto
   const p = photo(stone ? 'cracked_concrete_wall' : 'rust_coarse_01'), v3 = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; }, f = (n) => n.toFixed(3);
   const seed = (order++ * 0.377 % 1).toFixed(3);
   const body = `
-  { const float SEED = ${seed}; vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, nG = inverseTransformDirection(normalize(vNormal), viewMatrix), an = abs(nG);
+  { vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, nG = inverseTransformDirection(normalize(vNormal), viewMatrix), an = abs(nG);
     float u = an.x > an.z ? wP.z : wP.x, up = smoothstep(0.6, 0.9, an.y); vec2 q = mix(vec2(u, wP.y), wP.xz, up);
     vec3 c = diffuseColor.rgb;
     ${low ? `c = mix(${v3(low[1])}, c, smoothstep(-0.03, 0.03, wP.y - ${f(low[0])} + (wn(q * 3.0) - 0.5) * 0.05));` : ''}
@@ -58,15 +58,16 @@ export function wear(mat, { rust = 0.4, run = 0.6, plates, low, high, inner, sto
     c = mix(c, vec3(0.13, 0.12, 0.1), up * 0.45 * big);                                               // dust on what lies level
     diffuseColor.rgb = c; }`;
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.wearMap = { value: p.map }; sh.uniforms.wearMean = p.mean; sh.uniforms.chipMap = { value: chips() };
+    sh.uniforms.wearMap = { value: p.map }; sh.uniforms.wearMean = p.mean; sh.uniforms.chipMap = { value: chips() }; sh.uniforms.SEED = { value: +seed };
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D wearMap, chipMap;
 uniform vec3 wearMean;
+uniform float SEED;
 float wh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
 void main() {`).replace('#include <map_fragment>', `#include <map_fragment>${body}`);
   };
-  mat.customProgramCacheKey = () => 'wear2_' + JSON.stringify([rust, run, plates, low, high, inner, stone, seed]);
+  mat.customProgramCacheKey = () => 'wear3_' + JSON.stringify([rust, run, plates, low, high, inner, stone]);
   return mat;
 }
 
