@@ -24,7 +24,7 @@ import {applySkin} from './skins.js';
 import {wornOutfit} from './cloth.js';
 import {addBands} from './armband.js';
 import {curl} from './fingers.js';
-import {pistolArms,restArms,holdPistol,holdFore} from './pistol_hold.js';
+import {pistolArms,restArms,holdPistol,holdFore,holdLong} from './pistol_hold.js';
 const skins=new Map();
 const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
@@ -259,7 +259,7 @@ function onChest(c, bone, ...by) { // a bone some way above the chest
 const MIDDLE = { stand: [0.03, 0.06], run: [0.06, 0.09], crouch: [0.04, 0.1], creep: [0.07, 0.14], aside: [0.05, 0] }; // aside: running back or to a side
 // The next two: how far back and head are straightened sideways; recorded, the upper back hangs 22 degrees over to the gun's side and the head 40.
 // The last two: the small of the back turned forward and to the side over the hips (recorded, standing leans back 6 to 9 degrees); the chest gives half of it back.
-const TALL = { stand: [0.04, 0.3, 0.33, 0.15, 0.2, 0.12], run: [0.02, 0.3, 0.33, 0.15], crouch: [0.16, 0.3, 0.2, 0.15] };
+const TALL = { stand: [0.04, 0.07, 0.33, 0.04, 0.2, 0.12], run: [0.02, 0.24, 0.33, 0.12], crouch: [0.16, 0.1, 0.2, 0.06] }; // (the cheek on the stock, the eye behind the sight)
 const ARMS = [0.35, 1.3];
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
@@ -267,12 +267,16 @@ function lean(model, c, state) {
   c.look += ((alive ? Math.max(-1.2, Math.min(1.2, state.pitch || 0)) : 0) - c.look) * (state.fresh ? 1 : 1 - Math.exp(-dt * 20));
   c.armsUp += ((alive && !reloading ? 1 : 0.3) - c.armsUp) * k;
   const calm = alive ? c.going * c.armsUp * 0.85 : 0, { hips, back } = c;
+  // the body goes with the movement: into a sprint, over to the side one runs to, back when one stops; it breathes, and a burst shakes the shoulders
+  const quick = state.fresh ? 1 : 1 - Math.exp(-dt * 7), vf = alive && !state.air && !state.slide ? state.vf || 0 : 0, vr = alive && !state.air && !state.slide ? state.vr || 0 : 0; c.age = (c.age || Math.random() * 9) + dt;
+  c.into = (c.into || 0) + (Math.max(-0.07, Math.min(0.15, vf * (c.low ? 0.012 : 0.02) + (vf - (c.wasF || 0)) * 0.05)) - (c.into || 0)) * quick; c.over = (c.over || 0) + (Math.max(-0.11, Math.min(0.11, vr * 0.017 + (vr - (c.wasR || 0)) * 0.04)) - (c.over || 0)) * quick; c.wasF = (c.wasF || 0) + (vf - (c.wasF || 0)) * quick; c.wasR = (c.wasR || 0) + (vr - (c.wasR || 0)) * quick;
+  c.jolt = (c.jolt || 0) * Math.exp(-dt * 16) + (alive && state.firing ? dt * 9 * (0.5 + 0.5 * Math.sin(c.age * 62)) : 0); const breath = alive ? 0.012 * Math.sin(c.age * 1.7) * (1 - c.going) : 0, lung = alive ? 0.02 * Math.sin(c.phase * 12.566) * c.going : 0;
   const tall = window.__tall ?? TALL;
   const want = !alive ? [0, 0, 0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
   const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? (c.way === 'Fwd' ? MIDDLE.run : MIDDLE.aside) : MIDDLE.stand;
   if (alive) { const p = c.inner.position; p.x += (-to[0] - p.x) * k; p.z += (to[1] - p.z) * k; }
   c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k; c.side += (want[2] * (c.curUpper === 'aim' || c.curUpper === 'crouchAim' ? 1 : 0.5) - c.side) * k; /* firing and reloading hang over less */ c.nod += (want[3] - c.nod) * k; c.waist += ((want[4] || 0) - c.waist) * k; c.tilt += ((want[5] || 0) - c.tilt) * k;
-  if (Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003 && c.side < 0.003 && c.waist < 0.003) return;
+  if (!alive && Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003 && c.side < 0.003 && c.waist < 0.003) return;
   const up = c.tall - c.waist / 2, over = c.side - c.tilt / 2; // what the chest is turned by in all: neck and arms take it back
   model.getWorldQuaternion(face); hips.parent.getWorldQuaternion(base); RIGHT.set(1, 0, 0).applyQuaternion(face); AHEAD.set(0, 0, 1).applyQuaternion(face);
   let by = 0;
@@ -283,11 +287,11 @@ function lean(model, c, state) {
   }
   at.copy(base); turnBone(c, hips, [UP, c.hip]);
   // looking up and down: mostly the arms, little of the back, so the head stays where it can be hit
-  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i] + c.waist * [-1, 0.2, 0.3][i]], [AHEAD, c.side * [0, 0.4, 0.6][i] + c.tilt * [-1, 0.2, 0.3][i]]));
+  back.forEach((b, i) => turnBone(c, b, [UP, -c.hip / 3], [AXIS, by * calm / 3], [RIGHT, c.look * [0, 0.15, 0.2][i] + c.tall * [0, 0.4, 0.6][i] + c.waist * [-1, 0.2, 0.3][i] - c.into * [0.5, 0.3, 0.2][i] + (i === 2 ? breath + lung * 0.5 + c.jolt * 0.35 : 0)], [AHEAD, -c.over * [0.5, 0.3, 0.2][i] + c.side * [0, 0.4, 0.6][i] + c.tilt * [-1, 0.2, 0.3][i]]));
   chest.copy(at);
   const chin = c.chin * (1 - 0.9 * Math.min(1, Math.max(0, c.look))); // (looking up lifts it already)
   onChest(c, c.throat, [RIGHT, chin], [AHEAD, c.nod * 0.5]);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4 - up + chin * 0.5], [AHEAD, c.nod * 0.5]);
+  onChest(c, c.neck, [RIGHT, c.look * 0.4 - up + chin * 0.5 + c.into * 0.9], [AHEAD, c.nod * 0.5 + c.over * 0.8]);
   // straightened, the shoulders are level: the left one is lower than it was and the right one higher, so the arms make up for it
   const arms = window.__arms ?? ARMS;
   c.arms.forEach((b, i) => onChest(c, b, [AHEAD, -over], [RIGHT, c.look * 0.65 * c.armsUp - up + c.side * arms[i]]));
@@ -339,6 +343,16 @@ function palm(wrist, knuckle, out) {
   wrist.getWorldPosition(out);
   if (knuckle) { knuckle.getWorldPosition(vK); out.lerp(vK, 0.55); }
   return out;
+}
+
+// The hands that hold this gun (fpsArms.js), on this fighter's wrists, in his gloves' colour; the outfit's own stiff ones are cut off.
+const GLOVES = { sarge: 0xffffff, dash: 0xb0aca0, atlas: 0x6e6c6a, breach: 0x85827f, whisper: 0xffe6c0 }, gloves = new Map();
+export function wearHands(model, hold) {
+  const c = model.userData.char, h = c?.pistol; if (!h) return; for (const m of c.hands || []) m.removeFromParent(); c.hands = [];
+  c.inner.traverse((o) => { if (o.isSkinnedMesh && (o.userData.whole || o.geometry.userData.bare)) { o.userData.whole ||= o.geometry; o.geometry = hold ? o.userData.whole.userData.bare : o.userData.whole; } }); if (!hold) return;
+  const s = new THREE.Vector3(), who = model.userData.fighter; c.inner.updateWorldMatrix(true, true);
+  for (const k of ['r', 'l']) { const a = h[k]; a.hand.getWorldScale(s); for (const [g, mat] of hold.hands[k]) { const key = mat.uuid + who; if (!gloves.has(key)) { const q = mat.clone(); q.onBeforeCompile = mat.onBeforeCompile; q.customProgramCacheKey = mat.customProgramCacheKey; if (!/^Hand/.test(mat.name)) q.color.multiply(new THREE.Color(GLOVES[who] || 0xffffff)); gloves.set(key, q); }
+    const m = new THREE.Mesh(g, gloves.get(key)); m.name = 'hand_' + k; m.position.copy(a.palm); m.quaternion.copy(a.frame).invert(); m.scale.setScalar(1 / s.x); a.hand.add(m); c.hands.push(m); } }
 }
 
 const FIST = [[1.0, 1.2], [1.05, 1.25]]; // right and left hand around the pistol: knuckles, middle joints (radians)
@@ -395,7 +409,7 @@ export function poseCharacter(model, state, gun) {
     gun.quaternion.copy(qA);
     gun.position.copy(vA);
     gun.scale.setScalar(1);
-    const on = c.pistol ? holdFore(model, c.pistol, gun, state) : 0; c.grip = (c.grip ?? 0) + ((state.alive ? 1 : 0) - (c.grip ?? 0)) * (1 - Math.exp(-dt * 12));
+    const on = !c.pistol ? 0 : gun.userData.hold ? holdLong(model, c.pistol, gun, { ...state, look: c.look, run: state.ready ? 0.8 : c.going > 0.6 && !c.low && c.way === 'Fwd' ? (c.going - 0.6) * 2.5 * (state.ads ? 0 : 1) : 0 }) : holdFore(model, c.pistol, gun, state); c.grip = (c.grip ?? 0) + ((state.alive ? 1 : 0) - (c.grip ?? 0)) * (1 - Math.exp(-dt * 12));
     if (c.fingers) { curl(c.fingers.Right, 0.95 * c.grip, 1.15 * c.grip); curl(c.fingers.Left, 1.0 * on, 1.15 * on); }
     return;
   }

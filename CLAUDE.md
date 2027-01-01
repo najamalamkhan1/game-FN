@@ -77,6 +77,8 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | The factory's tankers, truck, saloon cars, forklifts; the lacquer, chrome and glass of everything on wheels (Dead Front's trucks and tanks too) | `public/js/vehicles_v2.js`, `public/js/enamel.js`; the car: `tools/blender/build_car.py`; then `bake_shots factory` |
 | What a shot does besides its mark: glass that breaks, a tanker that burns, splashes (each page works it out from the server's shots, nobody is hurt by it) | `public/js/breakables.js`, where water stands: `public/js/puddles.js` |
 | The logo's film and its sound: browsers allow none before the first click, which then starts it (again) with sound | `public/js/intro.js` |
+| The sights on the guns and their marks (not the sniper's telescope) | `tools/blender/build_optics.py`, `public/js/optics.js` (where each sits, how close the eye comes) |
+| How fighters hold their guns: hands baked from the first-person packs (`bakeHand` in `fpsArms.js`), worn by `wearHands`, arms turned to them by `holdLong` (`pistol_hold.js`); how bodies lean, breathe, run (`lean`) | `public/js/characterModels.js`; afterwards the heads must still be in the box for shots (`hitboxes` in `shared/physics.js`) |
 | Guns: worn steel, dust (maps made by `tools/mapv2/bake_guns.mjs`), the light on the gun in hand | `public/js/gun_finish.js`, `public/models/fps/finish/` |
 | Armbands: blue on friends, red on enemies | `public/js/armband.js` |
 | Fighters' clothes: dust, grime, folds, skin (rerun `tools/mapv2/bake_people.mjs` after an outfit .glb changes); the player's own sleeves and gloves | `cloth.js`, `arms_finish.js` in `public/js/`, `public/models/local/worn_*.bin` |

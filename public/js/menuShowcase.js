@@ -93,7 +93,7 @@ export function createShowcase(canvas, onPlace = () => {}) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     if (!active) return;
     resize();
-    for (const s of stand) if (s?.model.visible) posePlayer(s.model, { speed: 0, crouch: false, pitch: 0, dt, alive: true });
+    for (const s of stand) if (s?.model.visible) posePlayer(s.model, { speed: 0, crouch: false, pitch: 0, dt, alive: true, ready: true }); // (the gun lowered: one sees the face)
     renderer.render(scene, camera);
   }
   window.__stage = renderer; // debugging aid

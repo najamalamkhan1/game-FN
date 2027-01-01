@@ -71,6 +71,20 @@ export function holdFore(model, h, gun, { alive, reloading, dt }) {
   return h.fore;
 }
 
+// The same with the hands that came with the gun: both are turned as they lie on it, the arms follow. While reloading the left one goes its own way.
+// The gun points where he looks, its stock in the hollow of his right shoulder; running he carries it lower, the muzzle down and to the left.
+const SEAT = new THREE.Vector3(-0.035, 0.035, -0.075), Y = new THREE.Vector3(0, 1, 0), aQ = Q(), bP = V(), bQ = Q();
+export function holdLong(model, h, gun, { alive, reloading, dt, firing, look = 0, run = 0, fresh }) {
+  { const k = fresh ? 1 : 1 - Math.exp(-dt * 10), b = gun.userData.butt; h.aim = (h.aim ?? 1) + ((alive && !reloading ? 1 : 0) - (h.aim ?? 1)) * k; h.carry = (h.carry || 0) + ((firing ? 0 : run) - (h.carry || 0)) * k; h.kick += ((firing ? 1 : 0) - h.kick) * (1 - Math.exp(-dt * (firing ? 40 : 9)));
+    if (h.aim > 0.01 && b) { model.getWorldQuaternion(face); aQ.copy(face).multiply(qw.setFromAxisAngle(X, look + 0.02 * h.kick)); aQ.multiply(qw.setFromAxisAngle(Y, 0.5 * h.carry)).multiply(qw.setFromAxisAngle(X, -0.42 * h.carry));
+      h.r.upper.getWorldPosition(bP); bP.add(palmR.copy(SEAT).add(palmL.set(-0.02, -0.1, -0.03).multiplyScalar(h.carry)).applyQuaternion(face)); palmR.set(0, -b.y, -Math.max(b.z, 0.25) + 0.015 * h.kick).applyQuaternion(aQ); bP.add(palmR); // (a sawn-off has no stock: held out as if it had)
+      bQ.copy(face).invert().multiply(aQ); gun.quaternion.slerp(bQ, h.aim); gun.position.lerp(model.worldToLocal(bP), h.aim); gun.updateMatrixWorld(true); } }
+  const k = 1 - Math.exp(-dt * 12), { right, left } = gun.userData.hold; h.fore = (h.fore || 0) + ((alive && !reloading ? 1 : 0) - (h.fore || 0)) * k; h.main = (h.main ?? 1) + ((alive ? 1 : 0) - (h.main ?? 1)) * k;
+  gun.updateWorldMatrix(true, false); [h.r, h.l].forEach((a) => { a.was[0].copy(a.upper.quaternion); a.was[1].copy(a.fore.quaternion); a.was[2].copy(a.hand.quaternion); }); h.posed = true;
+  gun.getWorldQuaternion(up); pull(h.r, gun.getWorldPosition(palmR), hq.copy(up).multiply(right), h.main); pull(h.l, gun.localToWorld(palmL.copy(gun.userData.leftGrip)), hq.copy(up).multiply(left), h.fore);
+  return h.fore;
+}
+
 const palmR = V(), palmL = V(), up = Q(), face = Q(), aim = Q(), hq = Q(), mid = V(), X = new THREE.Vector3(1, 0, 0);
 // `grip`: the pack's hands in the gun's own space { right, left (turns), leftAt }. `two`: the left hand too (not while reloading)
 export function holdPistol(model, h, grip, gun, { alive, look = 0, two, firing, dt }) {

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { handFrame } from './pistol_hold.js';
 import { gunFinish } from './gun_finish.js';
@@ -298,10 +299,28 @@ function bonePalm(root, wristRe, knuckleRe, out) {
   return out;
 }
 
+// The pack's hands themselves, closed round this gun: every finger has its own shape and lies where it belongs, which the outfits' one-piece mittens cannot do.
+// Each is baked in the frame of its own hand (palm at the origin, turned as handFrame says), so it fits on any fighter's wrist (wearHands in characterModels.js).
+const SIDE = { Right: /^(Right|R_|palm_2)/, Left: /^(Left|L_|palm_0)/ }, ARM = /Fore|elbow|_arm/i;
+function bakeHand(fv, side, palm, frame) {
+  const wrist = new THREE.Vector3(); let w = null; fv.model.traverse((o) => { if (!w && o.isBone && (side === 'Right' ? R_WRIST : L_WRIST).test(o.name)) w = o; }); if (!w || !frame) return null; w.getWorldPosition(wrist);
+  const ahead = palm.clone().sub(wrist).normalize(), back = frame.clone().invert(), out = [], v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
+  fv.model.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible || !ARM_MAT.test([].concat(o.material)[0].name || '')) return;
+    const { position: P, normal: N, skinIndex: si, skinWeight: sw, uv } = o.geometry.attributes, I = o.geometry.index ? o.geometry.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), keep = new Int8Array(P.count), at = new Float32Array(P.count * 3), no = new Float32Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) { let b = 0, most = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > most) { most = sw.getComponent(i, k); b = si.getComponent(i, k); }
+      const name = o.skeleton.bones[b].name; if (!SIDE[side].test(name)) continue; v.fromBufferAttribute(P, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld);
+      n.fromBufferAttribute(N, i); q.fromBufferAttribute(P, i).addScaledVector(n, 0.01 / Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis())); o.applyBoneTransform(i, q); q.applyMatrix4(o.matrixWorld).sub(v).normalize().applyQuaternion(back); no.set(q.toArray(), i * 3);
+      if (ARM.test(name) && q.subVectors(v, wrist).dot(ahead) < -0.05) continue; keep[i] = 1; at.set(v.sub(palm).applyQuaternion(back).toArray(), i * 3); }
+    const idx = []; for (let t = 0; t < I.length; t += 3) if (keep[I[t]] && keep[I[t + 1]] && keep[I[t + 2]]) idx.push(I[t], I[t + 1], I[t + 2]); if (!idx.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 3)); if (uv) g.setAttribute('uv', uv); g.setIndex(idx); g.computeBoundingSphere(); out.push([g, [].concat(o.material)[0]]);
+  });
+  return out.length ? out : null;
+}
 // how the pack's hand is turned while it holds the gun (see handFrame)
 function boneFrame(root, side) {
   const at = (re) => { let b = null; root.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b && b.getWorldPosition(new THREE.Vector3()); };
-  const p = [side === 'Right' ? R_WRIST : L_WRIST, ...['Middle', 'Index', 'Pinky'].map((n) => new RegExp(`^${side}Hand${n}1(_1)?_\\d+$`))].map(at);
+  const p = [side === 'Right' ? R_WRIST : L_WRIST, ...[['Middle', 'middle'], ['Index', 'point'], ['Pinky', 'pink']].map(([n, m]) => new RegExp(`^(${side}Hand${n}1(_1)?|${side[0]}_${m}1)_\\d+$`))].map(at);
   return p.every(Boolean) ? handFrame(...p) : null;
 }
 
@@ -349,12 +368,19 @@ function buildTpTemplate(id) {
     if (mats.some((m) => ARM_MAT.test(m.name || ''))) return;
     group.add(bakeMesh(o, R));
   });
+  // the sight's many small parts become one piece, without its inner glass: others see it from afar
+  { const own = group.children.filter((m) => /^optic/.test([].concat(m.material)[0].name || '')), solid = own.filter((m) => !/glass|coat|clear/.test(m.material.name)); for (const m of own) group.remove(m);
+    if (solid.length) { const tint = { optic_body: 1, optic_rubber: 0.5, optic_dark: 0.15, optic_steel: 3, optic_fiber: 4 }; for (const m of solid) { const c = m.geometry.attributes.color, k = tint[m.material.name] ?? 1, out = new Float32Array(m.geometry.attributes.position.count * 3); for (let i = 0; i < out.length / 3; i++) for (let q = 0; q < 3; q++) out[i * 3 + q] = (c ? c.getComponent(i, q) : 1) * k; m.geometry.setAttribute('color', new THREE.BufferAttribute(out, 3)); m.geometry.deleteAttribute('uv'); }
+      const one = new THREE.Mesh(mergeGeometries(solid.map((m) => m.geometry)), solid.find((m) => m.material.name === 'optic_body').material); one.geometry.computeBoundingBox(); one.geometry.computeBoundingSphere(); group.add(one); const lens = own.find((m) => /coat/.test(m.material.name)); if (lens) { lens.castShadow = false; group.add(lens); } } }
   // the spare magazine for the reload waits behind the gun: in first person nobody sees it, on others it hung in the air
   const size = new THREE.Vector3(), room = (m) => m.geometry.boundingBox.getSize(size).length();
   const body = group.children.reduce((a, m) => (room(m) > room(a) ? m : a)).geometry.boundingBox.clone().expandByScalar(0.03);
   for (const m of [...group.children]) if (!body.intersectsBox(m.geometry.boundingBox)) group.remove(m);
+  { const b = new THREE.Box3(); for (const m of group.children) if (!/^optic/.test([].concat(m.material)[0].name || '')) b.union(m.geometry.boundingBox); let y = 0, n = 0; // where the stock ends, seen from the right palm
+    for (const m of group.children) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i += 3) if (P.getZ(i) > b.max.z - 0.03) { y += P.getY(i); n++; } } group.userData.butt = new THREE.Vector3(0, n ? y / n : 0, b.max.z); }
   group.userData.leftGrip = L.clone().sub(R);
   group.userData.muzzle = fv.muzzle.clone().sub(R);
+  { const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left'), hr = bakeHand(fv, 'Right', R, right), hl = bakeHand(fv, 'Left', L, left); if (hr && hl) group.userData.hold = { right, left, hands: { r: hr, l: hl } }; }
   if (group.userData.leftGrip.length() < 0.15) { // both hands in one place: a pistol, held by pistol_hold.js
     const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left');
     if (right && left) group.userData.grip = { right, left, leftAt: group.userData.leftGrip };
@@ -369,6 +395,6 @@ export function makeTpGun(id) {
   const t = tpTemplates.get(id);
   if (!t) return null;
   const g = t.clone();
-  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, grip: t.userData.grip, tp: true };
+  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, grip: t.userData.grip, hold: t.userData.hold, butt: t.userData.butt, tp: true };
   return g;
 }

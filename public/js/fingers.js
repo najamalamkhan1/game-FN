@@ -31,6 +31,10 @@ export function addFingers(mesh, bones, inv, hands) {
         const lost = sw.getComponent(i, free);
         si.setComponent(i, k, b0); sw.setComponent(i, k, (w + lost) * (1 - mix)); si.setComponent(i, free, b1); sw.setComponent(i, free, (w + lost) * mix);
       }
+      // the same outfit cut off at the wrists, for a fighter who wears the hands that came with his gun
+      const t = new Float32Array(pos.count).fill(-1); for (const [i, , x] of own) t[i] = x / far; const I = (g.userData.bare || g).index?.array || Uint32Array.from({ length: pos.count }, (_, i) => i), rest = [];
+      for (let k = 0; k < I.length; k += 3) if (!(t[I[k]] > 0.1 && t[I[k + 1]] > 0.1 && t[I[k + 2]] > 0.1)) rest.push(I[k], I[k + 1], I[k + 2]);
+      const bare = g.userData.bare || new THREE.BufferGeometry(); for (const a in g.attributes) bare.setAttribute(a, g.attributes[a]); bare.setIndex(rest); bare.boundingSphere = g.boundingSphere; bare.boundingBox = g.boundingBox; g.userData.bare = bare;
       mid.divideScalar(count || 1); mid.addScaledVector(f, -mid.dot(f)); // the joints run through the middle of the fingers
       done[side] = { far, mid }; si.needsUpdate = sw.needsUpdate = true;
     }
