@@ -9,8 +9,9 @@ export class LiveShadows {
     this.r = renderer; this.light = null; scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) this.light = o; });
     this.still = null; this.stale = true; this.dirty = [];
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false;
-    this.scene.overrideMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.scene.overrideMaterial.polygonOffset = true; this.scene.overrideMaterial.polygonOffsetFactor = 2; this.scene.overrideMaterial.polygonOffsetUnits = 2;
+    // The sides turned away from the sun: they lie behind what is lit, so nobody is speckled by his own shadow, and nothing has to be pushed
+    // away from the sun for that. Pushed by the slope (until 2027), on a wide map the shadow began far from the boots: people seemed to float.
+    this.scene.overrideMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.BackSide });
     this.v = new THREE.Vector3();
   }
   // a fighter's meshes: out of the kept picture, into the live one

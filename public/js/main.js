@@ -16,6 +16,7 @@ import { packPictures } from './small_tex.js';
 import { letGo } from './picture_files.js';
 import { heard, seen as seenAt, where } from './others_motion.js';
 import { LiveShadows } from './live_shadows.js';
+import { FootShade } from './foot_shade.js';
 import { createHurt } from './hurt.js';
 import { makeGun, makePlayer, setPlayerGun, posePlayer, makeNameSprite, playerColor, OUTFITS, TEAM_COLORS } from './models.js';
 import { Effects, GunFx, blastSize } from './effects.js';
@@ -142,7 +143,7 @@ const gunFx = new GunFx(vmScene);
 const hurt = createHurt($('hurt'));
 
 // ---------------- graphics level ----------------
-const shadows = new LiveShadows(renderer, scene);
+const shadows = new LiveShadows(renderer, scene), footShade = new FootShade(scene);
 canvas.addEventListener('webglcontextrestored', () => { shadows.lost(); built.clear(); built.add(kindOf(graphics.level)); });
 let post = null, edges = null;
 const fitFighter = (m, L = LEVELS[graphics.level]) => { dressFor(m, L.pbr > 0); WORLD.dressFighter?.(m); shadows.adopt(m); };
@@ -535,7 +536,7 @@ function onShot(m) {
     m.e.forEach((e, i) => effects.bullet(from, tmpV.set(e[0], e[1], e[2]), m.e.length > 1 ? i % 3 === 0 : !r || r.shots % 3 === 1 || m.w === 'sniper'));
     if (!r || r.model.visible) effects.muzzle(from, shotDir, blastSize(m.w));
     const d = o.distanceTo(camera.position);
-    A.playShot(m.w, Math.max(1, d), panFor(o));
+    A.playShot(m.w, Math.max(1, d), panFor(o), m.id);
     if (G.alive && r && isEnemy(r.team)) for (const e of m.e) { // it went past the player's head
       tmpV.set(e[0], e[1], e[2]).sub(o); const len = tmpV.length() || 1, t = tmpV2.copy(camera.position).sub(o).dot(tmpV) / len;
       if (t < 4 || t > len) continue;
@@ -947,6 +948,7 @@ function frame(due) {
   world.update(camera.position); breaks?.update(dt, camera.position);
   gunFx.update(dt);
   shadows.frame(G.inGame ? [...G.remotes.values()].map((r) => r.model) : []);
+  footShade.frame(G.inGame ? [...G.remotes.values()].map((r) => ({ model: r.model, up: r.airFor > .1 || r.deadAt > 0 })) : [], camera.position);
   const cut = world.unseen; cut && cut.hide(camera, renderer.shadowMap.needsUpdate);
   const to = edges && edges.begin(renderer);
   if (post) post.render(renderer, scene, camera, to);

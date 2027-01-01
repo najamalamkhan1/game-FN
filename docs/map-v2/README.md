@@ -774,6 +774,7 @@ per draw call (the graphics process is about 88% busy), so fewer draw calls is t
 | Gun kick (springs, `KICK`), camera tilt | `public/js/main.js` |
 | Wound effect | `public/js/hurt.js` |
 | Fighters' shadows, drawn into the kept shadow map | `public/js/live_shadows.js` |
+| Soft shade under fighters' boots | `public/js/foot_shade.js` |
 | Ultra's finishing pass | `public/js/post.js` |
 
 ### Armbands (2026-12-22)
@@ -1436,3 +1437,17 @@ On the Intel UHD 620 Dead Front lost its picture some seconds after the start (W
 painted the first sky, 3584 x 1344, in one draw of 3.2 s, and Windows takes the card away after about two. Now the first two skies are 1024 x 384 and painted in 96 tiles each, with a `gl.flush()` between;
 the full size comes with the next picture, over the first seconds. Longest draw of that start since: 82 ms, no loss in the runs after it. **Never draw anything in one go that takes a weak card over half a second.**
 Still open: one full-size tile takes that card about 75 ms (median of 21, nearest the horizon) on High. That is its frame rate; on an RX 5700 XT it was 0.3 to 0.4 ms.
+
+## Boots on the ground, and guns that sound like guns (2027-01-01)
+
+User request: nobody may hang in the air, and every gun has to sound like the real one.
+
+- **The boots were on the ground** (measured on the drawn corners: 3 to 17 mm over it, Commander, bodyguards and all five kinds). Three things made them look lifted:
+  - **Jumps for nothing** (`botThink` in `server/room.js`): who made less than 0.6 m in 1.5 s jumped, also when only stepping to and fro in a fight. Now only after more than 10 ticks against something (`ai.held`).
+    Mission, three fights of a minute: 51 jumps before, 7 now. Matches of bots as before: same way walked, same longest time on one spot.
+  - **The shadow began beside the boots** (`live_shadows.js`): it was pushed from the sun by the slope, more the wider the map. Now the sides away from the sun are drawn, with no push.
+  - **Nothing dark under the boots**: `foot_shade.js`, a soft shade under each foot and the body, one mesh for everybody, up to 45 m; none in a jump. Also in the metro and the rooms, where the sun makes no shadow.
+- **Guns** (`playShot` in `audio.js`, `public/audio/guns/`, 400 KB): recordings of real ones from "The Free Firearm Sound Library" (CC0). Carbine AR-15, SMG Carl Gustav M45, pistol Walther PPQ, shotguns Benelli Nova and
+  Charles Daly, sniper Tikka T3 (.30-06). The library has no machine gun: the LMG is an AK-47 with more weight. Before, one rifle shot of 0.4 s served the SMG, the carbine and the LMG, and was gone after 50 ms.
+  - 2 to 4 shots of each, never the same twice running; from 10 m on more and more of the recording from further off, later by the way the sound has to go; a shot cuts into the tail of the same shooter's last one, so bursts do not pile up.
+  - Made by `tools/make_guns.py` (the library is not in the repo). Reloads and the bolt are the older recordings.

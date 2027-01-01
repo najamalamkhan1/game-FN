@@ -64,14 +64,14 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Stars of missions, kept for accounts and (signed) for guests; reward skins (README, "The mission Iron Commander"); after a change: `node tools/check_bad.mjs` | `server/accounts.js`, `REWARDS` in `shared/skins.js`, `renderMissions` in `main.js` |
 | Containers, timber crates, spoil heaps: made in Blender, no downloads (README, "Real containers, crates and light") | `tools/blender/build_containers.py`, `build_crates.py`, `build_spoil.py`, `tools/container_wear.py`, `crate_wood.py`; put on by `prop_kit.js`, `containerPaint` in `daylight.js`, `dirtPiles` in `decay.js` |
 | The picture's tone (film curve, hazy sky): `CustomToneMapping` and `hazySky` at the top of the file | `public/js/daylight.js` |
-| The sky of every map: clouds with a body that drift (README, "Clouds, smoke and rooms") | `public/js/clouds.js` |
+| The sky of every map: clouds with a body that drift (README, "Clouds, smoke and rooms"); never painted in one go, a weak card loses the picture ("The black picture at the start of a match") | `public/js/clouds.js` |
 | Smoke and flames of fires, worked out on the graphics card | `public/js/smoke.js`, placed in `beyond()` of `deadfront_build.js` |
 | Rust, folded sheet iron, old paint for any map: `wear`, `ribs`, `painted` | `public/js/port_wear.js` |
 | The factory hall inside: lamps, sun shafts, floor; lamps of a room for everything in it: `roomLight` in `daylight.js` | `public/js/hall_inside.js` |
 | Rooms of Dead Front: furniture and walls between rooms (boxes too: `FURNITURE`, `PARTITIONS` in `shared/deadfront.js`), then `check_mission` and `bake_shots deadfront` | `tools/blender/build_furniture.py`, `furnish`, `rooms`, `lampLit` in `deadfront_build.js` |
 | The small map at the top left | `public/js/minimap.js` |
 | Kneeling and sliding fighters' legs (`kneel`, `SINK`) | `public/js/characterModels.js` |
-| Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
+| Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `foot_shade.js` (soft shade under the boots), `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |
 | The factory's tankers, truck, saloon cars, forklifts; the lacquer, chrome and glass of everything on wheels (Dead Front's trucks and tanks too) | `public/js/vehicles_v2.js`, `public/js/enamel.js`; the car: `tools/blender/build_car.py`; then `bake_shots factory` |
@@ -80,6 +80,7 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | The sights on the guns and their marks (not the sniper's telescope) | `tools/blender/build_optics.py`, `public/js/optics.js` (where each sits, how close the eye comes) |
 | How fighters hold their guns: hands baked from the first-person packs (`bakeHand` in `fpsArms.js`), worn by `wearHands`, arms turned to them by `holdLong` (`pistol_hold.js`); how bodies lean, breathe, run (`lean`) | `public/js/characterModels.js`; afterwards the heads must still be in the box for shots (`hitboxes` in `shared/physics.js`) |
 | Guns: worn steel, dust (maps made by `tools/mapv2/bake_guns.mjs`), the light on the gun in hand | `public/js/gun_finish.js`, `public/models/fps/finish/` |
+| Sounds: guns are recordings of real ones, several shots each and one from afar (README, "Boots on the ground, and guns that sound like guns") | `public/js/audio.js`, `public/audio/guns/`, made by `tools/make_guns.py` |
 | Armbands: blue on friends, red on enemies | `public/js/armband.js` |
 | Fighters' clothes: dust, grime, folds, skin (rerun `tools/mapv2/bake_people.mjs` after an outfit .glb changes); the player's own sleeves and gloves | `cloth.js`, `arms_finish.js` in `public/js/`, `public/models/local/worn_*.bin` |
 | How others see guns held (pistol, and the left hand on long guns); finger joints of the outfits' hands | `pistol_hold.js`, `fingers.js` in `public/js/` |

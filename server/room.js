@@ -120,7 +120,7 @@ export class Room {
       reloadUntil: 0, nextFireAt: 0, frags: GRENADES.frag.perLife, smokes: GRENADES.smoke.perLife, nextNadeAt: 0,
       kills: 0, deaths: 0, assists: 0, score: 0, damagers: new Map(),
       history: [], ping: 0, lastStateAt: now(), msgCount: 0, msgWindow: now(),
-      ai: bot ? { target: null, path: null, pathIdx: 0, goalAt: 0, strafe: 1, strafeUntil: 0, react: 0, lastSeen: null, stuckX: 0, stuckZ: 0, stuckT: 0, perceiveAt: 0, aimYaw: 0, aimPitch: 0, crouchUntil: 0, jump: false } : null,
+      ai: bot ? { target: null, path: null, pathIdx: 0, goalAt: 0, strafe: 1, strafeUntil: 0, react: 0, lastSeen: null, stuckX: 0, stuckZ: 0, stuckT: 0, held: 0, perceiveAt: 0, aimYaw: 0, aimPitch: 0, crouchUntil: 0, jump: false } : null,
     };
   }
 
@@ -631,12 +631,15 @@ export class Room {
       p.yaw = ai.aimYaw; p.pitch = ai.aimPitch;
       if (p.mags[p.weapon] < WEAPONS[p.weapon].mag * 0.5) this.startReload(p);
     }
-    // stuck detection
+    // stuck detection: hardly any way made although it wants to go. It jumps only if something really held it up: in a fight one steps
+    // to and fro on the spot, and on open ground those jumps looked like floating
     if (t - ai.stuckT > 1.5) {
-      if (Math.hypot(b.x - ai.stuckX, b.z - ai.stuckZ) < 0.6 && (mx || mz)) { jump = true; ai.path = null; ai.strafe *= -1; }
-      ai.stuckX = b.x; ai.stuckZ = b.z; ai.stuckT = t;
+      if (Math.hypot(b.x - ai.stuckX, b.z - ai.stuckZ) < 0.6 && (mx || mz)) { jump = ai.held > 10; ai.path = null; ai.strafe *= -1; }
+      ai.stuckX = b.x; ai.stuckZ = b.z; ai.stuckT = t; ai.held = 0;
     }
+    const x0 = b.x, z0 = b.z;
     stepBody(b, { mx, mz, jump, crouch, slide: false, speedMult: w.moveMult * 0.92 }, DT, this.map.boxes);
+    if ((mx || mz) && b.onGround && Math.hypot(b.x - x0, b.z - z0) < DT * 0.8) ai.held++; // ticks against something: under 0.8 m a second
   }
 
   // ---------- match flow ----------

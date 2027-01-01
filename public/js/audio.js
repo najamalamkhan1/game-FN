@@ -1,4 +1,4 @@
-// Synthesized sound effects with Web Audio (no audio files).
+// Sound effects with Web Audio: the guns are recordings of real ones (public/audio/guns), everything else is synthesized here.
 let ctx = null, master = null, noiseBuf = null, verb = null;
 export const audioSettings = { volume: 0.6 };
 
@@ -21,8 +21,11 @@ export function initAudio() {
   loadSamples();
 }
 
-// Real recordings (public/audio/guns). Until they are decoded, or if one is missing, the synth below plays.
-const SAMPLE_FILES = ['smg_shot', 'smg_reload', 'ar_shot', 'ar_reload', 'shotgun_shot', 'sniper_shot', 'sniper_bolt'];
+// Recordings (public/audio/guns, made by tools/make_guns.py). Until they are decoded, or if one is missing, the synth below plays.
+// Of every gun several shots, so that no two in a row are the same one, and one from further off: mostly its tail, without the crack.
+//      how many, how loud, and how much is left of a shot's tail once the same gun has fired again
+const SHOTS = { ar: [2, 0.5, 0.3], smg: [3, 0.55, 0.35], lmg: [4, 0.56, 0.3], pistol: [3, 0.6, 0.5], shotgun: [4, 0.8, 0.5], sniper: [2, 0.8, 0.6] };
+const SAMPLE_FILES = ['smg_reload', 'ar_reload', 'sniper_bolt', ...Object.entries(SHOTS).flatMap(([w, [n]]) => [...Array(n).keys()].map((k) => `${w}_${k + 1}`).concat(w + '_far'))];
 const samples = {};
 function loadSamples() {
   for (const n of SAMPLE_FILES) {
@@ -30,23 +33,17 @@ function loadSamples() {
       .then((b) => ctx.decodeAudioData(b)).then((buf) => { samples[n] = buf; }).catch(() => {});
   }
 }
-// which recording and playback rate each weapon uses
-const SAMPLE_FOR = {
-  smg: ['ar_shot', 1.14], pistol: ['smg_shot', 1.22],
-  ar: ['ar_shot', 1.0], lmg: ['ar_shot', 0.8],
-  shotgun: ['shotgun_shot', 1.0], sniper: ['sniper_shot', 1.0],
-};
 const RELOAD_FOR = { smg: 'smg_reload', pistol: 'smg_reload', ar: 'ar_reload', lmg: 'ar_reload', sniper: 'sniper_bolt' };
-function playSample(name, { rate = 1, vol = 1, pan = 0, dist = 0, send = 0.25, delay = 0 }) {
+function playSample(name, { rate = 1, vol = 1, pan = 0, dist = 0, send = 0.25, delay = 0, vary = 0.04 }) {
   const buf = samples[name]; if (!buf) return false;
   const src = ctx.createBufferSource(); src.buffer = buf;
-  src.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+  src.playbackRate.value = rate * (1 - vary + Math.random() * 2 * vary);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
   lp.frequency.value = dist > 0 ? Math.max(1200, 16000 * (1 - dist / 110)) : 20000;   // far = duller
   const o = out(vol, pan); src.connect(lp); lp.connect(o);
   const sg = ctx.createGain(); sg.gain.value = send; lp.connect(sg); sg.connect(verb);
   src.start(ctx.currentTime + delay);
-  return true;
+  return o.gain;
 }
 export function setVolume(v) { audioSettings.volume = v; if (master) master.gain.value = v; }
 
@@ -93,21 +90,23 @@ const GUN = {
   pistol:  { crack: [3600, 0.025], body: [1700, 0.1],  thump: [240, 100, 0.07], tail: 0.4,  vol: 0.55 },
 };
 
-// dist in meters (0 = local player), pan -1..1
-export function playShot(weapon, dist = 0, pan = 0) {
+// dist in meters (0 = local player), pan -1..1; who: of one shooter's shots only the last one rings out, the next cuts into it
+const ringing = new Map(), lastTake = {};
+export function playShot(weapon, dist = 0, pan = 0, who = dist > 0 ? weapon : 'me') {
   if (!ctx) return;
   const s = GUN[weapon] || GUN.ar;
   const near = dist <= 0;
-  const sm = SAMPLE_FOR[weapon];
-  if (sm && samples[sm[0]]) {
-    const att0 = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
-    playSample(sm[0], { rate: sm[1], vol: s.vol * att0 * 0.9, pan, dist, send: Math.min(0.9, 0.25 + (near ? 0 : dist / 80)) });
-    if (weapon === 'smg') { // the thin "tak" recording only as a light top layer over the fuller rifle shot + a body thump
-      playSample('smg_shot', { rate: 0.9, vol: s.vol * att0 * 0.35, pan, dist, send: 0.2 });
-      tone(out(s.vol * att0 * 0.55, pan), { f0: 190, f1: 70, dur: 0.09, vol: 0.7 });
-    }
-    if (weapon === 'lmg' || weapon === 'shotgun') tone(out(s.vol * att0 * 0.5, pan), { f0: s.thump[0], f1: s.thump[1], dur: s.thump[2], vol: 0.6 }); // extra low end
+  const [takes, loud, left] = SHOTS[weapon] || SHOTS.ar, name = SHOTS[weapon] ? weapon : 'ar';
+  const k = 1 + ((lastTake[name] || 0) + Math.floor(Math.random() * (takes - 1))) % takes;
+  if (samples[`${name}_${k}`]) {
+    lastTake[name] = k;
+    const att0 = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06)), off = Math.min(1, Math.max(0, (dist - 10) / 45)), delay = dist / 343; // (sound takes its time)
+    const vol = loud * att0 * (0.92 + Math.random() * 0.16), send = near ? 0.06 : 0.1 + Math.min(0.3, dist / 200), at = ctx.currentTime + delay, mine = [];
+    for (const g of ringing.get(who) || []) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(g.vol * left, at, 0.025); }
+    for (const [n, v] of [[`${name}_${k}`, vol * (1 - 0.8 * off)], [name + '_far', vol * 0.9 * off]]) { const gain = v > 0.002 && playSample(n, { vol: v, pan, dist, send, delay, vary: 0.02 }); if (gain) mine.push({ gain, vol: v }); }
+    ringing.set(who, mine); if (ringing.size > 40) ringing.delete(ringing.keys().next().value);
     if (near && s.pump) playSample('sniper_bolt', { rate: 1.15, vol: 0.55, delay: 0.5 });
+    if (near && s.bolt) playSample('sniper_bolt', { vol: 0.5, delay: 0.62 });
     return;
   }
   const att = near ? 1 : Math.max(0.04, 1 / (1 + dist * 0.06));
