@@ -40,7 +40,7 @@ function leaves(map, kind) {
   #include <project_vertex>`);
     // far away a leaf is smaller than a dot of its picture and would vanish: it counts for more there
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `{ vec2 a = dFdx(vMapUv) * 1024.0, b = dFdy(vMapUv) * 1024.0; diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(a, a), dot(b, b)))); }
-  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.04, 1.0, 0.84), diffuseColor.rgb, ${bush ? '0.55) * 0.86' : '0.62) * 0.92'}; // weeks of dust and smoke
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.04, 1.0, 0.84), diffuseColor.rgb, ${bush ? '0.55) * 1.25 + 0.008' : '0.62) * 1.3 + 0.012'}; // weeks of dust and smoke
   ${bush ? 'if (length(vViewPosition) < 0.42) discard;' : ''}
   #include <alphatest_fragment>`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = nonPerturbedNormal = normalize(vNormal);');
   }; m.customProgramCacheKey = () => 'df_leaves_' + kind; return m;

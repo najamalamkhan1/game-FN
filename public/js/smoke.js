@@ -1,0 +1,47 @@
+// Smoke that rises from fires, for as long as the match runs. Every puff works out for itself, on the graphics card, where it is by now:
+// nothing is moved or sent by the page, one draw call for all of it.
+// fires: [x, y, z, how wide it begins (m), how high it climbs (m), how dark 0..1, puffs, seconds to the top, glow 0..1]
+import * as THREE from 'three';
+
+const clock = { value: 0 };
+export const smokeTime = (t) => { clock.value = t; };
+// four puffs side by side: how dense (r), and how the light falls on their bulges (g: from the left above, b: from above)
+let sheet;
+function puffs() {
+  if (sheet) return sheet; const S = 128, d = new Uint8Array(S * S * 4 * 4), H = (x, y, s) => { const r = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return r - Math.floor(r); };
+  const n = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); return (H(i, j, s) * (1 - u) + H(i + 1, j, s) * u) * (1 - v) + (H(i, j + 1, s) * (1 - u) + H(i + 1, j + 1, s) * u) * v; };
+  const bulges = (x, y, s, k) => { let best = 9; const X = x * k, Y = y * k, i = Math.floor(X), j = Math.floor(Y); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) best = Math.min(best, Math.hypot(i + a + H(i + a, j + b, s) - X, j + b + H(i + a, j + b, s + 9) - Y)); return 1 - Math.min(1, best); };
+  const low = (x, y, s) => 0.66 * bulges(x + 0.2 * n(x * 2, y * 2, s), y + 0.2 * n(x * 2, y * 2, s + 3), s, 1.9) + 0.34 * bulges(x + 0.1 * n(x * 5, y * 5, s), y, s + 1, 3.9), f = (x, y, s) => low(x, y, s) * 0.84 + 0.1 * bulges(x, y, s + 2, 8.5) + 0.06 * n(x * 14, y * 14, s);
+  for (let c = 0; c < 4; c++) for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = (i + 0.5) / S * 2 - 1, y = (j + 0.5) / S * 2 - 1, r = Math.hypot(x, y), h = f(x + 5, y + 5, c * 11), e = 0.08, round = Math.max(0, 1 - r * r), a = Math.max(0, Math.min(1, (round * 1.35 + (h - 0.55) * 1.3 - 0.28) * 1.15)) * Math.min(1, Math.max(0, (1 - r) * 5));
+    const k = low(x + 5, y + 5, c * 11), gx = (low(x + 5 + e, y + 5, c * 11) - k) / e * 0.75 - x * 1.1, gy = (low(x + 5, y + 5 + e, c * 11) - k) / e * 0.75 - y * 1.1, o = (j * S * 4 + c * S + i) * 4;
+    d[o] = 255 * a; d[o + 1] = 255 * Math.max(0, Math.min(1, 0.5 + 0.17 * (gx - gy))); d[o + 2] = 255 * Math.max(0, Math.min(1, 0.52 - 0.2 * gy)); d[o + 3] = 255; }
+  sheet = new THREE.DataTexture(d, S * 4, S); sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.needsUpdate = true; return sheet;
+}
+export function smoke(fires, { wind = [1, 0.45], fog = [0.42, 0.42, 0.4], far = 250 } = {}) {
+  const q = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position);
+  const at = [], how = [], more = []; for (const [x, y, z, r, h, dark, n, life, glow] of fires) for (let k = 0; k < n; k++) { const s = Math.random(); at.push(x, y, z, (k + 0.3 * s) / n); how.push(r, h, life, dark); more.push(s * 6.28, Math.random(), glow || 0, Math.floor(s * 3.99)); }
+  // (the oldest first would be right for covering each other; with so many alike it is enough that neighbours in age follow each other)
+  for (const [k, a] of [['aAt', at], ['aHow', how], ['aMore', more]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.instanceCount = at.length / 4;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { time: clock, map: { value: puffs() }, wind: { value: new THREE.Vector2(...wind) }, fogC: { value: new THREE.Vector3(...fog) }, fogAt: { value: far } },
+    vertexShader: `attribute vec4 aAt, aHow, aMore; uniform float time; uniform vec2 wind; varying vec2 vUv; varying vec4 vS; varying vec3 vLit; varying float vFar;
+void main() {
+  float age = fract(time / aHow.z + aAt.w), turn = floor(time / aHow.z + aAt.w), s = aMore.x + turn * 2.4, up = aHow.y * (1.0 - pow(1.0 - age, 1.18)), lean = pow(age, 1.55);
+  vec3 p = aAt.xyz + vec3(0.0, up, 0.0); p.xz += wind * aHow.y * 0.62 * lean;                                                          // hot and steep at first, then the wind has it
+  float w = aHow.x * (0.95 + 0.5 * aMore.y) + aHow.y * 0.27 * pow(age, 0.8) * (0.75 + 0.5 * aMore.y);
+  p.xz += vec2(cos(s), sin(s)) * w * 0.34 + vec2(sin(time * 0.23 + up * 0.13 + aAt.x), cos(time * 0.19 + up * 0.11)) * up * 0.045;        // it winds as it climbs
+  vec4 mv = viewMatrix * vec4(p, 1.0); float a = s + (aMore.y - 0.5) * age * 3.2, c = cos(a), q = sin(a); mv.xy += mat2(c, q, -q, c) * position.xy * w; gl_Position = projectionMatrix * mv;
+  vUv = vec2((aMore.w + position.x * 0.495 + 0.5) / 4.0, position.y * 0.495 + 0.5); vFar = -mv.z;
+  vS = vec4(age, aHow.w, aMore.z * max(0.0, 1.0 - age * 14.0), smoothstep(0.0, 0.018, age) * pow(1.0 - age, 0.8)); vLit = vec3(c, q, 0.0); }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 fogC; uniform float fogAt; varying vec2 vUv; varying vec4 vS; varying vec3 vLit; varying float vFar;
+void main() {
+  vec4 t = texture2D(map, vUv); float thin = smoothstep(0.0, 1.0, vS.x), a = smoothstep(0.02 + 0.2 * thin, 0.9, t.r) * vS.w * mix(0.96, 0.42, thin); if (a < 0.004) discard;
+  float side = (t.g - 0.5) * vLit.x + (t.b - 0.5) * vLit.y * 0.6, top = (t.b - 0.5) * vLit.x - (t.g - 0.5) * vLit.y * 0.5, light = clamp(0.5 + side * 0.9 + top * 1.3, 0.0, 1.0);
+  vec3 c = mix(mix(vec3(0.3, 0.295, 0.285), vec3(0.012, 0.0115, 0.011), vS.y), vec3(0.2, 0.198, 0.192), pow(vS.x, 1.1) * 0.8) * (0.3 + 1.25 * light * light + 0.25 * light);
+  c += vec3(0.75, 0.16, 0.02) * vS.z * t.r * (1.0 - 0.6 * light);                                                                                      // lit from below by the fire
+  c = mix(c, fogC, 1.0 - exp(-max(vFar - 30.0, 0.0) / fogAt)); gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a); }` });
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'smoke'; mesh.frustumCulled = false; mesh.renderOrder = 4; return mesh;
+}

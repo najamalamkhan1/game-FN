@@ -7,8 +7,10 @@ import { lightMaterials } from './perf.js';
 import { dayMap } from './daylight.js';
 import { lobbyStands } from './later.js';
 import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
-import { beyond, buildBase, sandbags } from './deadfront_build.js';
+import { furnish, beyond, buildBase, sandbags } from './deadfront_build.js';
 import { earth, ground, lying } from './deadfront_ground.js';
+import { Clouds } from './clouds.js';
+import { smokeTime } from './smoke.js';
 import { blow, loadNature } from './deadfront_nature.js';
 import { helicopter, machines } from './war_machines.js';
 import { far } from './pieces.js';
@@ -29,13 +31,10 @@ async function props(root) {
   finishProps(g, { cell: 32 });
 }
 
-export function buildWorld(scene) {
+export function buildWorld(scene, renderer) {
   dayMap('/models/deadfront/daylight.png', 200, true);
   scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 34, 250); // smoke of a front hangs over it: thicker than in the port
-  const sky = new THREE.TextureLoader().load('/models/deadfront/overcast.webp'); sky.colorSpace = THREE.SRGBColorSpace;
-  const air = new THREE.MeshBasicMaterial({ map: sky, color: 0xefebe2, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }); air.name = 'smoky_sky';
-  air.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(mix(vec3(l), diffuseColor.rgb, 0.5), vec3(${new THREE.Color(HAZE).toArray().map((v) => v.toFixed(4)).join()}), 1.0 - smoothstep(0.5, 0.6, vMapUv.y)); }`); }; // grey with smoke, into the haze at its foot
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(450, 48, 32), air); dome.name = 'sky'; scene.add(dome);
+  const clouds = new Clouds(renderer, 'front', new THREE.Color(HAZE).toArray()), dome = clouds.dome; scene.add(dome);
   // the same sun as on the other maps: the gun in hand (gun_finish.js) and daylight.js count on this direction
   scene.add(new THREE.HemisphereLight(0xd6dbe0, 0x8a7c68, 1.34));
   const sun = new THREE.DirectionalLight(0xffe2c0, 4.5); sun.position.set(60, 86, 42); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -45,8 +44,8 @@ export function buildWorld(scene) {
   const root = new THREE.Group(); root.name = 'deadfront'; scene.add(root);
   ground(root); buildBase(root); machines(root); let small = null; const grown = loadNature().then((N) => { sandbags(root, N); const twigs = beyond(root, earth(), N); small = lying(root, N); small.userData.far.push(...twigs); });
   const flyer = helicopter(root, PLACES.helipad); let call = null;
-  const ready = Promise.all([light, props(root), grown]).catch((e) => console.error('dead front failed', e)).then(() => { lightMaterials(root); });
+  const ready = Promise.all([light, props(root), grown, furnish(root)]).catch((e) => console.error('dead front failed', e)).then(() => { lightMaterials(root); });
   const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  return { sun, meshes, ready, places: PLACES, bush: { in: inBush, shows: SHOWS }, helicopter: { call(state) { call = state; }, at: flyer.position, get here() { return flyer.group.visible; } }, update(eye) { blow(performance.now() / 1000); if (eye) { if (small) far(small, eye); dome.position.set(eye.x, 0, eye.z); } // (the map is long: seen from one end the sky's far side would lie beyond what the camera draws)
+  return { sun, meshes, ready, places: PLACES, bush: { in: inBush, shows: SHOWS }, helicopter: { call(state) { call = state; }, at: flyer.position, get here() { return flyer.group.visible; } }, update(eye) { clouds.update(); blow(performance.now() / 1000); smokeTime(performance.now() / 1000 + 300); if (eye) { if (small) far(small, eye); dome.position.set(eye.x, 0, eye.z); } // (the map is long: seen from one end the sky's far side would lie beyond what the camera draws)
     flyer.fly(call, performance.now() / 1000); } };
 }

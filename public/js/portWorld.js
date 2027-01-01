@@ -5,7 +5,8 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MAP_BOXES } from '/shared/port.js';
 import * as T from './textures.js';
 import { lightMaterials } from './perf.js';
-import { dayMap, hazySky } from './daylight.js';
+import { dayMap } from './daylight.js';
+import { Clouds } from './clouds.js';
 import { groundLayers, photo, photoDetail } from './photo_tex.js';
 import { lobbyStands } from './later.js';
 import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
@@ -51,8 +52,7 @@ async function props(root) {
 export function buildWorld(scene, renderer) {
   dayMap('/models/port/daylight.png', 96);
   scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 45, 290);
-  const files = new THREE.TextureLoader(), sky = files.load('/models/district/sky.jpg'); sky.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450, 48, 32), hazySky(new THREE.MeshBasicMaterial({ map: sky, color: 0xf6f3ec, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }))));
+  const clouds = new Clouds(renderer, 'fair'); scene.add(clouds.dome);
   // the factory's sun and sky light: the gun in hand (gun_finish.js) and daylight.js count on this direction
   scene.add(new THREE.HemisphereLight(0xd6dbe0, 0x8a7c68, 1.34));
   const sun = new THREE.DirectionalLight(0xffe6c8, 4.76); sun.position.set(60, 86, 42); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -67,5 +67,5 @@ export function buildWorld(scene, renderer) {
 
   const ready = Promise.all([light, props(root)]).catch((e) => console.error('port failed', e)).then(() => { lightMaterials(root); renderer.shadowMap.needsUpdate = true; });
   const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  return { sun, meshes, ready, update(eye) { if (eye) far(small, eye); water.material.uniforms.time.value = performance.now() / 1000 % 1000; } };
+  return { sun, meshes, ready, update(eye) { clouds.update(); if (eye) far(small, eye); water.material.uniforms.time.value = performance.now() / 1000 % 1000; } };
 }

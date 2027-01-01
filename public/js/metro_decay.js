@@ -49,7 +49,7 @@ const WORDS = ['RIOT', 'NO EXIT', 'ZONE 9', 'KRAK', 'DEAD END', 'RUN', 'GHOST', 
   'OUT', 'RATS', 'VANDAL', 'WAKE UP', 'KAOS', 'ZERO', 'LINE 9', 'NO TRAINS', 'STAY OUT', 'BURN', 'SKULL', 'VEX', 'DUSK', 'K9',
   'ECHO', 'GONE', 'FREE', 'REVOLT', 'DANGER', 'TUNNEL', 'OMEN', 'WASTED', 'ASH'];
 const tagName = () => { const c = 'ABCDEFGHKLMNPRSTVWXYZ'; let s = ''; for (let i = 0, n = 3 + Math.floor(rnd() * 3); i < n; i++) s += c[Math.floor(rnd() * c.length)]; return rnd() < 0.4 ? s + Math.floor(rnd() * 99) : s; };
-const PAINT = ['#c8322a', '#e6e0cc', '#161616', '#2a62c4', '#e2ae1c', '#2c9a4a', '#b8389a', '#ee6a1a', '#66c8dc', '#f2f2f2', '#8a1a1a'];
+const PAINT = ['#c8322a', '#e6e0cc', '#161616', '#2a62c4', '#9aa3a0', '#2c9a4a', '#b8389a', '#a8412c', '#66c8dc', '#f2f2f2', '#8a1a1a'];
 
 export function graffitiAtlas(cols = 4, rows = 2, C = 512) {
   const cv = document.createElement('canvas'); cv.width = cols * C; cv.height = rows * C;
@@ -107,7 +107,7 @@ export function graffitiAtlas(cols = 4, rows = 2, C = 512) {
 export function plantAtlas(C = 256) { // 2x2: grass tuft, leafy weed, dry grass, fern; alpha
   const cv = document.createElement('canvas'); cv.width = cv.height = 2 * C;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.lineCap = 'round';
-  const greens = ['#3d5a22', '#52702a', '#2f4a1c', '#6a7a30', '#44602a'], dry = ['#8a7a4a', '#9a8656', '#6e6038', '#a89462'];
+  const greens = ['#36472a', '#445233', '#2b3a22', '#525a38', '#3c4b2e'], dry = ['#6b6350', '#766d58', '#575040', '#837a66'];
   for (let v = 0; v < 4; v++) {
     const ox = (v % 2) * C + C / 2, oy = Math.floor(v / 2) * C + C - 4;
     const pal = v === 2 ? dry : greens;

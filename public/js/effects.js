@@ -10,12 +10,12 @@ const R = Math.random, rr = (a, b) => a + (b - a) * R();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
 
 // what a bullet hit: the box (for shots) the point lies on tells the material
-const METAL = /^(cont_|drum|fallen|pole|rail|bin|truck|wreck|roof|catwalk)/;
+const METAL = /^(cont_|drum|fallen|pole|rail|bin|truck|wreck|roof|catwalk|furn_iron)/;
 export function surfaceAt(x, y, z) {
   const on = (list, m) => list.find((b) => x > b[0] - m && x < b[3] + m && y > b[1] - m && y < b[4] + m && z > b[2] - m && z < b[5] + m);
   const b = on(MAP.shots, .03) || on(MAP.boxes, .03) || on(MAP.boxes, .15); // (things are drawn a little beside the box that stops a player)
   if (b)
-    return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : /^(crate|planks|table)/.test(b[6]) ? 'wood' : /^(paving|sand|mound|boundary_earth)/.test(b[6]) ? 'ground' : 'concrete';
+    return METAL.test(b[6]) ? 'metal' : b[6] === 'boundary' ? 'brick' : /^(crate|planks|table|furn_wood)/.test(b[6]) ? 'wood' : /^(paving|sand|mound|boundary_earth)/.test(b[6]) ? 'ground' : 'concrete';
   return 'ground';
 }
 

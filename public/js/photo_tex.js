@@ -94,7 +94,6 @@ export function photoSurfaces(root, rules) {
 // the buildings, ground and hall of the Abandoned Factory: what each surface is made of
 export const BUILDING_PHOTOS = [
   // the hall: corrugated cladding rusted through, a cracked plinth, rusty steel, a broken concrete floor
-  [/^hall_cladding/, 'rusty_corrugated_iron', { scale: 0.45, amount: 0.8, tint: 0.35 }],
   [/^hall_plinth$/, 'cracked_concrete_wall', { scale: 0.5, amount: 0.85, tint: 0.3 }],
   [/^hall_(steel|fascia)$/, 'rust_coarse_01', { scale: 0.7, amount: 0.6, tint: 0.35 }],
   [/^v2_hall_floor$/, 'concrete_floor_damaged_01', { scale: 0.35, amount: 0.85, tint: 0.3 }],

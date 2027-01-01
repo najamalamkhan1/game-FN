@@ -205,7 +205,8 @@ float dfbm(vec2 p) { return 0.5 * dn(p) + 0.25 * dn(p * 2.1) + 0.125 * dn(p * 4.
 void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
   { float h = clamp((vDL.y - ${y0.toFixed(4)}) / ${dy.toFixed(4)}, 0.0, 1.0);
     float a = atan(vDL.z, vDL.x) / 6.2832 + 0.5;
-    vec2 p = vec2(a * 9.0, h * 4.5) + ${seed.toFixed(2)};
+    bool lid = abs(vDN.y) > 0.7; vec2 flat2 = vDL.xz / ${dy.toFixed(4)}; float ring = length(flat2);
+    vec2 p = (lid ? flat2 * 5.0 : vec2(a * 9.0, h * 4.5)) + ${seed.toFixed(2)}; if (lid) { a = flat2.x * 0.6; h = 0.8 + flat2.y * 0.15; }
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), 0.8) * 0.72;               // sun-faded, chalky paint
     float rust = smoothstep(0.44, 0.62, dfbm(p) + (1.0 - h) * 0.28 + (abs(vDN.y) > 0.7 ? 0.18 : 0.0));
@@ -215,9 +216,10 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
     diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rust * 0.92 + runs * 0.55, 0.0, 1.0));
     diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, dfbm(p * 3.0 + 4.0));    // grime
     diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.02, 0.2, h));                    // caked dirt at the foot
+    if (lid) { float b = length(flat2 - vec2(0.17, 0.0)); diffuseColor.rgb *= (1.0 - 0.55 * (1.0 - smoothstep(0.006, 0.02, abs(ring - 0.27)))) * (1.0 - 0.6 * (1.0 - smoothstep(0.004, 0.014, abs(b - 0.035)))) * (0.8 + 0.35 * dn(flat2 * 9.0)); }   // rim and bung
   }`);
         };
-        m.customProgramCacheKey = () => 'props_drum_rust' + key;
+        m.customProgramCacheKey = () => 'props_drum_rust2' + key;
         done.set(key, m);
       }
       o.material = done.get(key);

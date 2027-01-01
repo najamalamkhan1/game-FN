@@ -133,7 +133,7 @@ const CUT = /* glsl */ `
     vec2 bc = floor(vFW.xz / 8.0), bf = abs(fract(vFW.xz / 8.0) - 0.5) * 2.0;
     if (vFTop > 10.0 && fh(bc + 0.37) < 0.6) {
       float dep = (2.5 + 6.0 * fh(bc + 5.1)) * (0.4 + 0.6 * fn(vFW.xz * 0.45)) * (1.0 - 0.85 * smoothstep(0.6, 1.0, max(bf.x, bf.y)));
-      gCut = vFTop - min(dep, vFTop - 9.0) - (fn(vFW.xz * 3.0 + vFW.y) - 0.5) * 0.6;
+      gCut = vFTop - min(dep, vFTop - 9.0) - (fn(vFW.xz * 1.9) - 0.5) * 0.7;                                     // (by the place alone: by the height too, scraps were left hanging in the air)
     }
   }
   if (vFW.y > gCut) discard;`;
@@ -220,7 +220,7 @@ export function factoryV2(root, westFace, renderer) {
     for (let i = 0; i < p.count; i++) {
       if (m.isInstancedMesh) { t[i] = -1; continue; }
       v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
-      t[i] = tops.get(Math.floor(v.x) * 4096 + Math.floor(v.z));
+      const X = Math.floor(v.x), Z = Math.floor(v.z); let top = -99; for (let a = -2; a < 3; a++) for (let b = -2; b < 3; b++) { const q = tops.get((X + a) * 4096 + Z + b); if (q > top) top = q; } t[i] = top; // of all that stands within two metres: by its own square alone, cornices stayed hanging over walls that were gone
     }
     m.geometry.setAttribute('aFTop', new THREE.BufferAttribute(t, 1));
   }
@@ -237,7 +237,8 @@ export function factoryV2(root, westFace, renderer) {
     if (known) { if (known.whole && !m.isInstancedMesh) whole.push([m, known.whole, name.startsWith('Concrete02')]); m.material = known.cut; return; }
     const kind = /Windows/.test(name) ? 'glass'
       : /^Concrete/.test(name) ? 'concrete'
-      : /^(Building|Brickwork)/.test(name) ? 'wall'
+      : /^Brickwork/.test(name) ? 'foot' : /^Building/.test(name) ? 'wall'
+      : /^WireFence/.test(name) ? 'fence'
       : /^GarageDoor/.test(name) ? 'shutter'
       : /^(RustyMetal|RoofingIron|WaterTower|Pipes)/.test(name) ? 'metal'
       : /^Props2_/.test(name) ? 'cones' : /^TrashBags_/.test(name) ? 'bags' : /^Drums_/.test(name) ? 'fdrum'
@@ -249,7 +250,7 @@ export function factoryV2(root, westFace, renderer) {
       c.normalMap = t; c.normalScale.set(RELIEF, RELIEF);
     }
     const kerb = name.startsWith('Concrete02');
-    if (['concrete', 'wall', 'shutter', 'metal'].includes(kind)) c.side = THREE.DoubleSide; // where the top fell in, the inside shows
+    if (['concrete', 'wall', 'foot', 'shutter', 'metal'].includes(kind)) c.side = THREE.DoubleSide; // where the top fell in, the inside shows
     const dress = (c, clipped) => { c.onBeforeCompile = (sh) => {
       sh.uniforms.triMap = { value: tri }; sh.uniforms.wearMap = wear;
       sh.uniforms.factMask = { value: mask };
@@ -268,7 +269,10 @@ ${clipped ? clip(kerb) : ''}`);
   diffuseColor.rgb = tc * (0.6 + 0.6 * L);                         // bare concrete gives back a quarter of the light, in the shade too
   vec3 base = diffuseColor.rgb;
   diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}${FLOOR}`;
-      else if (kind === 'wall') body = `${n}\n  vec3 base = diffuseColor.rgb;\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}${FLOOR}`;
+      else if (kind === 'fence') body = `${n} // the cloth behind the wire was pitch black: a faded green one, dusty and wet at the foot
+  float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); float fold = fn(vec2(along(vFW, nW) * 2.3, vFW.y * 0.35)) * 0.6 + 0.4 * fn(vec2(along(vFW, nW) * 9.0, vFW.y * 1.1));
+  diffuseColor.rgb = mix(vec3(0.062, 0.072, 0.058) * (0.55 + 0.9 * fold), diffuseColor.rgb, smoothstep(0.02, 0.09, l)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.075), (1.0 - smoothstep(0.2, 1.1, vFW.y + fold * 0.5)) * 0.6);`;
+      else if (kind === 'wall' || kind === 'foot') body = `${n}\n  ${kind === 'foot' ? 'if (vFW.y < 0.5) { vec3 st = texture2D(triMap, vec2(along(vFW, nW), vFW.y) * 0.4).rgb; diffuseColor.rgb = vec3(dot(st, vec3(0.3, 0.59, 0.11))) * vec3(0.42, 0.4, 0.36) * (0.55 + 0.45 * smoothstep(0.0, 0.3, vFW.y)) * (1.0 - 0.5 * smoothstep(0.46, 0.5, vFW.y)); }' : ''}\n  vec3 base = diffuseColor.rgb;\n  diffuseColor.rgb *= 1.0 - battle(vFW, nW, 1.0);${DAMP}${CRATER}${FLOOR}`;
       else if (kind === 'metal') body = `${n}\n  diffuseColor.rgb *= 1.0 - 0.8 * battle(vFW, nW, 0.0);`;
       else if (kind === 'shutter') body = `${n}${SHUTTER}`;
       else if (kind === 'cones') body = `${n}
@@ -315,12 +319,12 @@ ${clipped ? clip(kerb) : ''}`);
     diffuseColor.rgb *= 0.3;
   } else diffuseColor.rgb *= pane < 0.62 ? 0.07 : mix(0.25, 0.55, pane); // burnt black, or filthy
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
-      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  ${clipped ? '' : '// '}if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 2.5, gCut - vFW.y)) * 0.7 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
+      if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  ${clipped ? '' : '// '}if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 1.6, gCut - vFW.y)) * 0.45 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2h_${kind}${kerb ? '_k' : ''}${clipped ? '' : '_whole'}`; return c; };
-    const w = ['concrete', 'wall', 'shutter', 'metal', 'plain'].includes(kind) ? dress(c.clone(), false) : null;
+    c.customProgramCacheKey = () => `factoryv2i_${kind}${kerb ? '_k' : ''}${clipped ? '' : '_whole'}`; return c; };
+    const w = ['concrete', 'wall', 'foot', 'shutter', 'metal', 'plain'].includes(kind) ? dress(c.clone(), false) : null;
     if (w && !m.isInstancedMesh) whole.push([m, w, kerb]);
     done.set(m.material, { cut: dress(c, true), whole: w });
     m.material = c;

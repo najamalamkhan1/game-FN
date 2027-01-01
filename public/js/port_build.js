@@ -9,18 +9,19 @@ import { entranceWear } from './metro_decay.js';
 import { photoDetail } from './photo_tex.js';
 import { debris } from './port_decay.js';
 import { ROOF, roofSheets } from './port_shape.js';
-import { wear } from './port_wear.js';
+import { ribs, wear } from './port_wear.js';
 
 const load = (url, repeat = true, colour = true) => { const t = new THREE.TextureLoader().load(url); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
 const rnd = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const HOLD = [30.35, -21.7, 39.2, 21.7];                // the inside of the wreck
 const of = (type) => MAP_BOXES.filter((b) => b[6] === type);
 
+const boards = () => { const t = load('/models/props/crate_wood.webp'); t.repeat.set(1 / 2.4, 1 / 1.2); return t; };
 function materials() {
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), sheet = load('/models/district/worn_corrugated_iron.webp');
   const M = {
-    hall_cladding: wear(std({ map: sheet, color: 0xb9bdb6 }), { rust: 0.62, run: 0.8 }),
-    roof_iron: wear(std({ map: sheet, color: 0x8a8b86, side: THREE.DoubleSide }), { rust: 0.75, run: 0.2 }),
+    hall_cladding: ribs(wear(std({ color: 0x7f8782 }), { rust: 0.62, run: 0.8, plates: [0.95, 3.4] }), 0.16),
+    roof_iron: wear(std({ map: sheet, color: 0x777871, side: THREE.DoubleSide }), { rust: 0.75, run: 0.2 }),
     concrete: wear(std({ color: 0x8d8a82 }), { stone: true, run: 0.75 }),
     old_steel: wear(std({ color: 0x5a605f, metalness: 0.2 }), { rust: 0.85, run: 0.5 }),
     door_iron: wear(std({ color: 0x4d5f63 }), { rust: 0.6, run: 0.9, plates: [1.25, 2.0] }),
@@ -35,12 +36,10 @@ function materials() {
     port_window: std({ color: 0x20272a, roughness: 0.3 }),
     hemp: std({ color: 0x5d5443, roughness: 1 }),
     pane_light: new THREE.MeshBasicMaterial({ color: 0x8e9a9c }),
-    crate: std({ map: T.wood(), color: 0xfff2dc }),
+    crate: std({ map: boards(), color: 0xb9b0a2 }), tarp: std({ color: 0x34362f, roughness: 1 }),
   };
-  photoDetail(M.hall_cladding, 'rusty_corrugated_iron', { scale: 0.4, amount: 0.25, tint: 0.2, relief: 0.9 });
   photoDetail(M.concrete, 'cracked_concrete_wall', { scale: 0.36, amount: 0, tint: 0, relief: 1.2 });
   for (const k of ['hull_iron', 'crane_iron', 'exterior_deck']) photoDetail(M[k], 'rust_coarse_01', { scale: 0.45, amount: 0, tint: 0, relief: 0.9 });
-  entranceWear(M.crate, 'crate');
   for (const [k, m] of Object.entries(M)) m.name = k;
   for (const k of ['hall_cladding', 'concrete', 'hull_iron']) M[k].shadowSide = THREE.DoubleSide; // both faces of a wall cast: by its inner one alone the sun shone in along its foot
   return M;
@@ -91,7 +90,7 @@ function racks(P) { // full of crates: nothing to see or shoot through
     const alongX = x1 - x0 > z1 - z0, a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, L = a1 - a0, n = Math.round(L / 1.7);
     const box = (m, a, y, d, A, Y, D, ...r) => (alongX ? P.box(m, a, y, z0 + d, A, Y, z0 + D, ...r) : P.box(m, x0 + d, y, a, x0 + D, Y, A, ...r));
     const W = alongX ? z1 - z0 : x1 - x0;
-    box('dark', a0 + 0.3, 0.05, 0.14, a1 - 0.3, y1 - 0.1, W - 0.14);
+    box('tarp', a0 + 0.3, 0.05, 0.14, a1 - 0.3, y1 - 0.1, W - 0.14);
     for (let i = 0; i <= n; i++) { const a = a0 + (L - 0.08) * i / n; for (const d of [0, W - 0.08]) box('rack_iron', a, 0, d, a + 0.08, y1, d + 0.08); }
     for (const y of [0.1, 1.3]) for (const d of [0, W - 0.05]) box('rack_iron', a0, y, d, a1, y + 0.12, d + 0.05);
     for (const [y, top] of [[0.22, 1.27], [1.42, y1]]) for (let a = a0 + 0.1, k = 0; a < a1 - 0.15; k++) {

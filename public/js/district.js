@@ -1,4 +1,7 @@
-import {hazySky} from './daylight.js';
+import {Clouds} from './clouds.js';
+import {roomLight} from './daylight.js';
+import {hallInside,workFloor} from './hall_inside.js';
+import {painted,ribs,wear} from './port_wear.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -33,16 +36,16 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     for(const z of [21.9,32.15])detail(0x832c22,6,2.79,z*s,4.8,.5,.2);
   }
   stairDecay(scene);
-  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole'}; // v2: canopy boards, barrier reflectors, steel rusted
+  const WORN={[0xae7b27]:'rail'}; // v2: canopy boards, barrier reflectors, steel rusted
   for(const [color,boxes] of parts){
     const mat=new THREE.MeshStandardMaterial({color,roughness:.78});
     if(WORN[color])entranceWear(mat,WORN[color]);
+    if(color===0x832c22)painted(mat,0x5d2a23,{rust:.5,run:.9,plates:[2.4,1.2]});if(color===steel)painted(mat,0x4b5150,{rust:.55,run:.7});
     batch(boxes,mat);
   }
   addEquipment(scene);
-  const sky=loader.load(base+'sky.jpg');
-  sky.colorSpace=THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),hazySky(new THREE.MeshBasicMaterial({map:sky,color:0xf6f3ec,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false}))));
+  hallInside(scene,roomLight);
+  const clouds=new Clouds(renderer,'fair');scene.add(clouds.dome);
   { // one mood for the whole map: smoke and dust in the air, a warmer, tired sun, the sky a little washed out
     scene.fog.color.set(0xb7b3a7);scene.fog.near=42;scene.fog.far=150;
     sun.color.set(0xffe6c8);sun.intensity*=1.7;
@@ -143,7 +146,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     raiseWall(g,WALL_EXTRA); // drawn taller than its 5 m collision
-    photoSurfaces(g,BUILDING_PHOTOS); // real photo surfaces: cracked concrete, rust (photo_tex.js)
+    photoSurfaces(g,BUILDING_PHOTOS);g.traverse(o=>{if(o.isMesh&&o.material.name==='v2_hall_floor')workFloor(o.material);}); // real photo surfaces: cracked concrete, rust (photo_tex.js)
     scene.add(g);renderer.shadowMap.needsUpdate=true;
   });
   // v2: the hall's shell (its eight wall boxes), see docs/map-v2
@@ -152,6 +155,8 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       if(!o.isMesh)return;
       o.castShadow=o.receiveShadow=true;
       const m=o.material;
+      const sheet={hall_cladding_light:[0x858a84,.42],hall_cladding_dark:[0x525a57,.5],hall_cladding_inside:[0x74776f,.34]}[m.name];
+      if(sheet&&!m.userData.sheet){m.userData.sheet=true;m.map=m.normalMap=m.roughnessMap=m.metalnessMap=m.aoMap=null;m.metalness=.1;m.roughness=.8;m.color.set(sheet[0]);ribs(wear(m,{rust:sheet[1],run:.8,plates:[1,3.2]}),.19);}
       if(m.name==='hall_hazard_yellow')m.color.setRGB(.42,.4,.35); // white and black, worn
       for(const t of [m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
@@ -187,6 +192,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   const lid=streetLid();scene.add(lid);
   ready.catch(err=>console.error('District asset failed',err));
   function update(p){
+    if(p.y>-.8)clouds.update();
     lid.visible=p.y<-.8;
     const tunnel=p.y<-.8 && Math.abs(p.z)<17;
     for(const root of outside)root.visible=!tunnel;

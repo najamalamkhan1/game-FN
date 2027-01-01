@@ -1,8 +1,10 @@
 // The buildings of Dead Front, built onto its collision boxes (shared/deadfront.js says what is solid; here is only what one sees):
 // village houses, church, guard room and bunker, the walls, the shed, sandbags, the trench and what lies beyond the bank.
 // World metres, no model files. Nothing sticks out of its box by more than 0.25 m below 2.2 m, and nothing solid is drawn see-through.
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { smoke } from './smoke.js';
 import * as THREE from 'three';
-import { HOUSES, MAP_BOXES, WIDE, PLACES, ridgeAlongX, roofRise } from '/shared/deadfront.js';
+import { FURNITURE, HOUSES, MAP_BOXES, WIDE, PLACES, ridgeAlongX, roofRise } from '/shared/deadfront.js';
 import * as T from './textures.js';
 import { Pieces, sower } from './pieces.js';
 import { barkMat, bushes } from './deadfront_nature.js';
@@ -27,8 +29,8 @@ const SCARS = (soot) => `
     c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.93), c, 0.6) * (0.6 + 0.6 * big); c = mix(c, c * vec3(0.36, 0.34, 0.32), smoothstep(0.55, 0.78, big + ${soot.toFixed(2)}) * 0.8);
     c = mix(c, c * vec3(0.5, 0.47, 0.42), smoothstep(0.5, 0.85, wn(vec2(u * 5.0, wP.y * 0.25))) * 0.55 * (1.0 - step(0.7, an.y)));
     c = mix(c, vec3(0.105, 0.085, 0.062), foot * 0.75 * smoothstep(0.2, 0.7, big + foot * 0.5));
-    float near = 1.0 - smoothstep(14.0, 34.0, length(vViewPosition)); if (an.y < 0.7 && near > 0.0 && wn(q * 0.5 + 40.0) > 0.66) { vec3 plain = c; vec2 g = q * 4.6, i = floor(g); float h = wh(i + 5.0); if (h > 0.45) { vec2 d = g - i - 0.3 - 0.4 * vec2(wh(i + 9.0), wh(i + 17.0)); float r = length(d) + 0.09 * (wn(g * 5.0) - 0.5), R = 0.12 + 0.16 * wh(i + 3.0);
-      c = mix(c, vec3(0.25, 0.225, 0.19), 1.0 - smoothstep(R - 0.03, R, r)); c = mix(c, vec3(0.035), (1.0 - smoothstep(R * 0.35, R * 0.5, r)) * 0.9); c *= 1.0 - 0.45 * (1.0 - smoothstep(R * 0.4, R, r)) * smoothstep(-0.02, 0.1, d.y); } c = mix(plain, c, near); }`;
+    float near = 1.0 - smoothstep(14.0, 34.0, length(vViewPosition)); if (an.y < 0.7 && near > 0.0 && wn(q * 0.5 + 40.0) > 0.76) { vec3 plain = c; vec2 g = q * 4.6, i = floor(g); float h = wh(i + 5.0); if (h > 0.45) { vec2 d = g - i - 0.3 - 0.4 * vec2(wh(i + 9.0), wh(i + 17.0)); float r = length(d) + 0.09 * (wn(g * 5.0) - 0.5), R = 0.09 + 0.15 * wh(i + 3.0) * wh(i + 3.0) + 0.05 * wn(g * 9.0);
+      c = mix(c, c * 0.62 + vec3(0.03, 0.026, 0.02), 1.0 - smoothstep(R - 0.03, R, r)); c = mix(c, vec3(0.035), (1.0 - smoothstep(R * 0.35, R * 0.5, r)) * 0.9); c *= 1.0 - 0.45 * (1.0 - smoothstep(R * 0.4, R, r)) * smoothstep(-0.02, 0.1, d.y); } c = mix(plain, c, near); }`;
 
 function tiles() { // clay roof tiles: 8 x 6 on two metres, each a little different, moss and gaps
   const W = 512, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d'); x.fillStyle = '#1d1512'; x.fillRect(0, 0, W, W);
@@ -39,41 +41,53 @@ function tiles() { // clay roof tiles: 8 x 6 on two metres, each a little differ
     for (let k2 = 0; k2 < 26; k2++) { x.fillStyle = r() < 0.4 ? `rgba(92,98,58,${0.4 * r()})` : `rgba(20,14,10,${0.35 * r()})`; x.fillRect(X + r() * w, Y + r() * h * 0.85, 1 + r() * 6, 1 + r() * 4); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-function planksOf(base = [96, 86, 72]) { // sawn boards 16 cm wide, grey from the weather: 1.28 m across, 2.56 along
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const x = c.getContext('2d'); let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-  for (let j = 0; j < 8; j++) { const k = 0.7 + 0.45 * r(), X = j * 32; x.fillStyle = `rgb(${base.map((v) => v * k | 0)})`; x.fillRect(X, 0, 32, 512);
-    for (let i = 0; i < 42; i++) { const a = X + 1 + r() * 29, y = r() * 512, l = 40 + r() * 260; x.strokeStyle = r() < 0.6 ? `rgba(24,18,12,${0.12 + 0.25 * r()})` : `rgba(190,180,160,${0.12 * r()})`; x.lineWidth = 0.6 + r(); x.beginPath(); x.moveTo(a, y); x.bezierCurveTo(a + r() * 3 - 1.5, y + l / 3, a + r() * 3 - 1.5, y + l / 2, a + r() * 2 - 1, y + l); x.stroke(); }
-    for (const y of [0, 1 + r() * 510]) { x.fillStyle = 'rgba(12,9,6,.9)'; if (y) x.fillRect(X, y, 32, 3); x.fillStyle = 'rgba(40,26,18,.9)'; for (const a of [7, 24]) x.fillRect(X + a, y + 8, 3, 3); }
-    x.fillStyle = 'rgba(8,6,4,.95)'; x.fillRect(X, 0, 2, 512); x.fillStyle = 'rgba(255,240,210,.07)'; x.fillRect(X + 2, 0, 2, 512); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(1 / 1.28, 1 / 2.56); return t;
+let boards; // sawn boards 15 cm wide that lie along v, as the ones of the crates (tools/crate_wood.py)
+function planksOf() {
+  if (boards) return boards; const t = boards = new THREE.TextureLoader().load('/models/props/crate_wood.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.matrixAutoUpdate = false; t.matrix.set(0, 1 / 2.4, 0, 1 / 1.2, 0, 0, 0, 0, 1); return t;
 }
+// lamps under the bunker's ceiling throw pools of light: on walls, floor and furniture, in their shaders (no lamp of three.js)
+const LAMPS = [[53, -17, 3.45], [53, -8, 3.45], [53, 1, 3.45], [53, 7, 3.45], [64.5, -17, 3.45], [64.5, -10, 3.45], [64.5, 0, 3.45], [64.5, 6, 3.45], [32, -12.5, 2.85]];
+const lampLit = (m) => { const before = m.onBeforeCompile, was = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  { vec3 wL = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; bool big = wL.x > 48.2 && wL.x < 71.8 && wL.z > -21.8 && wL.z < 9.8, small = wL.x > 29.2 && wL.x < 34.8 && wL.z > -15.8 && wL.z < -9.2;
+    if ((big || small) && wL.y < 3.58) { vec3 nL = (vec4(normal, 0.0) * viewMatrix).xyz; float g = 0.0; bool east = wL.x > 58.17, back = wL.z < -5.2; vec3 L[9]; ${LAMPS.map(([x, z, y], i) => `L[${i}] = vec3(${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)});`).join(' ')}
+      for (int i = 0; i < 9; i++) { if (small != (i == 8) || (big && ((i > 3) != east || (east && (i < 6) != back)))) continue; vec3 d = L[i] - wL; float q = dot(d, d), k = inversesqrt(q); g += max(0.0, dot(nL, d) * k * 0.8 + 0.2) * smoothstep(-0.1, 0.35, d.y * k) / (0.7 + q * 0.34); }
+      reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 0.75 + diffuseColor.rgb * vec3(5.4, 4.5, 3.3) * g; }
+    else if (wL.x < 21.0 && wL.y < 7.2) reflectedLight.indirectDiffuse *= vec3(2.0, 1.88, 1.7); }`); }; // (the houses: what comes in at doors, windows and roof goes round the room)
+  m.customProgramCacheKey = () => was + '_lamps'; return m; };
 
 let kept;
 export function materials() {
   if (kept) return kept;
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.92, ...o }), file = (u) => { const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.92, ...o }), fileUV = (u) => { const t = new THREE.TextureLoader().load(u); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }, file = (u) => { const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const wall = (name, tile, color, key, soot, relief = 1.2) => photoDetail(paint(std({ map: photo(name).map, color }), key, SCARS(soot)), name, { scale: 1 / tile, amount: 0, relief });
-  const wood = planksOf(), dark = planksOf([58, 50, 42]);
+  const wood = planksOf(), dark = wood;
   const M = kept = {
     house_a: wall('damaged_plaster', 3.4, 0xf2e6d4, 'scar_a', 0), house_b: wall('cracked_concrete_wall', 3, 0xe6d3c2, 'scar_b', -0.05), stone: wall('broken_wall', 2.6, 0xd8d0c2, 'scar_s', 0.02),
-    inner: paint(wall('cracked_concrete_wall', 2.4, 0xd2c6bc, 'scar_i', 0.02, 0.8), 'pale', 'c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.92), 0.6);'),
+    inner: lampLit(paint(wall('cracked_concrete_wall', 2.4, 0xd2c6bc, 'scar_i', 0.02, 0.8), 'pale', 'c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.92), 0.6);')),
+    nave: lampLit(wall('broken_wall', 2.6, 0xe6dfd2, 'scar_n', -0.08)),
     dressed: wear(std({ color: 0xa3967f }), { stone: true, run: 0.7 }),
     concrete: wear(std({ color: 0x938a78 }), { stone: true, run: 0.85 }),
     bunker: paint(wear(std({ color: 0x7e8074 }), { stone: true, run: 0.8 }), 'boards', 'if (an.y < 0.7) { float b = wP.y / 0.2, f = fract(b); c *= 0.9 + 0.2 * wh(vec2(floor(b), floor(u / 2.4 + 0.37 * floor(b)))); c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.07, min(f, 1.0 - f))); }'), // the marks of its shuttering
-    bunker_in: paint(wear(std({ color: 0x9a9c8c }), { stone: true, run: 0.45 }), 'dado', 'if (an.y < 0.7) { float e = wP.y - 1.25 + (wn(q * 9.0) - 0.5) * 0.02; c = mix(mix(c, dot(c, vec3(0.33)) * vec3(0.62, 0.78, 0.6), 0.75 * smoothstep(0.25, 0.4, wn(q * 2.3) + 0.12)), c, step(0.0, e)); c *= 1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.028, abs(e))); }'), // green oil paint to the height of a chest
-    timber: paint(std({ map: wood }), 'timber', 'c *= 0.6 + 0.7 * wn(q * 1.1 + 7.0); c = mix(c, vec3(0.08, 0.065, 0.045), (1.0 - smoothstep(0.0, 0.6, wP.y)) * 0.6 * wn(q * 3.0));'),
-    beam: std({ map: dark, color: 0xcfc4b4 }), charred: std({ map: dark, color: 0x8a7f74 }),
+    bunker_in: lampLit(paint(wear(std({ color: 0xa9a797 }), { stone: true, run: 0.45 }), 'dado', 'if (an.y < 0.7) { float e = wP.y - 1.25 + (wn(q * 9.0) - 0.5) * 0.006; c = mix(mix(c, dot(c, vec3(0.33)) * vec3(0.5, 0.54, 0.46), 0.8 * smoothstep(0.2, 0.36, wn(q * 2.3) + 0.16)), c, step(0.0, e)); c *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.018, abs(e))); }')), // oil paint to the height of a chest
+    timber: paint(std({ map: wood, color: 0xd0c7b8 }), 'timber', 'c *= 0.6 + 0.7 * wn(q * 1.1 + 7.0); c = mix(c, vec3(0.08, 0.065, 0.045), (1.0 - smoothstep(0.0, 0.6, wP.y)) * 0.6 * wn(q * 3.0));'), ceiling: lampLit(paint(std({ map: wood, color: 0xe2d6c4 }), 'ceil', 'c *= 0.65 + 0.6 * wn(q * 1.1 + 7.0);')),
+    beam: std({ map: dark, color: 0x857a6c }), charred: std({ map: dark, color: 0x544c45 }),
     roof_tile: paint(std({ map: tiles(), side: THREE.DoubleSide }), 'roof', 'c *= 0.55 + 0.75 * wn(q * 0.5 + 11.0); c = mix(c, vec3(0.12, 0.13, 0.07), smoothstep(0.55, 0.8, wn(q * 0.9 + 50.0)) * 0.6);'),
-    floor_tile: paint(std({ map: photo('dirty_tiles').map, color: 0xb8a898 }), 'floor', 'c = mix(c * (0.6 + 0.6 * wn(q * 0.8)), vec3(0.12, 0.105, 0.085), smoothstep(0.35, 0.85, wn(q * 1.4 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.8);'), // dust and plaster over it
-    floor_wood: paint(std({ map: planksOf([84, 66, 48]) }), 'floorw', 'c = mix(c * (0.6 + 0.6 * wn(q * 0.8)), vec3(0.105, 0.092, 0.075), smoothstep(0.35, 0.9, wn(q * 1.2 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.75);'),
-    floor_stone: paint(std({ map: photo('concrete_floor_damaged_01').map, color: 0xd6dade }), 'floors', 'c = mix(c * 1.5 * (0.6 + 0.6 * wn(q * 0.6)), vec3(0.12, 0.108, 0.09), smoothstep(0.45, 0.95, wn(q * 1.1 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.7);'),
+    floor_tile: lampLit(paint(std({ map: photo('concrete_floor_damaged_01').map, color: 0xffffff }), 'floor', 'vec2 tq = wP.xz / 0.2, ti = floor(tq), tf = abs(fract(tq) - 0.5); float th = wh(ti), gone = step(0.86, wh(ti + 31.0) * 0.55 + 0.6 * wn(ti * 0.23)); c = vec3(dot(c, vec3(0.3, 0.59, 0.11))) * mix(vec3(2.0, 1.72, 1.45), vec3(1.15, 0.72, 0.56), step(0.5, fract((ti.x + ti.y) * 0.5))) * (0.72 + 0.4 * th); c *= 1.0 - 0.6 * smoothstep(0.465, 0.49, max(tf.x, tf.y)); c = mix(c, vec3(0.13, 0.12, 0.105) * (0.6 + 0.8 * wn(q * 9.0)), gone); c = mix(c * (0.6 + 0.6 * wn(q * 0.8)), vec3(0.12, 0.105, 0.085), smoothstep(0.35, 0.85, wn(q * 1.4 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.8);')), // dust and plaster over it
+    floor_wood: lampLit(paint(std({ map: wood, color: 0xb59f88 }), 'floorw', 'c = mix(c * (0.6 + 0.6 * wn(q * 0.8)), vec3(0.105, 0.092, 0.075), smoothstep(0.35, 0.9, wn(q * 1.2 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.75);')),
+    floor_stone: lampLit(paint(std({ map: photo('concrete_floor_damaged_01').map, color: 0xd6dade }), 'floors', 'c = vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 1.0, 0.88); vec2 sq = wP.xz / vec2(1.2, 0.8); sq.x += 0.5 * mod(floor(sq.y), 2.0); vec2 se = (0.5 - abs(fract(sq) - 0.5)) * vec2(1.2, 0.8); c *= (0.82 + 0.3 * wh(floor(sq))) * (1.0 - 0.6 * (1.0 - smoothstep(0.006, 0.016, min(se.x, se.y)))); c = mix(c * 1.5 * (0.6 + 0.6 * wn(q * 0.6)), vec3(0.12, 0.108, 0.09), smoothstep(0.45, 0.95, wn(q * 1.1 + 3.0) * 0.7 + 0.3 * wn(q * 6.0)) * 0.7);')),
     sheet: photoDetail(wear(std({ map: file('/models/district/worn_corrugated_iron.webp'), color: 0x9fa596, side: THREE.DoubleSide }), { rust: 0.6, run: 0.8 }), 'rusty_corrugated_iron', { scale: 0.4, amount: 0.25, tint: 0.2, relief: 0.9 }),
     steel: wear(std({ color: 0x4d5250 }), { rust: 0.75, run: 0.5 }), door_iron: wear(std({ color: 0x4a5445 }), { rust: 0.45, run: 0.8, plates: [0.9, 1.1] }),
     paper: paper(), wire: std({ color: 0x4a3c32, roughness: 0.8 }), dark: std({ color: 0x0e0d0b, roughness: 1, side: THREE.DoubleSide }), old_window: std({ color: 0x0f1010, roughness: 0.55 }), lamp: new THREE.MeshBasicMaterial({ color: 0xffe2ab }),
     red_iron: wear(std({ color: 0x8e2a1e }), { rust: 0.35, run: 0.4 }), earth: std({ map: photo('brown_mud_rocks_01').map, color: 0xa89a80 }),
   };
+  // furniture: old boards, painted iron, striped ticking gone grey, tin and glass
+  Object.assign(M, { f_wood: lampLit(paint(std({ map: fileUV('/models/props/crate_wood.webp'), color: 0xa08b74, vertexColors: true }), 'fw', 'c *= 0.75 + 0.4 * wn(wP.xz * 3.0 + wP.y * 2.0);')), f_iron: lampLit(wear(std({ color: 0x6d7168, vertexColors: true }), { rust: 0.42, run: 0.5 })),
+    window_pane: new THREE.MeshStandardMaterial({ color: 0x6e746f, transparent: true, opacity: 0.5, roughness: 0.25, depthWrite: false, side: THREE.DoubleSide }),
+    f_cloth: lampLit(photoDetail(paint(std({ color: 0x8f897a, vertexColors: true }), 'fc', 'c *= 0.55 + 0.7 * wn(q * 2.6); c = mix(c, vec3(0.13, 0.1, 0.07), smoothstep(0.55, 0.8, wn(q * 1.7 + 5.0)) * 0.7);'), 'cotton_jersey', { scale: 2.2, amount: 0.5, tint: 0, relief: 0.7 })), f_tin: lampLit(wear(std({ color: 0x7c7f7c, vertexColors: true }), { rust: 0.3, run: 0.3 })) });
   for (const [k, m] of Object.entries(M)) m.name = k;
-  for (const k of ['house_a', 'house_b', 'stone', 'concrete', 'bunker', 'sheet', 'bunker_in', 'inner']) M[k].shadowSide = THREE.DoubleSide;
+  for (const k of ['house_a', 'house_b', 'stone', 'concrete', 'bunker', 'sheet', 'bunker_in', 'inner', 'nave']) M[k].shadowSide = THREE.DoubleSide;
   return M;
 }
 
@@ -84,7 +98,7 @@ export function flat(P, mat, pts, tile = 3, at, uvOf) { // a convex polygon, see
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pts.flatMap(() => [n.x, n.y, n.z]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap((p) => uv(p).map((v) => v / tile)), 2));
   for (let k = 1; k < pts.length - 1; k++) idx.push(0, k, k + 1); g.setIndex(idx); P.put(mat, g, (at || pts[0])[0], (at || pts[0])[2]);
 }
-const TILE = { house_a: 3.4, house_b: 3, stone: 2.6, inner: 2.4, timber: 1, beam: 1, charred: 1, roof_tile: 2, sheet: 2.4, floor_tile: 2, floor_wood: 1, floor_stone: 3, earth: 2.4 };
+const TILE = { house_a: 3.4, house_b: 3, stone: 2.6, nave: 2.6, inner: 2.4, timber: 1, beam: 1, charred: 1, roof_tile: 2, sheet: 2.4, floor_tile: 2, floor_wood: 1, floor_stone: 3, earth: 2.4 };
 const box = (P, mat, ...b) => P.box(mat, ...b, TILE[mat] || 2.5);
 const upright = (P, mat, x0, y0, z0, x1, y1, z1) => { // boards that stand (the picture's boards run along v)
   P.box(mat, x0, y0, z0, x1, y1, z1, 1); };
@@ -114,14 +128,16 @@ function openings(P, h, { shutters = true, trim = 'beam' } = {}) {
   for (const [s, p, w] of h.windows) { const put = side(P, h, s), b = p + w;
     put('dressed', p - 0.1, 0.98, b + 0.1, 1.06, -0.38, 0.09); put(trim, p - 0.14, 2.2, b + 0.14, 2.36, -0.37, 0.03, lying);
     for (const [q, r, y, Y] of [[p, p + 0.06, 1.06, 2.2], [b - 0.06, b, 1.06, 2.2], [p, b, 2.14, 2.2], [p, b, 1.06, 1.11]]) put('beam', q, y, r, Y, -0.22, -0.15);
-    if (rnd() < 0.6) put('beam', (p + b) / 2 - 0.02, 1.1, (p + b) / 2 + 0.02, range(1.5, 2.15), -0.2, -0.17);
+    put('beam', (p + b) / 2 - 0.03, 1.1, (p + b) / 2 + 0.03, rnd() < 0.75 ? 2.15 : range(1.4, 1.9), -0.215, -0.16); // what is left of the sashes, and of the glass in them
+    for (let i = 0; i < 4; i++) { const q = p + 0.06 + (b - p - 0.12) * i / 4, r = p + 0.06 + (b - p - 0.12) * (i + 1) / 4, kept = rnd(), Y = 1.62; if (i % 2) put('beam', q - 0.012, 1.1, q + 0.012, kept < 0.7 ? 2.14 : Y, -0.2, -0.175); if (kept < 0.75) put('beam', q, Y - 0.015, r, Y + 0.015, -0.2, -0.175);
+      for (const [lo, hi] of [[1.11, Y - 0.015], [Y + 0.015, 2.14]]) { const g = rnd(); if (g < 0.16) put('window_pane', q + 0.01, lo, r - 0.01, hi, -0.19, -0.186); else if (g < 0.6) for (let k = 0; k < 2; k++) { const u = rnd() < 0.5 ? q + 0.01 : r - 0.01 - 0.12 * rnd(), v = rnd() < 0.5; const a0 = range(0.05, 0.16), c0 = range(0.06, 0.2); put('window_pane', u, v ? lo : hi - c0, u + a0, v ? lo + c0 : hi, -0.19, -0.186); } } }
     if (shutters) for (const l of [p - w / 2 - 0.03, b + 0.03]) if (rnd() < 0.75) { put('timber', l, 1.02, l + w / 2, 2.22, 0.01, 0.05, upright); for (const y of [1.2, 1.95]) put('beam', l + 0.04, y, l + w / 2 - 0.04, y + 0.08, 0.05, 0.07, lying); } }
 }
 // tiles in courses over rafters and laths; whole courses and large holes are gone. wreck: how much of it
 function roof(P, h, wall, wreck) {
   const [x0, z0, x1, z1] = h.box, alongX = ridgeAlongX(...h.box), y0 = h.h + 0.3, H = roofRise(...h.box), half = (alongX ? z1 - z0 : x1 - x0) / 2, a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, mid = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
   const at = (a, d, y) => (alongX ? [a, y, mid + d] : [mid + d, y, a]), over = 0.32, slope = Math.hypot(half, H), n = Math.round((slope + over) / 0.36), id = x0 * 3.1 + z0;
-  const hits = Array.from({ length: Math.round(wreck * 6) }, () => [range(a0, a1), range(0.15, 1), rnd() < 0.5 ? -1 : 1, range(0.9, 2.3)]);
+  const hits = h.hits = Array.from({ length: Math.round(wreck * 6) }, () => [range(a0, a1), range(0.15, 1), rnd() < 0.5 ? -1 : 1, range(0.9, 2.3)]);
   const lump = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233 + id) * 43758.5453; return s - Math.floor(s); };
   const gone = (a, k, s) => { const t = (k + 0.5) / n * slope; return hits.some(([A, q, S, r]) => S === s && Math.hypot(A - a, q * slope - t) < r * (0.8 + 0.4 * lump(Math.floor(a * 2), k))) || lump(Math.floor(a * 1.6), k * 3.7) < 0.03 + wreck * 0.06; };
   for (const s of [-1, 1]) {
@@ -135,8 +151,9 @@ function roof(P, h, wall, wreck) {
   }
   P.beam('charred', at(a0, 0, y0 + H - 0.05), at(a1, 0, y0 + H - 0.05), 0.12, 0.2);
   for (const [a, d] of [[a0, -1], [a1, 1]]) { const tri = (q) => [at(q, -half, y0), at(q, half, y0), at(q, 0, y0 + H)], A = tri(a), B = tri(a - d * 0.3), turn = (d > 0) === !alongX; // the gable's wall
-    flat(P, wall, turn ? [A[1], A[0], A[2]] : A, TILE[wall]); flat(P, wall, turn ? B : [B[1], B[0], B[2]], TILE[wall]);
-    if (H > 2.6) { const w = 0.45, y = y0 + 0.5, o = d * 0.012, win = [at(a + o, -w, y), at(a + o, w, y), at(a + o, w, y + 1), at(a + o, -w, y + 1)]; flat(P, 'dark', turn ? [win[1], win[0], win[3], win[2]] : win); P.beam('beam', at(a + o * 2, -w - 0.06, y), at(a + o * 2, w + 0.06, y), 0.08); P.beam('beam', at(a + o * 2, -w - 0.06, y + 1), at(a + o * 2, w + 0.06, y + 1), 0.1); P.beam('beam', at(a + o * 2, 0, y), at(a + o * 2, 0, y + 1), 0.05); } }
+    flat(P, wall, turn ? A : [A[1], A[0], A[2]], TILE[wall]); flat(P, wall, turn ? [B[1], B[0], B[2]] : B, TILE[wall]); // (the outer one looked inwards: one saw the inner, in its shade, a hand deeper than the wall below)
+    if (H > 2.6) { const w = 0.45, y = y0 + 0.5, o = d * 0.012, win = [at(a + o, -w, y), at(a + o, w, y), at(a + o, w, y + 1), at(a + o, -w, y + 1)]; flat(P, 'dark', turn ? win : [win[1], win[0], win[3], win[2]]); P.beam('beam', at(a + o * 2, -w - 0.06, y), at(a + o * 2, w + 0.06, y), 0.08); P.beam('beam', at(a + o * 2, -w - 0.06, y + 1), at(a + o * 2, w + 0.06, y + 1), 0.1); P.beam('beam', at(a + o * 2, 0, y), at(a + o * 2, 0, y + 1), 0.05); } }
+  for (const a of [a0 - 0.06, a1 + 0.06]) for (const q of [-1, 1]) P.beam('beam', at(a, q * (half + 0.28), y0 - 0.28 * H / half + 0.06), at(a, 0, y0 + H + 0.06), 0.09, 0.24); // boards along the gable's edge: no tile ends in the air
   // chimney
   if (h.h < 5) { const a = a0 + (a1 - a0) * range(0.25, 0.75), d = half * 0.3, c = at(a, d, 0), top = y0 + H + range(0.2, 0.9); box(P, 'house_a', c[0] - 0.3, y0 + H * 0.5, c[2] - 0.3, c[0] + 0.3, top, c[2] + 0.3); if (rnd() < 0.6) box(P, 'dressed', c[0] - 0.36, top, c[2] - 0.36, c[0] + 0.36, top + 0.1, c[2] + 0.36); }
 }
@@ -147,14 +164,17 @@ function crest(P, h, mat) { // where a roof is gone the walls end in broken maso
 }
 function village(P) {
   for (const h of HOUSES) { if (!/^house/.test(h.type)) continue; const [x0, z0, x1, z1] = h.box, church = h.h > 5, mat = church ? 'stone' : h.type;
-    walls(P, h, mat, church ? 'stone' : 'inner'); openings(P, h, { shutters: !church, trim: church ? 'dressed' : 'beam' });
+    walls(P, h, mat, church ? 'nave' : 'inner'); openings(P, h, { shutters: !church, trim: church ? 'dressed' : 'beam' });
     P.box(church ? 'floor_stone' : h.type === 'house_a' ? 'floor_tile' : 'floor_wood', x0 + 0.2, -0.05, z0 + 0.2, x1 - 0.2, 0.012, z1 - 0.2, church ? 3 : h.type === 'house_a' ? 2 : 1);
     for (const s of 'nswe') { const put = side(P, h, s), a = 'ns'.includes(s) ? x0 : z0, b = 'ns'.includes(s) ? x1 : z1, d = h.doors.filter((q) => q[0] === s).map((q) => [q[2] < 2.9 ? Math.round(q[1]) - 0.5 : q[1], q[2] < 2.9 ? 2 : q[2]]).sort((p, q) => p[0] - q[0]); let from = a - 0.05; // a plinth of stone, open at the doors
       for (const [p, w] of [...d, [b + 0.05, 0]]) { if (p - from > 0.1) put('stone', from, 0, p, 0.38, 0.005, 0.055); from = p + w; }
       if (h.roof) put(mat, a, h.h, b, h.h + 0.3, 0, -0.01); if (!church) for (const c of [a, b - 0.28]) for (let y = 0.4, k = 0; y < h.h - 0.2; y += 0.34, k++) put('dressed', c, y, c + (k % 2 ? 0.28 : 0.2), y + 0.31, 0.004, 0.028); }
-    if (h.roof) { const alongX = !ridgeAlongX(...h.box); lying(P, 'timber', x0, h.h - 0.002, z0, x1, h.h + 0.02, z1, alongX); // the ceiling: boards on joists
+    if (h.roof) { const alongX = !ridgeAlongX(...h.box); 
       const [a, b] = alongX ? [z0, z1] : [x0, x1]; for (let p = a + 0.8; p < b - 0.5; p += 1.25) if (alongX) lying(P, 'charred', x0 + 0.3, h.h - 0.17, p, x1 - 0.3, h.h, p + 0.12, true); else lying(P, 'charred', p, h.h - 0.17, z0 + 0.3, p + 0.12, h.h, z1 - 0.3, false);
-      roof(P, h, mat, church ? 1 : range(0.25, 0.9)); } else crest(P, h, mat); }
+      roof(P, h, mat, church ? 1 : range(0.25, 0.9));
+      const half = (alongX ? x1 - x0 : z1 - z0) / 2, mid = alongX ? (x0 + x1) / 2 : (z0 + z1) / 2, holes = h.hits.map(([a, q, s, r]) => (alongX ? [mid + s * half * (1 - q), a, r] : [a, mid + s * half * (1 - q), r])); // the ceiling: boards on joists, gone under the holes of the roof
+      const [l0, l1, w0, w1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1]; for (let w = w0; w < w1 - 0.01; w += 0.3) { let from = null; for (let l = l0; l <= l1 + 0.24; l += 0.25) { const X = alongX ? l : w + 0.15, Z = alongX ? w + 0.15 : l, out = l > l1 - 0.01 || (Math.min(l - l0, l1 - l, w - w0, w1 - w - 0.3) > 0.5 && holes.some(([a, b, r]) => Math.hypot(a - X, b - Z) < r * (0.72 + 0.5 * rnd())));
+        if (!out && from === null) from = l; if (out && from !== null) { if (alongX) lying(P, 'ceiling', from, h.h - 0.002, w, Math.min(l, x1), h.h + 0.02, w + 0.295, true); else lying(P, 'ceiling', w, h.h - 0.002, from, w + 0.295, h.h + 0.02, Math.min(l, z1), false); from = null; } } } } else crest(P, h, mat); }
   for (const b of MAP_BOXES) if (b[6] === 'house_a' && b[0] < -42) { // the farm's wall in the field
     box(P, 'stone', ...b.slice(0, 6)); let y = b[4]; for (let x = b[0]; x < b[3] - 0.05;) { const q = Math.min(b[3], x + range(0.3, 0.8)); y = Math.max(b[4], Math.min(b[4] + 0.6, y + range(-0.3, 0.32))); if (y > b[4] + 0.05) box(P, 'stone', x, b[4], b[2], q, y, b[5]); x = q; } }
 }
@@ -276,11 +296,19 @@ export function beyond(root, earth, N) {
   const scrub = []; for (let k = 0; k < 95; k++) { const [x, z, nx, nz] = way[Math.floor(rnd() * way.length)], d = range(1.4, 7); scrub.push([x + nx * d + nz * range(-1, 1), 5.95 + d * 0.05, z + nz * d + nx * range(-1, 1), range(0.7, 1.25)]); } const twigs = bushes(root, N, scrub);
   const hill = (R, H, color, s) => { const q = [], ix = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.2832, h = H * (0.5 + 0.4 * n2(Math.cos(a) * 5 + s + 9, Math.sin(a) * 5 + 9) + 0.14 * n2(Math.cos(a) * 19 + 30, Math.sin(a) * 19 + 30)); q.push(Math.cos(a) * R, -2, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R); if (i) { const b = i * 2; ix.push(b - 2, b, b - 1, b - 1, b, b + 1); } } const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); e.setIndex(ix); const m = new THREE.Mesh(e, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide })); m.name = 'hills'; group.add(m); };
   hill(400, 30, 0x97958e, 1); hill(330, 20, 0x84827a, 5);
-  // smoke of fires far behind the front, leaning with the wind
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const x = c.getContext('2d'); for (let k = 0; k < 420; k++) { const t = (k / 420) ** 1.15, y = 505 - 500 * t, w = 9 + 74 * t, X = 42 + 128 * t ** 1.5 + range(-1, 1) * w * 0.62, r = w * range(0.3, 0.62), v = 26 + 62 * t + range(-9, 16), a = 0.34 * (1 - t) ** 0.8 * Math.min(1, t * 14), g2 = x.createRadialGradient(X, y, 0, X, y, r); g2.addColorStop(0, `rgba(${v | 0},${v * 0.98 | 0},${v * 0.95 | 0},${a})`); g2.addColorStop(1, `rgba(${v | 0},${v | 0},${v | 0},0)`); x.fillStyle = g2; x.fillRect(X - r, y - r, 2 * r, 2 * r); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const smoke = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }); smoke.name = 'far_smoke';
-  for (const [X, Z, s] of [[290, -150, 1], [240, 170, 0.75], [120, -300, 0.9], [-250, -190, 0.8], [-160, 290, 0.65]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(75 * s, 150 * s).translate(0, 72 * s, 0), smoke); m.name = 'far_smoke'; m.position.set(X, 0, Z); m.rotation.y = Math.atan2(-X, -Z); m.renderOrder = -1; group.add(m); }
+  // smoke: two houses and the church still burn under their roofs, a truck in the yard; and fires far behind the front
+  group.add(smoke([[-7.5, 3.6, 41, 1.5, 34, 0.92, 54, 15, 0.9], [-14, 9.6, -43, 1.3, 38, 0.8, 50, 17, 0.5], [4.5, 5, 16.5, 0.8, 22, 0.6, 34, 13, 0.35], [-33, 5, -13, 0.6, 16, 0.45, 26, 12, 0.2], [-50.6, 2.1, 9, 0.5, 17, 0.9, 30, 11, 0.5],
+    [250, 0, -130, 7, 120, 0.9, 34, 42, 0], [215, 0, 150, 5, 90, 0.8, 30, 38, 0], [110, 0, -270, 6, 110, 0.85, 32, 42, 0], [-230, 0, -175, 5, 95, 0.85, 30, 38, 0], [-150, 0, 270, 4, 80, 0.75, 26, 36, 0]]));
   return twigs;
+}
+
+// what stands in the rooms, from Blender
+export async function furnish(root) {
+  const { scene } = await new GLTFLoader().loadAsync('/models/deadfront/furniture.glb'), shape = {}, P = new Pieces(), m4 = new THREE.Matrix4(); scene.traverse((o) => { if (o.isMesh) shape[o.name] = o.geometry; });
+  FURNITURE.forEach(([kind, x, z, b], i) => { const t = { n: Math.PI, w: -Math.PI / 2, s: 0, e: Math.PI / 2 }[b], d = 0.03, down = kind === 'chair' && i % 3 === 0;
+    m4.makeRotationY(t + (kind === 'chair' ? 0.5 * Math.sin(i * 7) : 0)).setPosition(x + { w: d, e: -d }[b] || x, 0, 0); m4.setPosition(x + (b === 'w' ? d : b === 'e' ? -d : 0), down ? 0.24 : 0, z + (b === 'n' ? d : b === 's' ? -d : 0)); if (down) m4.multiply(new THREE.Matrix4().makeRotationZ(1.5)).multiply(new THREE.Matrix4().makeTranslation(0, -0.25, 0)); // some chairs have fallen over
+    for (const k of ['wood', 'iron', 'cloth', 'tin']) { const g = shape[`${kind}_${k}`]; if (g) P.put('f_' + k, g.clone().applyMatrix4(m4), x, z); } });
+  const g = new THREE.Group(); g.name = 'furniture'; root.add(g); P.add(g, materials());
 }
 
 export function buildBase(root) {

@@ -102,7 +102,7 @@ export function buildWorld(scene, renderer) {
     if(type==='cont_blue')mat.color.set(0x779ab7);
     if(type==='bin')mat.color.set(0x607665);
     if(type==='cont_green')mat.color.set(0x879587);
-    entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
+    if(type==='cont_red')ribs(painted(mat,0x5d2a23,{rust:.55,run:.9,plates:[2.4,1.2]}),.2,.4);else if(type==='pole')painted(mat,0x4b5150,{rust:.55,run:.7});else entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
     // the station's long side walls end exactly at street level: drawn 5 cm lower, or their tops blink through the asphalt
     const drawn = list.map((b) => (b[4] === 0 && b[1] < -1 && b[5] - b[2] > 10 ? Object.assign([...b], { 4: -0.05 }) : b));
     const mesh = new THREE.Mesh(boxGeometry(drawn, st.tile, st.perBox), mat);
@@ -119,6 +119,7 @@ export function buildWorld(scene, renderer) {
 // ---------------- small decor (no collision): stains, tyres, cones, pallets, fence ----------------
 import {district} from './district.js';
 import { entranceWear } from './metro_decay.js';
+import { painted, ribs } from './port_wear.js';
 import {lightMaterials} from './perf.js';
 import {unseen} from './unseen.js';
 import {addRealProps} from './props.js';

@@ -66,6 +66,26 @@ truck(-17, -13, 0); truck(15, 30, 1); at(-20, 29, 4, 1.2, 1.1, 'rubble'); at(8, 
 house(8, -52, 20, -38, 3.2, 'house_b', [['w', -46, 1.6, 2.3], ['s', 13, 1.6, 2.3]], [['n', 13, 1.8], ['e', -46, 1.8]]);
 at(2, -34, 4, 1.2, 1.1, 'rubble'); at(-32, -36, 1.2, 5, 1.1, 'rubble');
 
+// ---------- what people left in the rooms: [kind, x, z, back to the n(orth) w(est) s(outh) e(ast)]; x, z: the middle of its back, at the wall.
+// Clear of doors, windows, guards and the ways between them. Drawn by public/js/deadfront_build.js from furniture.glb (tools/blender/build_furniture.py)
+export const SIZES = { table: [1.5, 0.8, 0.8], chair: [0.46, 0.5, 0.9], bed: [1.96, 0.9, 0.62], stove: [0.62, 0.6, 0.95], cupboard: [1.16, 0.5, 1.99], shelf: [1.2, 0.34, 1.8], dresser: [1.16, 0.5, 0.95], locker: [1.05, 0.5, 1.85], bunk: [2, 0.9, 1.7], radio: [1.24, 0.6, 1.66], desk: [1.6, 0.8, 0.9], filing: [0.5, 0.64, 1.35] };
+export const FURNITURE = [
+  ['bed', -38, -19.6, 'n'], ['cupboard', -35.4, -19.6, 'n'], ['stove', -30, -19.6, 'n'], ['table', -39.6, -10.4, 'w'], ['chair', -38.2, -10.1, 'e'], ['shelf', -29.4, -10.2, 'e'],
+  ['bed', -38, 18.6, 's'], ['dresser', -35.2, 18.6, 's'], ['stove', -28.9, 18.6, 's'], ['table', -39.6, 15.6, 'w'], ['chair', -38.3, 15.3, 'e'], ['cupboard', -39.6, 9.4, 'w'],
+  ['bed', -22.6, 21.6, 'w'], ['cupboard', -22.6, 18.8, 'w'], ['table', -11.4, 19.6, 'e'], ['chair', -12.8, 19.9, 'w'], ['stove', -11.4, 23, 'e'], ['dresser', -12.6, 10.4, 'n'],
+  ['bunk', -3.6, 12, 'w'], ['bunk', -3.6, 14.6, 'w'], ['locker', -3.6, 17.4, 'w'], ['filing', 3.1, 20.6, 's'], ['radio', 9.6, 18.4, 'e'], ['desk', 9.6, 11.2, 'e'], ['chair', 8.2, 11.4, 'w'],
+  ['bed', -36.4, 45.6, 's'], ['bed', -27.9, 45.6, 's'], ['cupboard', -25, 45.6, 's'], ['stove', -24.9, 32.4, 'n'], ['dresser', -28, 32.4, 'n'], ['table', -37.6, 42.4, 'w'], ['chair', -36.3, 42.1, 'e'], ['shelf', -37.6, 34.6, 'w'],
+  ['bed', -11.6, 46.6, 's'], ['stove', 1, 46.6, 's'],
+  ['bed', 0, -20.6, 'n'], ['cupboard', 3, -20.6, 'n'], ['bed', 6, -20.6, 'n'], ['stove', 10.2, -20.6, 'n'], ['table', 10.6, -11.6, 'e'], ['chair', 9.2, -11.3, 'w'], ['shelf', -1.6, -11.2, 'w'],
+  ['cupboard', 9.5, -51.6, 'n'], ['bed', 16.9, -51.6, 'n'], ['stove', 19.2, -51.6, 'n'], ['table', 19.6, -40.6, 'e'], ['chair', 18.2, -40.9, 'w'], ['dresser', 8.4, -40.4, 'w'],
+  ['desk', 34.6, -11.2, 'e'], ['locker', 34.6, -14, 'e'], ['filing', 29.8, -15.6, 'n'],
+  ['locker', 58, -19.4, 'e'], ['locker', 58, -18.3, 'e'], ['radio', 58, -4, 'e'], ['desk', 58, -10.4, 'e'], ['bunk', 49.6, 9.6, 's'], ['bunk', 52.3, 9.6, 's'], ['bunk', 55, 9.6, 's'], ['filing', 48.6, -21.6, 'n'],
+  ['filing', 58.4, -20.6, 'w'], ['filing', 58.4, -20, 'w'], ['locker', 71.6, -20, 'e'], ['desk', 71.6, -8, 'e'], ['radio', 67.6, -21.6, 'n'], ['bed', 60.6, -5.5, 's'],
+  ['bunk', 71.6, 6.4, 'e'], ['bunk', 71.6, 3, 'e'], ['table', 60.4, -4.9, 'n'], ['chair', 60.6, -3.4, 's'], ['shelf', 61, 9.6, 's'],
+];
+for (const [kind, x, z, b] of FURNITURE) { const [w, d, h] = SIZES[kind], s = b === 'n' || b === 'w' ? 1 : -1, iron = /locker|bunk|radio|desk|filing|stove/.test(kind); if (kind === 'chair') continue; // (a chair one steps over)
+  if (b === 'n' || b === 's') at(x, z + s * d / 2, w, d, h, iron ? 'furn_iron' : 'furn_wood'); else at(x + s * d / 2, z, d, w, h, iron ? 'furn_iron' : 'furn_wood'); }
+
 // ---------- the sniper's stand at the edge of the village ----------
 for (const [x, z] of [[-42.2, 24.8], [-39.8, 24.8], [-42.2, 27.2], [-39.8, 27.2]]) at(x, z, 0.3, 0.3, 5.4, 'pole');
 at(-41, 26, 3, 3, 0.25, 'planks', 5.4); add(-42.5, 24.5, -42.35, 27.5, 0.75, 'planks', 5.65); add(-42.5, 24.5, -39.5, 24.65, 0.75, 'planks', 5.65); add(-42.5, 27.35, -39.5, 27.5, 0.75, 'planks', 5.65);

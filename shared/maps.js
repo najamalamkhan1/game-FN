@@ -17,7 +17,7 @@ export const FIRST_MAP = 'factory';
 export const isMap = (id) => typeof id === 'string' && Object.hasOwn(MAPS, id);
 
 // boxes that what is drawn does not fill: a shot meets what is drawn instead. sumOf: shots made from other boxes than today's are not used
-export const COARSE = (b) => /^(proxy|truck|mound|rubble|gable|wreck|barrier|bin|crate|shelf|fence|fallen|cont_|boundary|drum)/.test(b[6]);
+export const COARSE = (b) => /^(proxy|truck|mound|rubble|gable|wreck|barrier|bin|crate|shelf|fence|fallen|cont_|boundary|drum|furn)/.test(b[6]);
 export const sumOf = (boxes) => boxes.reduce((s, b) => { for (let i = 0; i < 6; i++) s = (s * 31 + Math.round(b[i] * 100)) | 0; return s; }, boxes.length);
 
 const loaded = new Map();
