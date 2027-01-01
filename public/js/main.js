@@ -788,7 +788,7 @@ function buildViewmodel() {
 
 // ---------------- input ----------------
 // ?nolock=1 lets the game run without pointer lock (for testing in embedded browsers)
-let NOLOCK = new URLSearchParams(location.search).has('nolock');
+let NOLOCK = new URLSearchParams(location.search).has('nolock') || navigator.webdriver === true; // (a browser driven by a test)
 // some embedded browsers (like an app's preview pane) never grant pointer lock: play without it there
 function noLockFallback() {
   if (NOLOCK) return;
@@ -798,8 +798,10 @@ function noLockFallback() {
 }
 function lockPointer() {
   if (!G.inGame) return;
-  if (NOLOCK) { $('pause').classList.add('hidden'); A.initAudio(); }
-  // always lock the mouse on a real click (even in test mode), so it never leaves the window
+  // Never in test mode: a hidden test browser that locks its mouse fences in the real one of whoever sits at the computer (on Windows), again with
+  // every test. Nor from a page nobody looks at.
+  if (NOLOCK) { $('pause').classList.add('hidden'); A.initAudio(); return; }
+  if (document.hidden || !document.hasFocus()) return showPause();
   if (document.pointerLockElement === canvas || lockPending) return; // one request at a time: a second one makes Chrome drop the lock
   lockPending = true;
   const done = () => { lockPending = false; };
