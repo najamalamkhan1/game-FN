@@ -13,7 +13,7 @@ vec3 eSky(vec3 r) { float a = atan(r.z, r.x) * 3.0, line = 0.06 + 0.13 * eh(vec2
 `;
 // gloss 0..1; dirt, chipped 0..1; junk 0..1: left standing for twenty years, the paint chalky, whole patches rusted through (with sharp edges); char: a { value } shared with a fire (0 as it was, 1 burnt black: tankfire.js); inside: what one sees of the back of the sheets
 export function enamel(color, { name = 'veh_coat', gloss = 0.8, dirt = 0.5, chipped = 0.35, metal = 0, map = null, normalMap = null, vertexColors = false, char = null, junk = 0, side = THREE.FrontSide } = {}) {
-  const m = new THREE.MeshLambertMaterial({ color, map, normalMap, vertexColors, side }), rust = photo('rust_coarse_01'); m.name = name || ''; const none = { value: 0 };
+  const m = new THREE.MeshLambertMaterial({ color, map, normalMap, vertexColors, side, shadowSide: THREE.BackSide }), rust = photo('rust_coarse_01'); m.name = name || ''; const none = { value: 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { chipMap: chips(), rustMap: { value: rust.map }, eK: { value: new THREE.Vector4(gloss, dirt, chipped, metal) }, eChar: char || none, eJunk: { value: junk } });
     sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/normalShadowBias/g, 'normalShadowBias + 0.06')); // (curved sheet threw a net of shadows on itself)
@@ -72,7 +72,10 @@ export function apart(g) {
   for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((x) => x.toFixed(3)).join(); if (!at.has(k)) { at.set(k, up.length); up.push(up.length); } id[i] = at.get(k); }
   for (let t = 0; t < I.length; t += 3) { const a = find(id[I[t]]); up[find(id[I[t + 1]])] = a; up[find(id[I[t + 2]])] = find(a); }
   const sets = new Map(); for (let t = 0; t < I.length; t += 3) { const r = find(id[I[t]]); if (!sets.has(r)) sets.set(r, []); sets.get(r).push(I[t], I[t + 1], I[t + 2]); }
-  const n = g.attributes.normal; return [...sets.values()].map((list) => { const q = new THREE.BufferGeometry(), P = new Float32Array(list.length * 3), N = new Float32Array(list.length * 3); list.forEach((i, k) => { P.set([p.getX(i), p.getY(i), p.getZ(i)], k * 3); N.set([n.getX(i), n.getY(i), n.getZ(i)], k * 3); }); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return q; });
+  const n = g.attributes.normal, both = []; // (the same window left and right is two panes)
+  for (const list of sets.values()) { const mid = list.reduce((a, i) => a + p.getX(i), 0) / list.length, half = [[], []]; let side = 0; for (let t = 0; t < list.length; t += 3) { if (Math.abs(n.getX(list[t])) > 0.6) side += 3; half[(p.getX(list[t]) + p.getX(list[t + 1]) + p.getX(list[t + 2])) / 3 < mid ? 0 : 1].push(list[t], list[t + 1], list[t + 2]); }
+    if (side > list.length * 0.8 && half[0].length && half[1].length && n.getX(half[0][0]) * n.getX(half[1][0]) < 0) both.push(...half); else both.push(list); }
+  return both.map((list) => { const q = new THREE.BufferGeometry(), P = new Float32Array(list.length * 3), N = new Float32Array(list.length * 3); list.forEach((i, k) => { P.set([p.getX(i), p.getY(i), p.getZ(i)], k * 3); N.set([n.getX(i), n.getY(i), n.getZ(i)], k * 3); }); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return q; });
 }
 // the dark under a vehicle, where no light gets in: without it a car in the shade seems to float
 let under; export function shade(to, [x0, , z0, x1, , z1], grow = 0.45) {
