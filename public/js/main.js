@@ -27,6 +27,9 @@ import { createMission, starsOf } from './mission.js';
 import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 import { intro, introAway } from './intro.js';
+import { Breakables } from './breakables.js';
+import { puddleScene } from './puddles.js';
+import { lightMaterials } from './perf.js';
 import { doLater, breathe, lobbyComes, lobbyStands, lobbyDone } from './later.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +79,7 @@ const playSays=(big,sub,off)=>{const b=$('btnPlay');b.disabled=!!off;$('playBig'
 // wait for every shader, one after the other (28 of the 48 seconds of loading); compileAsync has them built side by side.
 // One thing at a time on the card: the lobby's fighter, the sky's light, then everything a match needs together. Whatever
 // comes while the card still has a queue waits for all of it.
+let breaks=null; // glass, fire, water (breakables.js)
 let mapShown=false, share=0, mapLost=false;
 playSays('0%','Loading the map',true);
 const cast=[]; // the fighters and guns of wholeCast, while they are in the scene
@@ -85,6 +89,7 @@ let unlock; const playable=new Promise((r)=>{unlock=r;}); // Play unlocks once t
 const mapReady=(async()=>{
   const mark=(n)=>performance.mark(n),temp=cast;
   await lobbyStands();mark('lobby stands');await world.ready;mark('map in');
+  try{puddleScene(scene);breaks=new Breakables(scene,effects);if(scene.userData.panes)lightMaterials(scene.userData.panes);}catch(e){console.warn('glass and fire',e);} // (after world.ready: unseen.js leaves alone what comes later)
   try{ // whatever goes wrong from here on only costs a pause in the match
   await Promise.allSettled([arms,people,grenade]);mark('fighters in');applyLevel();
   const one=new THREE.Scene();one.environment=scene.environment;one.add(new THREE.Mesh(new THREE.PlaneGeometry(),new THREE.MeshStandardMaterial()));
@@ -227,7 +232,8 @@ setInterval(() => {
 
 // Another map is another page. The place in the party waits for it (server/parties.js; 4001: it is on its way).
 function changeMap(map, room) {
-  if (!goToMap(map, room)) return false;
+  try { sessionStorage.setItem('fl_hop', '1'); } catch { /* storage off */ } // no film on the way (intro.js)
+  if (!goToMap(map, room)) { try { sessionStorage.removeItem('fl_hop'); } catch { /* */ } return false; }
   ws.onclose = null; ws.close(4001); return true;
 }
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); // back to a page whose connection has ended
@@ -264,7 +270,7 @@ function onMsg(m) {
     case 'spawn': onSpawn(m); break;
     case 'shot': onShot(m); break;
     case 'hit': onHit(m); break;
-    case 'assist': showBanner('Assist', '50 points'); break;
+    case 'assist': showKill('Assist', '+50', 'assist'); break;
     case 'dmg': onDamaged(m); break;
     case 'hp': if (G.alive) G.hp = m.hp; break;
     case 'kill': onKillFeed(m); break;
@@ -282,7 +288,7 @@ function onMsg(m) {
     case 'matchEnd': onMatchEnd(m); break;
     case 'mission': case 'minds': if (G.inGame) mission.on(m); break;
     case 'missionEnd': mission.ended(m); stopPlaying(); if (m.missions) { missions = m.missions; if (m.proof) localStorage.setItem('fl_proof', m.proof); renderMissions(); } decide(m.won ? 'win' : 'loss', '', mission.why(m), () => showEnd(mission.results(m, myAccount))); break;
-    case 'matchStart': G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting' && !m.room.mission) toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
+    case 'matchStart': breaks?.reset(); G.room = m.room; G.matchEnded = false; showReady.last = null; outcomeOver(); updateRoomBadge(); $('matchEnd').classList.add('hidden'); G.score = null; if (m.room.state !== 'waiting' && !m.room.mission) toast(locked() ? 'The match has started' : 'The match has started, click to play', 4000); break;
     case 'ping': send({ t: 'pong', ts: m.ts }); break;
   }
 }
@@ -536,7 +542,7 @@ function onShot(m) {
       if (near < 2.6) { A.playWhiz(1 - near / 3.2, panFor(tmpV2.copy(o).addScaledVector(tmpV, t / len))); break; }
     }
   }
-  for (const e of m.e) if (e[3] !== 2) {
+  for (const e of m.e) if (!breaks?.shot(m.o, e) && e[3] !== 2) {
     const on = effects.impact(e, e[4], e[3]);
     if (on) { tmpV.set(e[0], e[1], e[2]); A.playImpact(on, tmpV.distanceTo(camera.position), panFor(tmpV)); }
   }
@@ -550,7 +556,7 @@ function onHit(m) {
   A.playHit(m.head);
   if (m.killed) {
     const info = G.rosterById.get(m.target);
-    showBanner(`${info ? info.name : 'Enemy'} is down`, m.head ? '125 points, headshot' : '100 points');
+    showKill(info ? info.name : 'Enemy', m.head ? 'Headshot +125' : 'Killed +100', m.head ? 'head' : '');
     A.playKill();
   }
 }
@@ -567,7 +573,7 @@ function onBoom(m) {
   const p = new THREE.Vector3(m.x, m.y, m.z);
   const d = p.distanceTo(camera.position);
   if (m.kind === 'frag') {
-    effects.explosion(m.x, m.y, m.z);
+    effects.explosion(m.x, m.y, m.z); breaks?.blast(m.x, m.y, m.z);
     A.playExplosion(d, panFor(p));
     if (d < 15) G.kick += (15 - d) * 0.01;
   } else A.playSmoke(d, panFor(p));
@@ -935,7 +941,7 @@ function frame(due) {
   if (!G.inGame) return; // the lobby has a picture of its own (menuShowcase.js): the card rests
   if (!mapShown) for (const o of cast) o.visible = false; // the party's leader started while this page was still loading
   effects.update(dt);
-  world.update(camera.position);
+  world.update(camera.position); breaks?.update(dt, camera.position);
   gunFx.update(dt);
   shadows.frame(G.inGame ? [...G.remotes.values()].map((r) => r.model) : []);
   const cut = world.unseen; cut && cut.hide(camera, renderer.shadowMap.needsUpdate);
@@ -1289,10 +1295,11 @@ function showReady(m) {
   say(); clearInterval(showReady.iv); showReady.iv = setInterval(() => { left--; say(); if (left <= 0 || !G.matchEnded) clearInterval(showReady.iv); }, 1000);
 }
 
-function showBanner(text, pts) {
-  const b = $('banner');
-  b.innerHTML = `${esc(text)}<span class="pts">${esc(pts || '')}</span>`;
-  clearTimeout(showBanner.t); showBanner.t = setTimeout(() => { b.innerHTML = ''; }, 1800);
+// whom you killed: their name, large, on the right. Several in a row stand under one another, the newest on top
+function showKill(name, what, kind) {
+  const el = document.createElement('div'), list = $('kills'); el.className = 'kill ' + kind;
+  el.innerHTML = `<b>${esc(name)}</b><span>${esc(what)}</span>`; el.style.setProperty('--fit', Math.min(1, 13 / Math.max(1, [...name].length)).toFixed(2));
+  list.prepend(el); while (list.children.length > 3) list.lastChild.remove(); setTimeout(() => el.remove(), 3200);
 }
 function toast(text, ms = 2500) {
   const el = $('toast'); el.textContent = text;
@@ -1682,7 +1689,7 @@ window.__vm = () => vm;
 window.__programs = () => renderer.info.programs; window.__scene = scene; // debugging aid (level checks)
 window.__hurt = hurt; // debugging aids (tools/mapv2/bench_match.mjs)
 window.__gun = chooseLoadout; window.__pistol = () => switchTo('pistol'); window.__hands = () => ({ weapon: G.weapon, skin: skinFor(G.primary), held: vmRoot.children.map((o) => o.visible), loose: vmScene.children.filter((o) => o !== vmRoot && [...fpsCache.values()].some((v) => v.holder === o)).length, ready: [...fpsCache].map(([k, v]) => k + (v.drawn ? '' : ' (not drawn)')) }); window.__shoot = tryFire;
-window.__effects = effects; // debugging aid (effects checks)
+window.__effects = effects; window.__breaks = () => breaks; // debugging aid (effects checks)
 connect();
 frame();
 

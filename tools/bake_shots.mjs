@@ -18,7 +18,7 @@ const r = await withDrawn(id, { plain: true, port: 39186 }, (p) => p.evaluate(as
     if (!near.has(k) || seen.has(t)) continue;
     const [a, b, c] = t, x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
     if (!near.get(k).some((q) => x0 < q[3] + M && x1 > q[0] - M && y0 < q[4] + M && y1 > q[1] + 0.02 && z0 < q[5] + M && z1 > q[2] - M)) continue;
-    seen.add(t); if (/weed|leaf|leaves|creeper|rubble/i.test(`${t.o.name} ${[].concat(t.o.material)[0].name}`)) continue;
+    seen.add(t); if (/weed|leaf|leaves|creeper|rubble|veh_pane|under_vehicles|veh_signs|flames|smoke|fire_glow|splinters|pane_cracks|ripples/i.test(`${t.o.name} ${[].concat(t.o.material)[0].name}`)) continue;
     all++; const i = corner(a), j = corner(b), l = corner(c); if (i === j || j === l || i === l) continue;
     const key = [i, j, l].sort((q, w) => q - w).join(); if (used.has(key)) continue; used.add(key); tris.push(i, j, l);
   }

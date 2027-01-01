@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wet } from './puddles.js';
 
 // Real photo surfaces (Poly Haven, CC0, public/models/mapv2/tex/) laid over the map's own materials in world space.
 // The models keep their own colour and baked light; the photo adds what code noise cannot: real grain, chips,
@@ -115,7 +116,7 @@ export const BUILDING_PHOTOS = [
 // The yard's ground: patches of real ground photos over the asphalt, where twenty years of neglect put them.
 // Loose gravel and broken-up concrete in patches, mud washed into low spots, and mud with dead leaves blown
 // against the walls (the yard is inside |x|,|z| < edge). Soft, broken borders; the asphalt's own cracks show through.
-export function groundLayers(mat, { edge = 45.7, patches = true, joints = true, foot = null } = {}) { // joints: the factory's paving, where it meets the asphalt; foot: { map, span }, a picture of the map: red near something standing, green rained on
+export function groundLayers(mat, { edge = 45.7, patches = true, joints = true, foot = null } = {}) { wet.push({ mat, edge, foot }); // joints: the factory's paving, where it meets the asphalt; foot: { map, span }, a picture of the map: red near something standing, green rained on
   const L = { gr: photo('gravel_concrete'), de: photo('concrete_debris'), mu: photo('brown_mud_rocks_01'), le: photo('dry_decay_leaves') };
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {

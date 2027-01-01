@@ -7,9 +7,10 @@ import { addDecay } from './decay.js';
 import { MAP_BOXES } from '/shared/map.js';
 import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
 import { lobbyStands } from './later.js';
-import { trailerFrame, wreckedCab, wreckedTanker } from './vehicles_v2.js';
+import { enamel, shade } from './enamel.js';
+import { cab, cars, hang, tanker, trailerFrame } from './vehicles_v2.js';
 
-const FILES = ['container', 'timber', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
+const FILES = ['container', 'timber', 'truck', 'car', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
   'cement_bag', 'plastic_crate_01', 'street_lamp_01'];
 
@@ -19,33 +20,31 @@ export async function addRealProps(scene) {
   const T = await loadProps(FILES);
   await lobbyStands();
   const root = new THREE.Group(); root.name = 'realProps'; scene.add(root);
-  const fit = fitter(T, root); let tanks = 0;
+  const fit = fitter(T, root); let tanks = 0; const fire = []; // fire: how far each tanker and its cab are burnt (breakables.js)
   placeBoxes(MAP_BOXES, T, fit, (b) => {
     const [x0, y0, z0, x1, y1, z1, type] = b, L = Math.max(x1 - x0, z1 - z0);
     if (type === 'crate') crate(b, fit);
     else if (type === 'truck_trailer') {
-      trailerFrame(T, root, (x0 + x1) / 2, z0, z1, z0 < 0);
-      if (z0 < 0) { wreckedTanker(root, (x0 + x1) / 2, z0, z1, tanks++); return; }
+      trailerFrame(T, root, (x0 + x1) / 2, z0, z1);
+      if (z0 < 0) { fire[tanks] = { value: 0 }; tanker(root, (x0 + x1) / 2, z0, z1, tanks, fire[tanks]); tanks++; return; }
       fit(L > 7 ? 'container40' : 'container', x0 + 0.04, 1.1, z0 + 0.02, x1 - 0.04, y1, z1 - 0.02, { tint: 0xe0a46a });
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
-      const t = z0 < 0 ? wreckedCab(T) : wreckedCab(T, false); if (!t) return; // v2: tanker cabs wrecked, the box truck's cab rusted
+      const t = z0 < 0 ? cab(T, tanks % 2 ? 'red' : 'blue', fire[tanks - 1]) : cab(T, 'white'); if (!t) return;
       const size = t.box.getSize(new THREE.Vector3()), s = (x1 - x0) / size.x;
       const o = t.scene.clone(true), holder = new THREE.Group();
       const c = t.box.getCenter(new THREE.Vector3());
       o.position.set(-c.x, -t.box.min.y, -t.box.max.z); // origin at the front bumper
       holder.add(o); holder.scale.set(s * 1.16, s, s); // the model's width is that of its front wheels: the cab itself was 28 cm narrower on each side than what stops one
       holder.rotation.y = front > 0 ? 0 : Math.PI;
-      holder.position.set((x0 + x1) / 2, -t.drop, front > 0 ? z1 : z0);
-      if (z0 >= 0) { holder.rotation.z = 0.03; holder.position.y += 0.03; } // flat tyres on one side: leaning over
+      holder.position.set((x0 + x1) / 2, -0.05, front > 0 ? z1 : z0); holder.rotation.order = 'YXZ'; holder.rotation.z = z0 < 0 ? -0.022 : 0.028; // flat tyres, one side lower
       root.add(holder);
     }
   });
   for (const [x, z, t] of FORKLIFTS) {
     const h = fit('forklift', x - 1.4, 0, z - 0.75, x + 1.4, 2.4, z + 0.75, { uniform: true, turn: t > 0 ? Math.PI : 0 });
     if (h) { h.scale.x *= 1.35; h.scale.y *= 1.12; } // as wide and high as a real one (1.3 by 2.1 m), and nearly as what stops one
-    if (h) { h.userData.wreckPaint = true; h.rotation.x = 0.035 * t; h.position.y -= 0.03; } // v2: abandoned, a tyre gone flat
   }
   for (const [x, z] of PALLET_STACKS) for (let j = 0; j < 3; j++) {
     const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: j * 0.08 + (j - 1) * 0.17 });
@@ -87,6 +86,9 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
+  for (const b of MAP_BOXES) if (/^(wreck|truck_)/.test(b[6])) shade(scene, b, b[6] === 'wreck' ? 0.3 : 0.5);
+  const lift = new Map(); root.traverse((o) => { if (o.isMesh && o.material.name === 'ForkLift_01') { const m = o.material; if (!lift.has(m)) lift.set(m, enamel(0xb55a3e, { name: 'veh_lift', map: m.map, normalMap: m.normalMap, gloss: 0.5, dirt: 0.8, chipped: 0.7, junk: 0.85 })); o.material = lift.get(m); } });
+  if (T.car) cars(root, T.car.scene, MAP_BOXES.filter((b) => b[6] === 'wreck')); scene.userData.panes = hang(root, scene);
   const spoil = addDecay(scene, T, root); finishProps(root); // v2: oil, cracks, broken concrete, fallen drums
   await spoil;
   return root;

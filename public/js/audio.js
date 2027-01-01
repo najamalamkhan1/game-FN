@@ -141,6 +141,28 @@ export function playImpact(surface, dist, pan) {
   if (surface === 'metal') { const f = 1900 + Math.random() * 1700; tone(o, { f0: f, f1: f * 0.86, dur: 0.16, type: 'triangle', vol: 0.3 }); noise(o, { dur: 0.03, freq: 4200, type: 'highpass', vol: 0.7 }); }
   else { noise(o, { dur: 0.05, freq: surface === 'wood' ? 900 : 1500, type: 'bandpass', q: 1.1, vol: 1 }); noise(o, { dur: 0.16, freq: 3200, type: 'highpass', attack: 0.01, vol: 0.13 }); }
 }
+// glass: a crack, or the whole pane coming down in splinters that ring on the ground
+let lastGlass = 0;
+export function playGlass(all, dist = 0) {
+  if (!ctx || dist > 60 || ctx.currentTime - lastGlass < 0.04) return; lastGlass = ctx.currentTime;
+  const o = out((all ? 0.75 : 0.4) / (1 + dist * 0.12)); noise(o, { dur: all ? 0.12 : 0.05, freq: 3600, type: 'highpass', attack: 0.0006, vol: 1 }); noise(o, { dur: all ? 0.35 : 0.1, freq: 6200, type: 'bandpass', q: 1.4, attack: 0.002, vol: 0.5 });
+  for (let i = 0, n = all ? 16 : 3; i < n; i++) { const f = 2400 + Math.random() * 5200; tone(o, { f0: f, f1: f * 0.985, dur: 0.05 + Math.random() * 0.16, type: 'sine', vol: 0.09 + Math.random() * 0.13, delay: all ? 0.02 + Math.random() ** 1.6 * 0.75 : Math.random() * 0.06 }); }
+}
+let lastSplash = 0;
+export function playSplash(dist = 0, big = 1) {
+  if (!ctx || dist > 45 || ctx.currentTime - lastSplash < 0.04) return; lastSplash = ctx.currentTime;
+  const o = out(0.5 * big / (1 + dist * 0.16)); noise(o, { dur: 0.09, freq: 900, type: 'bandpass', q: 0.8, attack: 0.001, vol: 1 }); noise(o, { dur: 0.3, freq: 2600, type: 'bandpass', q: 0.7, attack: 0.02, vol: 0.45 });
+  for (let i = 0; i < 4; i++) { const f = 500 + Math.random() * 700; tone(o, { f0: f, f1: f * 1.7, dur: 0.05, type: 'sine', vol: 0.16, delay: 0.08 + Math.random() * 0.25 }); } // drops falling back
+}
+// a big fire, as loud as 0..1, for as long as it is called with more than nought: its roar, and crackling over it
+let roar = null, nextCrack = 0;
+export function playFire(level) {
+  if (!ctx || (!roar && level < 0.01)) return;
+  if (!roar) { const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = noiseBuf; src.loop = true; src.playbackRate.value = 0.55; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0; src.connect(lp); lp.connect(g); g.connect(master); src.start(); roar = { src, g }; }
+  const t = ctx.currentTime; roar.g.gain.setTargetAtTime(level * 0.55, t, 0.15);
+  if (level > 0.05 && t > nextCrack) { nextCrack = t + 0.03 + Math.random() * 0.16; noise(out(level * 0.3 * (0.3 + Math.random())), { dur: 0.018 + Math.random() * 0.03, freq: 1400 + Math.random() * 3000, type: 'bandpass', q: 1.2, attack: 0.0006, vol: 1 }); }
+  if (level < 0.01 && roar.g.gain.value < 0.003) { roar.src.stop(); roar = null; }
+}
 // a bullet passing close by the head: a sharp crack and its hiss
 let lastWhiz = 0;
 export function playWhiz(near, pan) {

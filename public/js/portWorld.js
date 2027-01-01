@@ -1,5 +1,6 @@
 // How the Abandoned Port looks, for maps.js: sky, light, ground, sea and the props on the boxes of shared/port.js; the big things
 // (warehouse, wreck, crane, quay, what stands beyond the walls) are built by port_build.js.
+import { waterAt } from './puddles.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MAP_BOXES } from '/shared/port.js';
@@ -61,7 +62,7 @@ export function buildWorld(scene, renderer) {
 
   const root = new THREE.Group(); root.name = 'port'; scene.add(root);
   ground(root); buildPort(root); const small = scatter(root);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(460, 900).rotateX(-Math.PI / 2).translate(270, -1.7, 0), sea(scene.fog, sun)); water.name = 'sea'; scene.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(460, 900).rotateX(-Math.PI / 2).translate(270, -1.7, 0), sea(scene.fog, sun)); water.name = 'sea'; waterAt.sea = -1.7; scene.add(water);
   for (const s of [-1, 1]) { const map = T.fence(); map.repeat.set(26, 3); // the wire is as solid as its box: shots stop there as before
     const m = new THREE.Mesh(new THREE.PlaneGeometry(24.8, 2.9), new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, color: 0x8a7d70, roughness: 0.8 })); m.material.name = 'fence_wire'; m.rotation.y = -Math.PI / 2; m.position.set(40.1, 1.5, s * 34.6); root.add(m); }
 

@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { containerPaint } from './daylight.js';
-import { vehiclePaint } from './vehicles_v2.js';
 
 // solid containers are drawn as models; the thin walls of the open "hollow" containers stay boxes
 export const isSolidContainer = (b) => b[6].startsWith("cont_") && b[3] - b[0] >= 2 && b[5] - b[2] >= 2 && b[4] - b[1] >= 2;
@@ -154,7 +153,7 @@ function noYellow(root) {
 }
 
 // cell: metres; heavy models then go together per square of that size, instead of one by one
-export function finishProps(root, { cell = 0 } = {}) { lambertAll(root); noYellow(root); containerPaint(root); rustDrums(root); rotPallets(root); rustWrecks(root); vehiclePaint(root, SKY_FILL); instanceAll(root, cell); }
+export function finishProps(root, { cell = 0 } = {}) { lambertAll(root); noYellow(root); containerPaint(root); rustDrums(root); rotPallets(root); instanceAll(root, cell); }
 
 // Phase 8 (performance): the props' PBR materials (environment map, roughness, metalness) cost half the frame
 // rate, measured in the browser: 24 -> 51 fps at the factory front, 28 -> 55 in the train. They become Lambert,
@@ -232,52 +231,6 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
         done.set(key, m);
       }
       o.material = done.get(key);
-    });
-  });
-}
-
-// v2: a machine left for twenty years: the paint chalky and faded to a dirty mustard, rust eating the lower body,
-// the edges and anything that held water, rubber perished grey, grime streaked down from every ledge
-function rustWrecks(root) {
-  const done = new Map();
-  root.traverse((h) => {
-    if (!h.userData.wreckPaint) return;
-    h.traverse((o) => {
-      if (!o.isMesh || Array.isArray(o.material)) return;
-      if (!done.has(o.material)) {
-        const m = o.material.clone();
-        m.onBeforeCompile = (sh) => {
-          SKY_FILL(sh);
-          sh.uniforms.rustMap = { value: RUST_TEX() };
-          sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vWL;\nvarying vec3 vWN;\nvoid main() {\n  vWL = position; vWN = normal;');
-          sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D rustMap;
-varying vec3 vWL;
-varying vec3 vWN;
-float wh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
-float wf(vec2 p) { return 0.5 * wn(p) + 0.25 * wn(p * 2.1) + 0.125 * wn(p * 4.3) + 0.0625 * wn(p * 8.7); }
-void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
-  { vec3 n = normalize(vWN); vec3 an = abs(n);
-    vec2 p = (an.y > max(an.x, an.z) ? vWL.xz : an.x > an.z ? vWL.zy : vWL.xy) * 3.0;  // box-projected in the model's own space
-    vec3 c0 = diffuseColor.rgb; float l = dot(c0, vec3(0.3, 0.59, 0.11));
-    float sat = max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b));
-    vec3 c = mix(vec3(l), c0, 0.45) * vec3(0.8, 0.72, 0.58) * 0.78;                     // faded, chalky, yellowed
-    c = mix(c, c * vec3(0.75, 0.75, 0.78) + 0.04, (1.0 - smoothstep(0.05, 0.2, sat)) * 0.5); // black and grey parts gone dusty grey
-    float low = 1.0 - smoothstep(-0.2, 0.5, vWL.y / 1.5);
-    float rust = smoothstep(0.5, 0.68, wf(p) + low * 0.3 + (an.y > 0.7 ? 0.12 : 0.0));
-    rust = max(rust, 0.55 * smoothstep(0.55, 0.75, wn(p * 6.0 + 3.0)));              // pitting everywhere
-    vec3 rc = texture2D(rustMap, p * 0.35).rgb * vec3(0.92, 0.7, 0.5);
-    c = mix(c, rc, clamp(rust, 0.0, 1.0) * 0.9);
-    c *= 1.0 - 0.45 * smoothstep(0.55, 0.85, wn(vec2(p.x * 4.0, p.y * 0.4))) * (1.0 - an.y); // grime run down from ledges
-    c = mix(c, c * 0.5 + vec3(0.07, 0.065, 0.05), an.y > 0.7 ? 0.45 * wf(p * 2.0) : 0.0);    // dust and leaves on top
-    diffuseColor.rgb = c;
-  }`);
-        };
-        m.customProgramCacheKey = () => 'props_wreck_paint';
-        done.set(o.material, m);
-      }
-      o.material = done.get(o.material);
     });
   });
 }

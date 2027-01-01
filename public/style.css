@@ -150,7 +150,7 @@ kbd { display: inline-grid; place-items: center; min-width: 3.4rem; height: 3.4r
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #hud button, #hud input, #pause, #loadout, #death, #matchEnd { pointer-events: auto; }
-#timer, #roomBadge, #banner, #toast, #chatLog, #hpBox, #nadeBox, #ammoBox, #meter { text-shadow: 0 0.2rem 1rem rgba(10,14,17,.8), 0 0 0.2rem rgba(10,14,17,.95); }
+#timer, #roomBadge, #kills, #toast, #chatLog, #hpBox, #nadeBox, #ammoBox, #meter { text-shadow: 0 0.2rem 1rem rgba(10,14,17,.8), 0 0 0.2rem rgba(10,14,17,.95); }
 #crosshair { --gap: 6px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 120ms var(--ease); }
 #crosshair i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
 #crosshair .t, #crosshair .b { width: 2px; height: 9px; left: -1px; }
@@ -202,10 +202,13 @@ kbd { display: inline-grid; place-items: center; min-width: 3.4rem; height: 3.4r
 #roomBadge { position: absolute; left: 4rem; top: 28.6rem; font-size: max(11px, 1.8rem); font-weight: 600; } #roomBadge b { font-stretch: 112%; font-weight: 800; letter-spacing: .04em; }
 #meter { position: absolute; right: 4rem; bottom: 1.2rem; font-size: max(10px, 1.4rem); font-weight: 600; opacity: .55; }
 #killfeed { position: absolute; right: 4rem; top: 3rem; display: grid; gap: 0.5rem; justify-items: end; }
-.kf { display: flex; align-items: center; gap: 1.2rem; height: 3.6rem; padding: 0 1.3rem; background: rgba(10,14,17,.5); font-size: max(12px, 1.9rem); font-weight: 650; }
-.kf img { height: 1.8rem; } .kf small { font-size: max(11px, 1.7rem); color: var(--haze); }
+.kf { display: flex; align-items: center; gap: 1.4rem; height: 4.6rem; padding: 0 1.6rem; background: rgba(10,14,17,.5); font-size: max(13px, 2.6rem); font-weight: 700; }
+.kf img { height: 2.3rem; } .kf small { font-size: max(12px, 2.1rem); color: var(--haze); }
 .kf.me { background: var(--paint); color: var(--ink); } .kf.me img { filter: invert(1) brightness(.2); } .kf.me small { color: #525d64; } .kf.me .c-us { color: #0f6aa3; } .kf.me .c-them { color: #c22a1c; } .kf.me .c-f { color: var(--ink); }
-#banner { position: absolute; left: 0; right: 0; top: 66.4rem; text-align: center; font-size: 3.6rem; font-stretch: 115%; font-weight: 800; } #banner .pts { margin-left: 1.6rem; font-size: 2.6rem; font-stretch: 100%; font-weight: 700; color: var(--brass); }
+#kills { position: absolute; right: 4rem; top: 30rem; display: grid; gap: 1.8rem; justify-items: end; text-align: right; }
+.kill { padding: 1rem 4rem 1.1rem 12rem; margin-right: -4rem; background: linear-gradient(to left, rgba(10,14,17,.74), rgba(10,14,17,.5) 55%, transparent); animation: killIn 200ms var(--ease), killOut 300ms var(--ease) 2.9s forwards; } .kill b { display: block; max-width: 84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(7.6rem * max(.62, var(--fit))); line-height: 1.02; font-weight: 900; font-stretch: 112%; color: #fff; }
+.kill span { display: block; margin-top: .2rem; font-size: max(14px, 3.2rem); font-weight: 750; color: var(--them); } .kill.assist b { font-size: 4.6rem; } .kill.assist span { color: var(--brass); } .kill:not(:first-child) { opacity: .62; zoom: .72; }
+@keyframes killIn { from { opacity: 0; transform: translateX(5rem); } } @keyframes killOut { to { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .kill { animation: killOut 1ms linear 3.1s forwards; } }
 #toast { position: absolute; left: 50%; top: 12rem; transform: translateX(-50%); max-width: 100rem; text-align: center; font-size: max(13px, 2.2rem); font-weight: 650; }
 #chatLog { position: absolute; left: 4rem; bottom: 16rem; width: 56rem; display: grid; gap: 0.6rem; justify-items: start; font-size: max(12px, 2.1rem); } #chatLog div { background: rgba(10,14,17,.62); padding: 0.5rem 1.2rem; } #chatLog .sys { color: var(--haze); }
 #chatInput { position: absolute; left: 4rem; bottom: 10rem; width: 56rem; }
@@ -217,7 +220,7 @@ kbd { display: inline-grid; place-items: center; min-width: 3.4rem; height: 3.4r
 .ammo b { font-size: 5.8rem; font-weight: 800; font-stretch: 112%; line-height: 1; } .ammo span { margin-left: 1rem; font-size: 2.6rem; font-weight: 620; color: #c9d0d2; } .ammo.low b { color: var(--orange-2); } .ammo.empty b { color: var(--them); }
 #rounds { --n: 30; --gap: 0.4rem; position: relative; height: 0.9rem; margin-top: 0.8rem; background: rgba(10,14,17,.55); -webkit-mask: repeating-linear-gradient(270deg, #000 0 calc(100% / var(--n) - var(--gap)), transparent 0 calc(100% / var(--n))); mask: repeating-linear-gradient(270deg, #000 0 calc(100% / var(--n) - var(--gap)), transparent 0 calc(100% / var(--n))); } #rounds u { position: absolute; right: 0; top: 0; bottom: 0; background: var(--paint); }
 #reloadHint { position: absolute; right: 0; bottom: 100%; width: 24rem; margin-bottom: 1.4rem; font-size: max(12px, 2.3rem); font-weight: 720; color: var(--orange-2); } .reload-track { height: 0.8rem; margin-top: 0.8rem; background: rgba(10,14,17,.65); } #reloadFill { height: 100%; width: 0; background: var(--orange); }
-body.dead :is(#hpBox, #nadeBox, #ammoBox, #banner) { display: none; }
+body.dead :is(#hpBox, #nadeBox, #ammoBox, #kills) { display: none; }
 
 /* ---------- guns to choose from: after a death, and with B ---------- */
 .guns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4rem; }
@@ -254,7 +257,7 @@ body.dead :is(#hpBox, #nadeBox, #ammoBox, #banner) { display: none; }
 .oc-below { position: absolute; left: 0; right: 0; top: calc(60% + 4rem); text-align: center; animation: oc-in 400ms 1000ms both; } #ocScore { font-size: 9rem; font-weight: 850; font-stretch: 125%; line-height: 1; } #ocScore i { display: inline-block; width: 1rem; height: 6.6rem; margin: 0 3rem; background: var(--paint); opacity: .6; } #ocScore:empty { display: none; }
 .oc-below p { margin: 1.8rem 0 0; font-size: max(14px, 3rem); font-weight: 650; }
 @keyframes oc-in { from { opacity: 0; } } @keyframes oc-rise { from { transform: translateY(104%); } } @keyframes oc-sink { from { transform: translateY(-104%); } } @keyframes oc-front { from { transform: scaleX(var(--from)); } to { transform: scaleX(var(--to)); } } @keyframes oc-mark { from { transform: translateX(calc(var(--from) * 100%)); } to { transform: translateX(calc(var(--to) * 100%)); } }
-body.over :is(#topBar, #timer, #crosshair, #reddot, #scope, #hitmarker, #killfeed, #banner, #toast, #hpBox, #nadeBox, #ammoBox, #roomBadge, #meter, #chatLog, #hurt) { visibility: hidden; }
+body.over :is(#topBar, #timer, #crosshair, #reddot, #scope, #hitmarker, #killfeed, #kills, #toast, #hpBox, #nadeBox, #ammoBox, #roomBadge, #meter, #chatLog, #hurt) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #outcome, #outcome * { animation-duration: 1ms !important; animation-delay: 0s !important; } }
 
 /* ---------- end of a match: the front stands where it ended ---------- */

@@ -1,5 +1,6 @@
 // How Dead Front looks, for maps.js: sky, light and the props on the boxes of shared/deadfront.js. The buildings are built by
 // deadfront_build.js, ground and heaps by deadfront_ground.js, tanks, trucks and the helicopter by war_machines.js.
+import { hang } from './vehicles_v2.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { inBush, MAP_BOXES, PLACES, SHOWS } from '/shared/deadfront.js';
@@ -42,7 +43,7 @@ export function buildWorld(scene, renderer) {
   const light = new RGBELoader().loadAsync('/models/district/yard.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 
   const root = new THREE.Group(); root.name = 'deadfront'; scene.add(root);
-  ground(root); buildBase(root); machines(root); let small = null; const grown = loadNature().then((N) => { sandbags(root, N); const twigs = beyond(root, earth(), N); small = lying(root, N); small.userData.far.push(...twigs); });
+  ground(root); buildBase(root); scene.userData.panes = hang(machines(root), scene); let small = null; const grown = loadNature().then((N) => { sandbags(root, N); const twigs = beyond(root, earth(), N); small = lying(root, N); small.userData.far.push(...twigs); });
   const flyer = helicopter(root, PLACES.helipad); let call = null;
   const ready = Promise.all([light, props(root), grown, furnish(root)]).catch((e) => console.error('dead front failed', e)).then(() => { lightMaterials(root); });
   const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });

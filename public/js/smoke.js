@@ -3,7 +3,7 @@
 // fires: [x, y, z, how wide it begins (m), how high it climbs (m), how dark 0..1, puffs, seconds to the top, glow 0..1]
 import * as THREE from 'three';
 
-export const clock = { value: 0 };
+export const clock = { value: 0 }; const ALWAYS = { value: new THREE.Vector2(-1e9, 1e9) }, FULL = { value: 1 };
 export const smokeTime = (t) => { clock.value = t; };
 // four puffs side by side: how dense (r), and how the light falls on their bulges (g: from the left above, b: from above)
 let sheet;
@@ -18,16 +18,17 @@ function puffs() {
     d[o] = 255 * a; d[o + 1] = 255 * Math.max(0, Math.min(1, 0.5 + 0.17 * (gx - gy))); d[o + 2] = 255 * Math.max(0, Math.min(1, 0.52 - 0.2 * gy)); d[o + 3] = 255; }
   sheet = new THREE.DataTexture(d, S * 4, S); sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.needsUpdate = true; return sheet;
 }
-export function smoke(fires, { wind = [1, 0.45], fog = [0.42, 0.42, 0.4], far = 250 } = {}) {
+export function smoke(fires, { wind = [1, 0.45], fog = [0.42, 0.42, 0.4], far = 250, span = ALWAYS } = {}) { // span: puffs rise between these two moments only
   const q = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position);
   const at = [], how = [], more = []; for (const [x, y, z, r, h, dark, n, life, glow] of fires) for (let k = 0; k < n; k++) { const s = Math.random(); at.push(x, y, z, (k + 0.3 * s) / n); how.push(r, h, life, dark); more.push(s * 6.28, Math.random(), glow || 0, Math.floor(s * 3.99)); }
   // (the oldest first would be right for covering each other; with so many alike it is enough that neighbours in age follow each other)
   for (const [k, a] of [['aAt', at], ['aHow', how], ['aMore', more]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.instanceCount = at.length / 4;
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { time: clock, map: { value: puffs() }, wind: { value: new THREE.Vector2(...wind) }, fogC: { value: new THREE.Vector3(...fog) }, fogAt: { value: far } },
-    vertexShader: `attribute vec4 aAt, aHow, aMore; uniform float time; uniform vec2 wind; varying vec2 vUv; varying vec4 vS; varying vec3 vLit; varying float vFar;
+    uniforms: { time: clock, map: { value: puffs() }, wind: { value: new THREE.Vector2(...wind) }, fogC: { value: new THREE.Vector3(...fog) }, fogAt: { value: far }, span },
+    vertexShader: `attribute vec4 aAt, aHow, aMore; uniform float time; uniform vec2 wind, span; varying vec2 vUv; varying vec4 vS; varying vec3 vLit; varying float vFar;
 void main() {
   float age = fract(time / aHow.z + aAt.w), turn = floor(time / aHow.z + aAt.w), s = aMore.x + turn * 2.4, up = aHow.y * (1.0 - pow(1.0 - age, 1.18)), lean = pow(age, 1.55);
+  float born = time - age * aHow.z; if (born < span.x || born > span.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = aAt.xyz + vec3(0.0, up, 0.0); p.xz += wind * aHow.y * 0.62 * lean;                                                          // hot and steep at first, then the wind has it
   float w = aHow.x * (1.0 + 0.5 * aMore.y) + aHow.y * 0.31 * pow(age, 0.8) * (0.7 + 0.7 * aMore.y);
   p.xz += vec2(cos(s), sin(s)) * w * 0.34 + vec2(sin(time * 0.23 + up * 0.13 + aAt.x), cos(time * 0.19 + up * 0.11)) * up * 0.045;        // it winds as it climbs
@@ -47,13 +48,13 @@ void main() {
 }
 
 // Fires: tongues that lick upwards, each a sheet that turns to the eye and draws its own flame. [x, y, z, how wide (m), how high (m), tongues]
-export function flames(fires) {
+export function flames(fires, lit = FULL) { // lit: { value }, 0 out .. 1 in full blaze
   const q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); const at = [], how = [];
   for (const [x, y, z, r, h, n] of fires) for (let k = 0; k < n; k++) { const a = k * 2.4, d = r * 0.5 * Math.sqrt((k + 0.5) / n), s = 1 - 0.55 * (k + 0.5) / n; at.push(x + Math.cos(a) * d, y - 0.1 - 0.22 * Math.random(), z + Math.sin(a) * d, Math.random() * 50); how.push(r * (0.5 + 0.35 * Math.random()), h * s * (0.75 + 0.5 * Math.random()), 0.8 + 0.5 * Math.random(), 0); }
   g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('aHow', new THREE.InstancedBufferAttribute(new Float32Array(how), 4)); g.instanceCount = at.length / 4;
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { time: clock },
-    vertexShader: `attribute vec4 aAt, aHow; uniform float time; varying vec2 vQ; varying vec3 vS;
-void main() { vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); float t = time * aHow.z, h = aHow.y * (0.86 + 0.14 * sin(t * 5.1 + aAt.w)); vec3 p = aAt.xyz + side * position.x * aHow.x + vec3(0.12 * h * position.y * position.y, position.y * h, 0.05 * h * position.y);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { time: clock, lit },
+    vertexShader: `attribute vec4 aAt, aHow; uniform float time, lit; varying vec2 vQ; varying vec3 vS;
+void main() { vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); float t = time * aHow.z, h = lit * aHow.y * (0.86 + 0.14 * sin(t * 5.1 + aAt.w)); vec3 p = aAt.xyz + side * position.x * aHow.x * min(1.0, lit * 1.6) + vec3(0.12 * h * position.y * position.y, position.y * h, 0.05 * h * position.y);
   vQ = vec2(position.x * 2.0, position.y); vS = vec3(t, aAt.w, aHow.y / aHow.x); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `varying vec2 vQ; varying vec3 vS; float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }

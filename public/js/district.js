@@ -114,22 +114,6 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     if(name==='metro'){station=root;stationDecay(root);softJoints(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
-  const wrecks=gltf.loadAsync('/models/props/covered_car.glb').then(({scene:car})=>{
-    const bounds=new THREE.Box3().setFromObject(car,true);
-    const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
-    car.position.sub(new THREE.Vector3(center.x,bounds.min.y,center.z));
-    car.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.material.metalness=.18;coverWear(o.material);}});
-    for(const [x,y,z,X,Y,Z,type] of MAP_BOXES){
-      if(type!=='wreck')continue;
-      const holder=new THREE.Group();holder.add(car.clone());
-      holder.scale.set((X-x)/size.x,(Y-y)/size.y,(Z-z)/size.z);
-      holder.position.set((x+X)/2,0,(z+Z)/2);
-      holder.rotation.y=z<0?Math.PI:0;
-      {holder.rotation.z=(x>0?1:-1)*.035;holder.rotation.x=.02;holder.position.y=-.03;} // v2: tyres gone flat, settled to one side
-      outside.push(holder);scene.add(holder);
-    }
-    renderer.shadowMap.needsUpdate=true;
-  });
   const v2Ground=gltf.loadAsync('/models/mapv2/ground.glb').then(({scene:g})=>{
     g.traverse(o=>{
       if(!o.isMesh)return;
@@ -199,7 +183,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     photoSurfaces(c,BUILDING_PHOTOS);
     scene.add(c);renderer.shadowMap.needsUpdate=true;
   });
-  const ready=Promise.all([v2Ground,v2City,v2Hall,wrecks,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
+  const ready=Promise.all([v2Ground,v2City,v2Hall,lighting,load('factory',-26,.025,0,48),load('hall',26,-.09,8.8,1.6),load('metro',4,-5,40,1)]).then(()=>{lightMaterials(scene);}); // cheaper shading, same look (perf.js)
   nearestFirst(renderer, scene);
   const lid=streetLid();scene.add(lid);
   ready.catch(err=>console.error('District asset failed',err));
@@ -244,43 +228,6 @@ function softJoints(root){
   root.traverse(o=>{if(!o.isMesh||!/^Platform_floor/.test(o.material.name))return;const g=o.geometry,p=g.attributes.position,u=g.attributes.uv,out=new Float32Array(p.count*2);
     for(let i=0;i<p.count;i++){const below=v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).y<-4.9995;out[2*i]=below?.5:u.getX(i);out[2*i+1]=below?.5:u.getY(i);}
     g.setAttribute('uv',new THREE.BufferAttribute(out,2));});
-}
-
-// v2: the cover over the wrecked cars has stood out for years: the fabric bleached and grey, dust and grime
-// settled on every upward surface, dead leaves and bird mess on the roof, mud splashed up from the ground
-function coverWear(m){
-  if(m.userData.coverWear)return; m.userData.coverWear=true;
-  m.roughness=1;m.metalness=0;
-  m.onBeforeCompile=(sh)=>{
-    sh.uniforms.clothMap={value:photo('cotton_jersey').map};
-    sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec3 vCW;\nvarying vec3 vCN;\nvarying vec2 vCS;\nvoid main() {')
-      .replace('#include <project_vertex>','#include <project_vertex>\n  vCW=(modelMatrix*vec4(transformed,1.0)).xyz;\n  vCN=normalize(mat3(modelMatrix)*objectNormal);vCS=modelMatrix[3].xz;');
-    sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vCW;
-varying vec3 vCN;
-float ch2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float cn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ch2(i),ch2(i+vec2(1,0)),f.x),mix(ch2(i+vec2(0,1)),ch2(i+vec2(1,1)),f.x),f.y);}
-float cf2(vec2 p){return .55*cn2(p)+.3*cn2(p*2.3+5.)+.15*cn2(p*5.1+1.);}
-void main() {`).replace('varying vec3 vCN;','varying vec3 vCN;\nvarying vec2 vCS;\nuniform sampler2D clothMap;').replace('#include <map_fragment>',`#include <map_fragment>
-  { vec3 n=normalize(vCN),an=abs(n); float l=dot(diffuseColor.rgb,vec3(.3,.59,.11)),up=smoothstep(.15,.85,n.y),low=1.-smoothstep(.0,.6,vCW.y);
-    float id=fract(dot(floor(vCS+.5),vec2(.07,.12))); // every car its own cloth: olive, sand, grey-blue, grey
-    vec3 dye=id<.25?vec3(.92,1.02,.62):id<.5?vec3(1.3,1.1,.8):id<.75?vec3(.86,.98,1.1):vec3(1.05,1.,.94);
-    vec2 q=an.y>max(an.x,an.z)?vCW.xz:an.x>an.z?vCW.zy:vCW.xy; float big=cf2(q*1.1),mid=cf2(q*4.3+2.);
-    vec3 cloth=texture2D(clothMap,q*2.6).rgb;
-    vec3 c=mix(vec3(l),diffuseColor.rgb,.3)*dye*(1.6+.9*up)+.02;                                       // bleached, most where the sun stands on it
-    c*=mix(1.,dot(cloth,vec3(.333))/.43,.8);                                                             // the weave
-    c*=.78+.44*big;
-    c=mix(c,vec3(.17,.14,.1)*(.7+.6*mid),up*smoothstep(.3,.65,big)*.7);                                  // dust
-    c=mix(c,vec3(.075,.05,.028)*(.6+.9*cn2(q*31.)),up*smoothstep(.56,.68,.7*cf2(q*2.2+4.)+.3*cn2(q*19.))*.9); // rotted leaves
-    float rim=abs(cf2(q*1.6+9.)-.5); c*=1.-.13*(1.-smoothstep(.0,.05,rim))*up;                            // tide lines of dried puddles
-    vec2 g=floor(q*4.),o=vec2(ch2(g),ch2(g+7.3))*.5+.25; float r=length(fract(q*4.)-o)+.12*cn2(q*30.);
-    c=mix(c,vec3(.5,.49,.44),up*step(.9,ch2(g+3.1))*(1.-smoothstep(.1,.15,r))*.75);                        // bird mess
-    c=mix(c,vec3(.05,.065,.028),(1.-up)*smoothstep(.55,.75,mid)*smoothstep(.1,.7,low)*.6);              // algae in the damp folds
-    c=mix(c,vec3(.1,.08,.057),low*(.55+.6*mid));                                                          // mud splashed up
-    c*=1.-.45*smoothstep(.5,.85,cn2(vec2((an.x>an.z?vCW.z:vCW.x)*9.,vCW.y*.8)))*(1.-up);                 // rain streaks
-    diffuseColor.rgb=c;
-  }`);
-  };
-  m.customProgramCacheKey=()=>'covered_car_wear';
 }
 
 // v2: the concrete paving slabs, never cleaned in twenty years: the warm tan gone grey and blotchy, moss and black
