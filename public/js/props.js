@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { addDecay } from './decay.js';
 import { MAP_BOXES } from '/shared/map.js';
-import { along, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
+import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
 import { lobbyStands } from './later.js';
 import { trailerFrame, wreckedCab, wreckedTanker } from './vehicles_v2.js';
 
-const FILES = ['container', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
+const FILES = ['container', 'timber', 'truck', 'dumpster', 'forklift', 'pallet', 'concrete_road_barrier', 'Barrel_01', 'barrel_03',
   'portable_generator', 'old_tyre', 'propane_tank', 'power_box_01', 'utility_box_02', 'metal_trash_can', 'fire_hydrant',
   'cement_bag', 'plastic_crate_01', 'street_lamp_01'];
 
@@ -22,10 +22,11 @@ export async function addRealProps(scene) {
   const fit = fitter(T, root); let tanks = 0;
   placeBoxes(MAP_BOXES, T, fit, (b) => {
     const [x0, y0, z0, x1, y1, z1, type] = b, L = Math.max(x1 - x0, z1 - z0);
-    if (type === 'truck_trailer') {
+    if (type === 'crate') crate(b, fit);
+    else if (type === 'truck_trailer') {
       trailerFrame(T, root, (x0 + x1) / 2, z0, z1, z0 < 0);
       if (z0 < 0) { wreckedTanker(root, (x0 + x1) / 2, z0, z1, tanks++); return; }
-      along([x0, 1.1, z0, x1, y1, z1], L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + 0.04, by, c + (c > z0 ? -0.02 : 0.02), d - 0.04, ey, f - (f < z1 ? -0.02 : 0.02), { tint: 0xe0a46a }));
+      fit(L > 7 ? 'container40' : 'container', x0 + 0.04, 1.1, z0 + 0.02, x1 - 0.04, y1, z1 - 0.02, { tint: 0xe0a46a });
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer
       const front = z1 > 0 ? (Math.abs(z1) > Math.abs(z0) ? 1 : -1) : (Math.abs(z0) > Math.abs(z1) ? -1 : 1);
@@ -86,7 +87,8 @@ export async function addRealProps(scene) {
     holder.rotation.y = s > 0 ? Math.PI : 0;
     holder.position.set(i, 0, s * (H - 0.1)); root.add(holder);
   }
-  { addDecay(scene, T, root); finishProps(root); } // v2: oil, cracks, broken concrete, fallen drums
+  const spoil = addDecay(scene, T, root); finishProps(root); // v2: oil, cracks, broken concrete, fallen drums
+  await spoil;
   return root;
 }
 

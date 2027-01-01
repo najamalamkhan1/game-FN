@@ -6,7 +6,7 @@ import { inBush, MAP_BOXES, PLACES, SHOWS } from '/shared/deadfront.js';
 import { lightMaterials } from './perf.js';
 import { dayMap } from './daylight.js';
 import { lobbyStands } from './later.js';
-import { along, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
+import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
 import { beyond, buildBase, sandbags } from './deadfront_build.js';
 import { earth, ground, lying } from './deadfront_ground.js';
 import { blow, loadNature } from './deadfront_nature.js';
@@ -21,11 +21,10 @@ const HAZE = 0xaeaca4;
 // low things that lie about: [x, z, model, turn]; nothing of them is above half a metre
 const LOOSE = [[-93.4, 2.6, 'old_tyre', 0], [-91.6, 11.5, 'pallet', 0.3], [-92.4, -14, 'pallet', 1.2], [-91.5, 22, 'pallet', 0.7], [43, -20, 'pallet', 0.4], [46.4, 12.5, 'pallet', 1.1], [74.4, -28, 'pallet', 0.2], [80, 34, 'pallet', 0.9], [51.6, 38.4, 'old_tyre', 0], [52.5, 39, 'old_tyre', 0], [64.6, 36, 'old_tyre', 0], [42, 36, 'old_tyre', 0], [36, 30, 'old_tyre', 0], [-36, 24, 'pallet', 0.4], [5, -26, 'old_tyre', 0], [-30, -26, 'pallet', 0.8], [17, 12, 'pallet', 0.5], [90, 14, 'pallet', 1.4]];
 async function props(root) {
-  const L = await loadProps(['container', 'concrete_road_barrier', 'Barrel_01', 'wooden_crate_01', 'old_military_crate', 'pallet', 'old_tyre']); await lobbyStands();
+  const L = await loadProps(['container', 'concrete_road_barrier', 'Barrel_01', 'timber', 'pallet', 'old_tyre']); await lobbyStands();
   const g = new THREE.Group(), fit = fitter(L, g); g.name = 'realProps'; root.add(g);
   placeBoxes(MAP_BOXES, L, fit, (b) => {
-    if (b[6] !== 'crate' || (b[3] - b[0] === 3 && b[0] === -16.5) || Math.abs(b[3] - b[0] - 3.4) < 0.01 && b[0] > 60 && b[2] < 0) return; const [x0, y0, z0, x1, y1, z1] = b, long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0); // (the altar and the map table are built)
-    along(b, Math.round(long / short), (...q) => fit(y1 - y0 < 1.15 ? 'old_military_crate' : 'wooden_crate_01', ...q)); });
+    if (b[6] !== 'crate' || (b[3] - b[0] === 3 && b[0] === -16.5) || Math.abs(b[3] - b[0] - 3.4) < 0.01 && b[0] > 60 && b[2] < 0) return; crate(b, fit); }); // (the altar and the map table are built)
   for (const [x, z, name, a] of LOOSE) { if (name === 'pallet') { const h = fit('pallet', x - 0.64, 0, z - 0.54, x + 0.64, 0.15, z + 0.54, { turn: a }); if (h) h.userData.pallet = true; } else { const h = fit('old_tyre', x - 0.42, 0, z - 0.42, x + 0.42, 0.84, z + 0.42, { uniform: true }); if (h) { h.rotation.x = Math.PI / 2; h.position.y = 0.14; h.position.z -= 0.42; } } }
   finishProps(g, { cell: 32 });
 }
@@ -40,7 +39,7 @@ export function buildWorld(scene) {
   // the same sun as on the other maps: the gun in hand (gun_finish.js) and daylight.js count on this direction
   scene.add(new THREE.HemisphereLight(0xd6dbe0, 0x8a7c68, 1.34));
   const sun = new THREE.DirectionalLight(0xffe2c0, 4.5); sun.position.set(60, 86, 42); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -104, right: 104, top: 84, bottom: -84, near: 1, far: 260 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.07; scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { left: -104, right: 104, top: 84, bottom: -84, near: 1, far: 260 }); sun.shadow.bias = -0.0001; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
   const light = new RGBELoader().loadAsync('/models/district/yard.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 
   const root = new THREE.Group(); root.name = 'deadfront'; scene.add(root);

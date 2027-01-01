@@ -1392,3 +1392,19 @@ The two fuel tankers and their cabs (`?map=v2` only) now look burnt out instead 
 - Cabs (`wreckedCab`, now in `vehicles_v2.js`): paint replaced by rust, lights dead, the front pushed in by up to 0.55 m with the hood sagging.
 
 Everything stays inside the trailer and cab collision boxes. Shots: `16-tanker`, `17-tanker-front`, `18-tanker-top`.
+
+## Real containers, crates and light (2027-01-01)
+
+User request: everything still looked like a cartoon; no yellow; fighters seemed to hang in the air; an interface like the big shooters'.
+
+- **Containers.** The old model's folds were painted on, its rust was large orange blotches and it carried a real firm's sign. Now `container_20.glb` and `container_40.glb`
+  (`blender -b --factory-startup -P tools/blender/build_containers.py`): folds 36 mm deep, 22 to six metres, doors with bars, corner castings. `tools/container_wear.py` draws where
+  rust broke through (bends, rails, scrapes) and where rain took it down. One box is one container now, not two halves. Solid ones are single-sided: with both sides in the
+  shadow map the folds threw moire on themselves. The colour `orange` is a weathered grey. Firms on them do not exist.
+- **Crates** board by board (`build_crates.py`, `crate_wood.py`), **heaps** of soil, concrete and brick (`build_spoil.py`) instead of the brown cones.
+- **Upside-down signs** of the factory model ("KEEP CLEAR"): `rightWayUp` in `district.js`. **Dashes on the platform**: `underTiles`, a plane under the tiles' gaps.
+- **Tone**: a film curve for every level, tired colours, cool shade and warm sun, a hazy sky.
+- **Fighters in the air**: two causes. The shadow's bias was 10 cm, so every shadow began beside the boots (now 2 cm); and kneeling, the hind foot hung 3 to 9 cm up
+  (`SINK`, measured per fighter). Sliding has a pose of its own.
+- **Jump out of a slide**: a Space or Shift pressed up to 0.16 s too early still counts (`EARLY` in `main.js`).
+- After this, `bake_shots` was run for all three maps, and the lobby's pictures were taken again: factory x 10.5, z 38.6, yaw 1.42; port x -4, z 34, yaw 1.14 (Ultra, y 1.15, fov and pitch as in `lobby`).

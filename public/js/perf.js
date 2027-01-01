@@ -63,7 +63,7 @@ export function lightMaterials(root) {
   each(root, cheap);
   // sharp-at-an-angle filtering is dear on laptop graphics: the ground keeps 4, the rest 2
   root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'aoMap', 'emissiveMap'])
-    if (m[k]) { const n = /^v2_(asphalt|slabs)$/.test(m.name) && k === 'map' ? 4 : 2; if (m[k].anisotropy > n) { m[k].anisotropy = n; if (m[k].image) m[k].needsUpdate = true; } } });
+    if (m[k]) { const n = /^v2_(asphalt|slabs)$/.test(m.name) && k === 'map' ? 4 : /^Platform_floor/.test(m.name) ? 8 : 2; if (m[k].anisotropy > n || (n === 8 && m[k].anisotropy !== 8)) { m[k].anisotropy = n; if (m[k].image) m[k].needsUpdate = true; } } });
   // and every dirt, rust and crack shader reads its noise from a texture (noise_tex.js)
   const plain = THREE.Material.prototype.onBeforeCompile;
   root.traverse((o) => {

@@ -18,7 +18,7 @@ const EYE = 1.15;
 
 export function createShowcase(canvas, onPlace = () => {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); packPictures(renderer);
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMapping = THREE.CustomToneMapping; // the map's (daylight.js), so they stand in the picture as in the game
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const sky = new THREE.HemisphereLight(0xcfe0f2, 0x5a5348, 2.1); scene.add(sky);
@@ -70,7 +70,7 @@ export function createShowcase(canvas, onPlace = () => {}) {
       camera.position.set((w / 2 - (82 + Math.max(0, w / rem - 192) * .4) * rem) / (61.7 * rem), 1.27, 4.6); camera.rotation.set(0, 0, 0);
     }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    renderer.toneMappingExposure = lobby ? .92 : 1.2;
+    renderer.toneMappingExposure = lobby ? 1.0 : 1.3;
     stand.forEach((s, i) => {
       if (!s) return; const [x, d, t] = lobby ? LOBBY.spots[i] : [0, 0, yaw];
       s.model.visible = lobby || i === 0; s.shade.visible = lobby;

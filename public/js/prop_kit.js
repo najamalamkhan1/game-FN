@@ -30,8 +30,26 @@ export async function loadProps(files) {
   const T = {};
   await Promise.all(files.map(async (f) => {
     try {
+      if (f === 'container') { // two lengths of it
+        for (const [name, file] of [['container', 'container_20'], ['container40', 'container_40']]) {
+          const { scene } = await loader.loadAsync(`/models/props/${file}.glb`);
+          scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.vertexColors = false; o.material.side = THREE.FrontSide; } }); // (the colours say what is where: containerPaint)
+          T[name] = { scene, box: visibleBox(scene) };
+        }
+        return;
+      }
+      if (f === 'timber') { // crates, three shapes of them, one set of boards (tools/blender/build_crates.py, tools/crate_wood.py)
+        const map = new THREE.TextureLoader().load('/models/props/crate_wood.webp'); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.flipY = false; map.anisotropy = 8;
+        const mat = new THREE.MeshStandardMaterial({ map, color: 0xe2dacb, roughness: 0.9, vertexColors: true }); mat.name = 'crate_timber';
+        for (const name of ['timber_crate', 'timber_low', 'timber_long']) {
+          const { scene } = await loader.loadAsync(`/models/props/${name}.glb`);
+          scene.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
+          T[name] = { scene, box: visibleBox(scene) };
+        }
+        return;
+      }
       const g = await loader.loadAsync(`/models/props/${f}.glb`);
-      if (f === 'dumpster') g.scene.traverse((o) => { if (/4Y/.test(o.name)) o.visible = false; if (o.isMesh) o.material.color.setRGB(2.6, 3, 2.7); }); // the file holds two, all but black
+      if (f === 'dumpster') g.scene.traverse((o) => { if (/4Y/.test(o.name)) o.visible = false; if (o.isMesh) o.material.color.setRGB(1.75, 1.7, 1.55); }); // the file holds two, all but black
       if (f === 'dumpster') g.scene.rotation.y += 0.24; // and stands askew in it: it sat turned and too small in its box
       if (f === 'metal_trash_can' || f === 'fire_hydrant') { // two variants side by side: keep the first
         const meshes = []; g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -41,7 +59,6 @@ export async function loadProps(files) {
         meshes.forEach((m, i) => { if (xs[i] > mid) m.visible = false; });
       }
       g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      if (f === 'container') shallowSides(g.scene);
       T[f] = { scene: g.scene, box: visibleBox(g.scene) };
     } catch (e) { console.warn('prop failed', f, e); }
   }));
@@ -91,6 +108,13 @@ export const along = (b, n, fn) => { // split a box into n equal parts along its
   }
 };
 
+// a crate's box: one crate, or several side by side; the long low ones have a model of their own
+let turned = 0;
+export function crate([x0, y0, z0, x1, y1, z1], fit) {
+  const W = x1 - x0, D = z1 - z0, long = Math.max(W, D), short = Math.min(W, D), low = (y1 - y0) / short < 0.85, one = low && long / short > 1.6 && long / short < 2.2;
+  along([x0, y0, z0, x1, y1, z1], one ? 1 : Math.max(1, Math.round(long / short)), (...q) => fit(one ? 'timber_long' : low ? 'timber_low' : 'timber_crate', ...q, { turn: (turned++ % 2) * Math.PI }));
+}
+
 // containers, drums, road barriers and dumpsters of a map's boxes; the others go to other(box)
 export function placeBoxes(boxes, T, fit, other = () => {}) {
   let k = 0;
@@ -98,8 +122,7 @@ export function placeBoxes(boxes, T, fit, other = () => {}) {
     const [x0, y0, z0, x1, y1, z1, type] = b;
     const L = Math.max(x1 - x0, z1 - z0);
     if (isSolidContainer(b)) {
-      along(b, L > 7 ? 2 : 1, (a, by, c, d, ey, f) => fit('container', a + (a > x0 ? -0.035 : 0.01), by || 0.006, c + (c > z0 ? -0.035 : 0.01), d - (d < x1 ? -0.035 : 0.01), ey, f - (f < z1 ? -0.035 : 0.01), { // two in a row stand end to end, a little into each other: no slit to look through
-        tint: TINT[type], turn: (k++ % 2) * Math.PI }));
+      fit(L > 7 ? 'container40' : 'container', x0 + 0.01, y0 || 0.006, z0 + 0.01, x1 - 0.01, y1, z1 - 0.01, { tint: TINT[type], turn: (k++ % 2) * Math.PI });
     } else if (type === 'drum') {
       const h = fit(k++ % 3 ? 'Barrel_01' : 'barrel_03', x0, y0, z0, x1, y1, z1, { uniform: true, turn: k * 1.7 });
       if (h) h.userData.drum = true;
@@ -110,15 +133,14 @@ export function placeBoxes(boxes, T, fit, other = () => {}) {
     } else other(b);
   }
   // (containers stand 6 mm off the ground: their feet, exactly on it, blinked through the asphalt)
-  if (T.container) { // open containers: the same model without its doors, open at both ends
-    const open = T.container.scene.clone(true);
-    open.traverse((o) => {
-      if (!o.isMesh) return;
-      if (/door/i.test(o.name)) o.visible = false;
-      else o.geometry = withoutEnds(o.geometry); // the closed back end panel (part of the frame mesh)
-    });
-    T.container_open = { scene: open, box: visibleBox(open) };
-    for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers(boxes)) fit('container_open', a, b || 0.006, c, d, e, f, { tint: TINT[type] });
+  if (T.container) { // open containers: the same model without its doors and its closed end
+    for (const name of ['container', 'container40']) {
+      const open = T[name].scene.clone(true), shut = [];
+      open.traverse((o) => { if (/^(doors|end)/.test(o.name)) shut.push(o); }); for (const o of shut) o.removeFromParent();
+      let both; open.traverse((o) => { if (o.isMesh) { if (!both) { both = o.material.clone(); both.side = both.shadowSide = THREE.DoubleSide; } o.material = both; } }); // one sees and the sun meets both sides of its sheets
+      T[name + '_open'] = { scene: open, box: visibleBox(open) };
+    }
+    for (const { type, outline: [a, b, c, d, e, f] } of hollowContainers(boxes)) fit(Math.max(d - a, f - c) > 7 ? 'container40_open' : 'container_open', a, b || 0.006, c, d, e, f, { tint: TINT[type] });
   }
 }
 
@@ -314,52 +336,6 @@ function instanceAll(root, cell) {
   }
   root.clear();
   for (const im of out) root.add(im);
-}
-
-// drop large triangles lying in an end plane of the mesh's long axis (an end wall panel); the
-// frame's corner posts and rails at the ends are small and stay
-function withoutEnds(geo) {
-  const g = geo.clone();
-  g.computeBoundingBox();
-  const bb = g.boundingBox, size = bb.getSize(new THREE.Vector3());
-  const axes = ['x', 'y', 'z'];
-  const ax = axes.reduce((a, b) => (size[b] > size[a] ? b : a));
-  const [u, v] = axes.filter((a) => a !== ax);
-  const lo = bb.min[ax], hi = bb.max[ax], eps = 0.03 * (hi - lo);
-  const pos = g.attributes.position, src = g.index ? Array.from(g.index.array) : [...Array(pos.count).keys()];
-  const P = (i) => new THREE.Vector3().fromBufferAttribute(pos, i);
-  const end = (p) => (p[ax] < lo + eps ? -1 : p[ax] > hi - eps ? 1 : 0);
-  const span = (ps, a) => Math.max(...ps.map((p) => p[a])) - Math.min(...ps.map((p) => p[a]));
-  const keep = [];
-  for (let t = 0; t < src.length; t += 3) {
-    const ps = [P(src[t]), P(src[t + 1]), P(src[t + 2])], e = ps.map(end);
-    if (e[0] !== 0 && e[0] === e[1] && e[1] === e[2] && span(ps, u) > 0.5 * size[u] && span(ps, v) > 0.5 * size[v]) continue;
-    keep.push(src[t], src[t + 1], src[t + 2]);
-  }
-  g.setIndex(keep);
-  return g;
-}
-
-// The model's corrugated sides, doors and back lie 10 to 21 cm inside its frame (a real container's: 3 to 5 cm). One is stopped at the frame
-// (the collision box), so there was a hand's breadth of air before every container. They are brought out to 30 % of that depth.
-function shallowSides(scene) {
-  const box = visibleBox(scene), v = new THREE.Vector3(), n = new THREE.Vector3(), inv = new THREE.Matrix4(), nm = new THREE.Matrix3(), nb = new THREE.Matrix3();
-  const K = .3, DEPTH = { x: .75, z: .55 }, BACK = 2.2; // units of the model (2.6 to the metre across, about 2.8 along); from DEPTH to BACK times it the way back to what is deeper in
-  const move = (a) => { const mid = (box.min[a] + box.max[a]) / 2, half = (box.max[a] - box.min[a]) / 2, side = Math.sign(v[a] - mid), d = half - Math.abs(v[a] - mid), D = DEPTH[a];
-    const slope = (BACK - K) / (BACK - 1), to = d < D ? d * K : d < D * BACK ? D * K + (d - D) * slope : d;
-    v[a] = mid + side * (half - to); n[a] /= d < D ? K : d < D * BACK ? slope : 1; };
-  scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const g = o.geometry = o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, p = new Float32Array(P.count * 3), q = new Float32Array(P.count * 3);
-    inv.copy(o.matrixWorld).invert(); nm.getNormalMatrix(o.matrixWorld); nb.getNormalMatrix(inv);
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); n.fromBufferAttribute(N, i).applyMatrix3(nm);
-      move('x'); move('z');
-      v.applyMatrix4(inv).toArray(p, i * 3); n.applyMatrix3(nb).normalize().toArray(q, i * 3);
-    }
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3));
-    g.computeBoundingBox(); g.computeBoundingSphere();
-  });
 }
 
 function visibleBox(scene) {

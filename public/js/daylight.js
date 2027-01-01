@@ -2,56 +2,85 @@
 // can see and by the sunlit ground beside them; a sheen of the sky on every surface, and the sky itself in the windows.
 import * as THREE from 'three';
 
+// ---- the camera: a film's curve instead of every colour as bright and as pure as it comes. Blacks sit deeper, highlights roll off and
+// lose their colour, all colours are a little tired. Every level draws through it (it stands in for three's CustomToneMapping).
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, `vec3 CustomToneMapping(vec3 color) {
+  color *= toneMappingExposure; float l = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color = max(mix(vec3(l), color, 0.9), 0.0);
+  vec3 x = color * 0.74, f = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+  float m = dot(f, vec3(0.2126, 0.7152, 0.0722));
+  f = mix(f, vec3(m), 0.45 * smoothstep(0.55, 1.0, m));                     // bright things bleach
+  f *= mix(vec3(0.95, 1.0, 1.05), vec3(1.035, 1.0, 0.94), smoothstep(0.05, 0.6, m)); // cool in the shade, warm in the sun
+  return clamp(f, 0.0, 1.0); }`);
+// the sky's picture is postcard blue: hazier, and pale over the horizon
+export function hazySky(m, tone = [0.98, 1, 1.01]) {
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  vHigh = normalize(position).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {').replace('#include <map_fragment>', `#include <map_fragment>
+  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); vec3 c = mix(vec3(l), diffuseColor.rgb, 0.62) * vec3(0.92, 1.03, 1.02); c = mix(c, vec3(0.6, 0.64, 0.66), 0.24);
+    diffuseColor.rgb = mix(vec3(0.62, 0.62, 0.59), c * vec3(${tone.map((v) => v.toFixed(2)).join(', ')}) * 1.06, smoothstep(-0.02, 0.3, vHigh)); }`); };
+  m.customProgramCacheKey = () => 'hazy_sky'; return m;
+}
+
 // where a point is, and which way it faces, in the world, from what every lit material already passes on
 const WORLD = `vec3 wP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;`;
 
-// ---- containers: the model's texture is dark olive and rust (it gives back 3 % of the light), and the box's colour
-// was multiplied into it (1 %, blacker than coal, with blue lettering). Here its rust, dents and lettering are kept
-// as masks, over the faded paint of a real container.
-const PAINT = { blue: 0x536069, green: 0x666f66, red: 0x774a41, orange: 0x9a6a48 };
+// ---- containers (tools/blender/build_containers.py): paint that has chalked in the sun, rust where it was knocked and where the folds bend,
+// carried down by the rain, dirt thrown up at the foot (tools/container_wear.py draws where), lettering. No two have quite the same.
+const PAINT = { blue: 0x33475a, green: 0x414f46, red: 0x63342b, orange: 0x7d7a71 };
+const ROW = { blue: 0, green: 1, red: 2, orange: 3 };
 export function containerPaint(root) {
-  const rust = new THREE.TextureLoader().load('/models/mapv2/tex/rust_coarse_01_diff.webp');
-  rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping; rust.anisotropy = 4;
-  const done = new Map();
+  const load = (f, colour) => { const t = new THREE.TextureLoader().load(f); if (colour) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return { value: t }; };
+  const done = new Map(); let pics;
   root.traverse((o) => {
-    if (!o.isMesh || !/^(corrugated_sides|frame|front_doors)$/.test(o.material.name)) return;
+    if (!o.isMesh || o.material.name !== 'metal_container') return;
     if (!done.has(o.material)) {
+      pics ||= { rustMap: load('/models/mapv2/tex/rust_coarse_01_diff.webp', true), wearMap: load('/models/props/container_wear.webp'), inkMap: load('/models/props/container_ink.webp') };
       const c = o.material.color, m = o.material.clone(), under = o.material.onBeforeCompile;
-      const paint = new THREE.Color(PAINT[c.b > c.r * 1.2 ? 'blue' : c.r < c.g * 1.1 ? 'green' : c.g > c.r * 0.4 ? 'orange' : 'red']);
+      const kind = c.b > c.r * 1.2 ? 'blue' : c.r < c.g * 1.1 ? 'green' : c.g > c.r * 0.4 ? 'orange' : 'red';
       m.color.set(0xffffff);
       m.onBeforeCompile = (sh, r) => {
         under.call(m, sh, r);
-        sh.uniforms.rustMap = { value: rust }; sh.uniforms.paint = { value: paint };
-        sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D rustMap;
+        Object.assign(sh.uniforms, pics, { paint: { value: new THREE.Color(PAINT[kind]) }, inkRow: { value: ROW[kind] } });
+        sh.vertexShader = sh.vertexShader.replace('void main() {', `attribute vec2 uv1;
+attribute vec4 color;
+varying vec4 vWear;
+varying vec3 vPart;
+varying vec2 vOne;
+void main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
+  { vWear = vec4(uv.x, 1.0 - uv.y, uv1.x, 1.0 - uv1.y); vPart = color.rgb;
+    #ifdef USE_INSTANCING
+      vec3 at = (modelMatrix * instanceMatrix)[3].xyz;
+    #else
+      vec3 at = modelMatrix[3].xyz;
+    #endif
+    vOne = fract(sin(vec2(dot(floor(at * 3.0), vec3(12.9898, 78.233, 37.719)), dot(floor(at * 3.0), vec3(39.346, 11.135, 83.155)))) * 43758.5453); }`);
+        sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D rustMap, wearMap, inkMap;
 uniform vec3 paint;
-float ch(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
-float cf(vec2 p) { return 0.6 * cn(p) + 0.3 * cn(p * 2.3); }
+uniform float inkRow;
+varying vec4 vWear;
+varying vec3 vPart;
+varying vec2 vOne;
 void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
-  { ${WORLD}
-    vec3 t = diffuseColor.rgb, nG = normalize(cross(dFdx(wP), dFdy(wP))); vec3 an = abs(nG);
-    float u = an.x > an.z ? wP.z : wP.x, up = smoothstep(0.6, 0.9, an.y);
-    vec2 q = mix(vec2(u, wP.y), wP.xz, up);
-    float l = dot(t, vec3(0.3, 0.59, 0.11)), ink = smoothstep(0.16, 0.42, min(t.r, min(t.g, t.b)));
-    float old = smoothstep(1.5, 2.8, t.r / max(t.g, 0.004)) * (1.0 - ink);                  // where the model has rust
-    float big = cf(q * vec2(0.55, 0.8) + 3.1), foot = 1.0 - smoothstep(0.0, 0.55, wP.y);
-    vec3 c = paint * mix(0.85, 1.1, big) * mix(1.0, clamp(l / 0.045, 0.55, 1.35), 0.55);
-    c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * 1.25, 0.18 + 0.25 * big); // bleached, chalky
-    c = mix(c, vec3(0.52, 0.5, 0.45), ink * 0.8);                // lettering
-    vec3 rc = texture2D(rustMap, q * 0.45).rgb; float grit = dot(texture2D(rustMap, q * 0.19 + 0.37).rgb, vec3(0.3, 0.59, 0.11)) - dot(rc, vec3(0.3, 0.59, 0.11)); // the photo's own grain breaks the edges
-    float edge = big + clamp(grit * 1.6, -0.12, 0.12) + old * 0.05 + foot * 0.16 + up * 0.1, rs = smoothstep(0.56, 0.64, edge);
-    rs = max(rs, 0.75 * old * smoothstep(0.55, 0.85, cn(q * vec2(4.0, 1.1) + 11.0) + clamp(grit * 1.6, -0.12, 0.12)));
-    rc = mix(vec3(dot(rc, vec3(0.3, 0.59, 0.11))), rc, 0.5) * vec3(0.92, 0.78, 0.68) * (1.0 + grit);
-    c = mix(c, c * vec3(0.8, 0.62, 0.5), smoothstep(0.44, 0.6, edge) * 0.75);                 // stained before it breaks through
-    c = mix(c, rc, rs * 0.92);
-    float run = smoothstep(0.55, 0.85, cn(vec2(u * 9.0, wP.y * 0.3))) * smoothstep(0.2, 2.4, wP.y) * (1.0 - up);
-    c = mix(c, c * vec3(0.62, 0.45, 0.33), run * 0.7);                                        // rust washed down by the rain
-    c = mix(c, vec3(0.105, 0.09, 0.07), foot * 0.7 * smoothstep(0.2, 0.6, big + foot * 0.5)); // mud thrown up
-    c = mix(c, vec3(0.12, 0.11, 0.09), up * 0.4 * big);                              // dust on the roof
-    diffuseColor.rgb = c; }`);
+  { vec2 q = vec2(vWear.x + floor(vOne.x * 22.0) / 22.0, vWear.y);                          // moved on by whole folds, so the bends still fit
+    vec3 w = texture2D(wearMap, q).rgb, far = texture2D(wearMap, q * vec2(0.37, 0.5) + vOne).rgb;
+    vec3 photo = texture2D(rustMap, q * vec2(4.1, 1.8)).rgb; float grain = dot(photo, vec3(0.3, 0.59, 0.11));
+    float worn = mix(0.55, 1.25, vOne.y), lum = dot(paint, vec3(0.3, 0.59, 0.11));
+    vec3 c = paint * (0.9 + 0.2 * vOne.x);
+    c = mix(c, vec3(lum) * 1.15 + 0.015, 0.2 + 0.3 * far.b * smoothstep(0.1, 0.9, vWear.y));     // chalky where the sun gets at it
+    float ink = texture2D(inkMap, vec2(vWear.z, 1.0 - (inkRow + 1.0 - vWear.w) * 0.25)).r * (gl_FrontFacing ? 1.0 : 0.0);
+    c = mix(c, vec3(0.5, 0.49, 0.46), ink * 0.82 * (1.0 - 0.5 * far.b));
+    c *= mix(1.0, 0.5 + 0.35 * grain, saturate(w.b * 1.1 - 0.12) * 0.8) ;                           // dirt
+    c = mix(c, vec3(0.16, 0.135, 0.105), saturate(w.b - 0.62) * 1.1);
+    c = mix(c, vec3(0.19, 0.095, 0.045) * (0.7 + 0.9 * grain), saturate(w.g * 1.05 * worn));        // what the rain washed down
+    vec3 rc = mix(vec3(0.085, 0.042, 0.026), vec3(0.3, 0.155, 0.08), saturate(grain * 2.4)) ;
+    c = mix(c, rc, saturate(w.r * (0.6 + 0.7 * worn)));
+    c = mix(c, mix(vec3(0.24, 0.235, 0.225), rc, saturate(far.g * 2.5 + w.b * 0.6)), vPart.g * 0.75); // bare steel: bars and corners
+    c *= mix(vPart.r, 0.8, smoothstep(0.08, 0.35, fwidth(vWear.x) * 22.0));                            // (folds too fine to see blur, they do not flicker)
+    diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec3 nW = (vec4(normal, 0.0) * viewMatrix).xyz, a = abs(nW), flat_ = a.x > max(a.y, a.z) ? vec3(sign(nW.x), 0.0, 0.0) : a.z > a.y ? vec3(0.0, 0.0, sign(nW.z)) : vec3(0.0, sign(nW.y), 0.0);
+    normal = normalize(mix(normal, (viewMatrix * vec4(flat_, 0.0)).xyz, smoothstep(0.08, 0.35, fwidth(vWear.x) * 22.0))); }`);
       };
-      m.customProgramCacheKey = () => 'container_paint';
+      m.customProgramCacheKey = () => 'container_paint2';
       done.set(o.material, m);
     }
     o.material = done.get(o.material);

@@ -57,11 +57,15 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Where players and bots come back into a match, every map (README, "Where players come back") | `server/spawns.js` |
 | Loading: what waits for the lobby's fighter, what is painted before Play unlocks (order: `mapReady` in `main.js`; README, "Loading") | `public/js/later.js` |
 | What the page downloads: files sent packed, a broken download asked for again, photos as WebP (README, "Over the internet") | `server/files.js`, `public/js/again.js`, `tools/mapv2/webp_photos.mjs` |
-| Interface (new on 2026-12-29): one stylesheet in `rem` (1rem = a 108th of the window's height), colours at its top. On the left always *our* team in blue, on the right the enemy in red, as the armbands; the line between them is the front (`showScore`) | `public/index.html`, `public/style.css`, menu/HUD/end in `main.js` |
+| Interface (new on 2026-12-29): one stylesheet in `rem` (1rem = a 108th of the window's height), colours at its top (near-black and white since 2027-01-01). On the left always *our* team in blue, on the right the enemy in red, as the armbands; the line between them is the front (`showScore`) | `public/index.html`, `public/style.css`, menu/HUD/end in `main.js` |
 | The lobby: the party stands in a picture taken in the game (`images/lobby/<map>.webp`), its camera and places are `lobby` in the map's World file. Retake the picture when that corner of the map changes | `public/js/menuShowcase.js`, `factoryWorld.js`, `portWorld.js` |
 | The logo's film while the page loads, once per visit (`?nointro=1` leaves it out) | `public/js/intro.js`, `public/video/` |
 | Which fighter friends see in the lobby (`look`) | `server/parties.js` |
 | Stars of missions, kept for accounts and (signed) for guests; reward skins (README, "The mission Iron Commander"); after a change: `node tools/check_bad.mjs` | `server/accounts.js`, `REWARDS` in `shared/skins.js`, `renderMissions` in `main.js` |
+| Containers, timber crates, spoil heaps: made in Blender, no downloads (README, "Real containers, crates and light") | `tools/blender/build_containers.py`, `build_crates.py`, `build_spoil.py`, `tools/container_wear.py`, `crate_wood.py`; put on by `prop_kit.js`, `containerPaint` in `daylight.js`, `dirtPiles` in `decay.js` |
+| The picture's tone (film curve, hazy sky): `CustomToneMapping` and `hazySky` at the top of the file | `public/js/daylight.js` |
+| The small map at the top left | `public/js/minimap.js` |
+| Kneeling and sliding fighters' legs (`kneel`, `SINK`) | `public/js/characterModels.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |
 | Daylight on walls and ground, container paint, window reflections; its light map (rerun `tools/mapv2/bake_light.mjs` after a collision change) | `public/js/daylight.js`, `public/models/mapv2/daylight.png` |
 | Relief of the factory's bricks (made by `tools/mapv2/bake_relief.mjs`); of concrete: `relief` in `photo_tex.js` | `public/models/mapv2/relief/` |

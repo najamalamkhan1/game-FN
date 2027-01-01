@@ -29,10 +29,10 @@ const HOLES = {
     const light = 112 + 70 * fbm(x * 9 + 3, y * 9) + 34 * (y / Math.max(r, .1)) * -1 * sm(hole, crater, r);
     const l = light * (1 - inHole) + 12 * inHole, a = Math.max(inHole, inCrater * .78, crack, sm(1, .2, r) * .16);
     const d = inCrater > .02 || inHole > .02 ? l : 40; return [d, d * .97, d * .92, a]; }],
-  metal: [.1, (x, y) => { // punched through: black hole, bright torn rim, scorched paint
-    const r = Math.hypot(x, y), t = Math.atan2(y, x), e = .3 + .07 * fbm(Math.cos(t) * 3 + 4, Math.sin(t) * 3);
-    const inHole = sm(e, e - .05, r), rim = sm(e - .04, e + .02, r) * sm(e + .22, e + .1, r), l = 205 + 60 * fbm(x * 7, y * 7) - 30 * y; // (bright: on dark rust the hole itself is not seen)
-    const v = inHole > .5 ? 6 : rim > .15 ? l : 24; return [v, v, v * 1.02, Math.max(inHole, rim * .95, sm(1, .4, r) * .5)]; }],
+  metal: [.055, (x, y) => { // punched through sheet: a small black hole, a thin, uneven edge of bare steel, the paint flaked off and scorched round it
+    const r = Math.hypot(x, y), t = Math.atan2(y, x), c = Math.cos(t), s = Math.sin(t), e = .3 + .1 * fbm(c * 3 + 4, s * 3), flake = .5 + .42 * fbm(c * 2.3 + 8, s * 2.3);
+    const inHole = sm(e, e - .07, r), rim = sm(e - .03, e + .03, r) * sm(e + .15, e + .06, r) * (.35 + .65 * fbm(c * 5, s * 5 + 2)), bare = sm(flake, flake - .1, r);
+    const v = inHole > .5 ? 5 : rim > .2 ? 118 + 60 * fbm(x * 7, y * 7) + 22 * y : 46 + 26 * fbm(x * 8, y * 8); return [v, v * .97, v * .93, Math.max(inHole, rim * .9, bare * .72, sm(1, .35, r) * .3)]; }],
   wood: [.1, (x, y) => { // torn along the grain
     const n = fbm(x * 9, y * 1.4), r = Math.hypot(x, y * .8), split = sm(.16, .04, Math.abs(x + (n - .5) * .3)) * sm(.95, .3, Math.abs(y)) * n * 1.5, inHole = sm(.24, .16, r);
     const pale = sm(.45, .25, r + n * .15); const v = inHole > .4 ? 14 : 60 + 130 * pale; return [v, v * .78, v * .52, Math.max(inHole, split * .8, pale * .75)]; }],

@@ -1,3 +1,4 @@
+import { MiniMap } from './minimap.js';
 import * as THREE from 'three';
 import './again.js'; // before whatever loads something
 import { MAP, WORLD, MISSION, addressOf, choices, goToMap, missionMap } from './maps.js';
@@ -58,7 +59,7 @@ const baseRatio=()=>Math.min(devicePixelRatio,LEVELS[graphics.level].scale*Math.
 renderer.setPixelRatio(baseRatio());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMapping = THREE.CustomToneMapping; // daylight.js
 renderer.toneMappingExposure = 1.0;
 renderer.autoClear = false;
 renderer.localClippingEnabled = true; // first-person arms are cut by a clipping plane
@@ -194,7 +195,7 @@ const G = {
   remotes: new Map(),
   deadAt: 0, respawnAt: 0, killerId: null,
   lastSend: 0, stepDist: 0, lastSnap: null, matchEnded: false,
-  slideQueued: false,
+  slideAt: -9, jumpAt: -9, // when Shift and Space were pressed: a press a moment too early still counts (EARLY)
 };
 let myId = null, myName = null, myAccount = false, missions = {}; // missions: what you have done, as the server says (server/accounts.js)
 const keys = {};
@@ -439,8 +440,9 @@ function updateRemotes(dt) {
     // velocity in the player's own frame: forward is -Z rotated by yaw
     const vf = -(r.vx * Math.sin(yaw) + r.vz * Math.cos(yaw));
     const vr = r.vx * Math.cos(yaw) - r.vz * Math.sin(yaw);
+    r.slide = c.crouch && !c.air && r.speed > (r.slide ? 3.6 : 4.6); // (crouched one walks 3.2 m a second at most)
     posePlayer(m, {
-      speed: r.speed, vf, vr, yaw: m.rotation.y, fresh: r.fresh || snap, crouch: c.crouch, pitch: a.pitch + (c.pitch - a.pitch) * k, dt, alive: c.alive,
+      slide: r.slide, speed: r.speed, vf, vr, yaw: m.rotation.y, fresh: r.fresh || snap, crouch: c.crouch, pitch: a.pitch + (c.pitch - a.pitch) * k, dt, alive: c.alive,
       air: r.airFor > .1, reloading: c.reload, firing: nowS() - (r.lastShot || 0) < 0.3,
     });
     r.fresh = false;
@@ -873,7 +875,8 @@ window.addEventListener('keydown', (e) => {
   if (!$('loadout').classList.contains('hidden') && /^Digit[1-5]$/.test(e.code)) { chooseLoadout(PRIMARIES[+e.code.slice(5) - 1]); return; }
   if (!G.alive && !G.matchEnded && /^Digit[1-5]$/.test(e.code)) { chooseLoadout(PRIMARIES[+e.code.slice(5) - 1]); return; }
   if (!locked()) return;
-  if (!keys[e.code] && (e.code === 'ShiftLeft' || e.code === 'ShiftRight')) G.slideQueued = true;
+  if (!keys[e.code] && (e.code === 'ShiftLeft' || e.code === 'ShiftRight')) G.slideAt = nowS();
+  if (!keys.Space && e.code === 'Space') G.jumpAt = nowS();
   keys[e.code] = true;
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyE' && G.room?.mission) mission.key(true);
@@ -956,6 +959,8 @@ function menuCamera(t) {
   camera.fov = 70; camera.updateProjectionMatrix();
 }
 
+let small = null; // the map at the top left
+const EARLY = 0.16; // seconds
 function updateGame(dt) {
   const t = nowS();
   const w = weaponNow();
@@ -968,13 +973,13 @@ function updateGame(dt) {
     const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
     const ads = adsActive();
     const input = {
-      mx, mz, jump: !!keys.Space, crouch: !!(keys.ControlLeft || keys.ControlRight || keys.KeyC),
-      slide: G.slideQueued, speedMult: w.moveMult * (ads ? 0.62 : 1),
+      mx, mz, jump: !!keys.Space || t - G.jumpAt < EARLY, crouch: !!(keys.ControlLeft || keys.ControlRight || keys.KeyC),
+      slide: t - G.slideAt < EARLY, speedMult: w.moveMult * (ads ? 0.62 : 1),
     };
-    G.slideQueued = false;
     const wasGround = G.body.onGround;
     let rem = dt;
-    while (rem > 0) { const s = Math.min(rem, 1 / 60); stepBody(G.body, input, s, MAP.boxes); input.slide = false; rem -= s; }
+    while (rem > 0) { const s = Math.min(rem, 1 / 60); stepBody(G.body, input, s, MAP.boxes); rem -= s;
+      if (G.body.slideT > 0) { input.slide = false; G.slideAt = -9; } if (G.body.vy > 0) { input.jump = false; G.jumpAt = -9; } }
     if (!wasGround && G.body.onGround) { A.playStep(0.3); G.kick += 0.02; }
     const sp = Math.hypot(G.body.vx, G.body.vz);
     if (G.body.onGround && sp > 2 && G.body.slideT <= 0) {
@@ -1035,6 +1040,12 @@ function updateGame(dt) {
   // debug only: window.__fly = {x,y,z,yaw,pitch} parks the camera for level checks
   if (window.__fly) { const f = window.__fly; camera.position.set(f.x, f.y, f.z); camera.rotation.set(f.pitch || 0, f.yaw || 0, 0); }
   updateRemotes(dt);
+  $('miniMap').classList.toggle('hidden', !!G.room?.mission);
+  if (!G.room?.mission && !document.body.classList.contains('dead')) {
+    small ||= new MiniMap($('miniMap'), MAP); const near = [], ffa = G.room?.mode === 'ffa';
+    for (const r of G.remotes.values()) { const q = r.buf[r.buf.length - 1]; if (q?.alive) near.push({ x: r.model.position.x, z: r.model.position.z, yaw: q.yaw, us: !ffa && r.team === G.team, shot: r.lastShot ?? -9 }); }
+    small.draw(nowS(), { x: G.body.x, y: G.body.y, z: G.body.z, yaw: G.yaw }, near);
+  }
   hurt.update(dt, G.alive ? G.hp : 100, camera.position.x, camera.position.z, G.yaw);
   // smoke veil if camera inside smoke
   $('smokeVeil').style.opacity = (effects.smokeAt(camera.position) * 0.85).toFixed(2);
@@ -1190,7 +1201,7 @@ function updateHud() {
   $('hpNum').textContent = Math.max(0, Math.round(G.hp));
   $('hpFill').style.width = Math.max(0, G.hp) + '%';
   $('hpBox').classList.toggle('low', G.hp <= 35);
-  $('weaponName').textContent = w.name;
+  $('weaponName').textContent = w.name; $('weaponPic').src = `/images/guns/s_${G.weapon}.webp`;
   $('ammoNum').textContent = mag; $('ammoMax').textContent = w.mag;
   const ammo = $('ammoNum').parentElement.classList, rounds = $('rounds');
   ammo.toggle('empty', mag <= 0); ammo.toggle('low', mag > 0 && mag <= Math.max(1, Math.floor(w.mag * 0.25)));

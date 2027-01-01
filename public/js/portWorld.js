@@ -5,10 +5,10 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MAP_BOXES } from '/shared/port.js';
 import * as T from './textures.js';
 import { lightMaterials } from './perf.js';
-import { dayMap } from './daylight.js';
+import { dayMap, hazySky } from './daylight.js';
 import { groundLayers, photo, photoDetail } from './photo_tex.js';
 import { lobbyStands } from './later.js';
-import { along, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
+import { crate, finishProps, fitter, loadProps, placeBoxes } from './prop_kit.js';
 import { buildPort } from './port_build.js';
 import { DRUMS, far, footMap, scatter } from './port_decay.js';
 import { sea, wear } from './port_wear.js';
@@ -17,7 +17,7 @@ export const menuView = { round: 52, height: 22, at: [4, 2, 0] };
 export const lobby = { fov: 46, pitch: -.035, spots: [[0, 5.2, .35], [-1.75, 6.1, .55], [1.8, 6.1, -.2]] }; // where /images/lobby/ was taken and who stands where (menuShowcase.js)
 export const hides = /^(cont_|warehouse|boundary|hull)/;
 
-const PROPS = ['container', 'dumpster', 'concrete_road_barrier', 'Barrel_01', 'barrel_03', 'wooden_crate_01', 'old_military_crate', 'pallet', 'old_tyre'];
+const PROPS = ['container', 'dumpster', 'concrete_road_barrier', 'Barrel_01', 'barrel_03', 'timber', 'pallet', 'old_tyre'];
 const HAZE = 0xb4b2aa; // the sky's own colour over the horizon: far things and the sea go into it without an edge
 
 function ground(root) {
@@ -36,21 +36,10 @@ function ground(root) {
   flat(-420, -420, 40, 420, 1, outside, -0.05);
 }
 
-// wood that has stood in the open for twenty years is grey, not orange
-function grey(m) {
-  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-  { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.3) * vec3(1.12, 1.05, 0.95); }`); };
-  m.customProgramCacheKey = () => 'grey_wood';
-}
-
 async function props(root) {
   const L = await loadProps(PROPS); await lobbyStands();
-  for (const n of ['wooden_crate_01', 'old_military_crate']) L[n]?.scene.traverse((o) => { if (o.isMesh) grey(o.material); });
   const g = new THREE.Group(), fit = fitter(L, g); g.name = 'realProps'; root.add(g);
-  placeBoxes(MAP_BOXES, L, fit, (b) => {
-    if (b[6] !== 'crate') return; const [x0, y0, z0, x1, y1, z1] = b, long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0);
-    along(b, Math.round(long / short), (...q) => fit(y1 - y0 < 1.05 ? 'old_military_crate' : 'wooden_crate_01', ...q));
-  });
+  placeBoxes(MAP_BOXES, L, fit, (b) => { if (b[6] === 'crate') crate(b, fit); });
   // lying about, knee-high at most
   for (const [x, z, n, a] of [[-26.5, 3.5, 3, 0.3], [-40, 19.6, 2, 1.2], [-34.5, -20.5, 3, 0.1], [-17, -6.5, 2, 0.8], [17, 24.5, 3, 0.2], [-24, -29, 2, 1.1], [24.5, -36, 3, 0.5], [-8.5, 24, 1, 0.9], [2.5, -4.5, 1, 0.4]]) for (let j = 0; j < n; j++) {
     const h = fit('pallet', x - 0.64, j * 0.16, z - 0.54, x + 0.64, j * 0.16 + 0.15, z + 0.54, { turn: a + (j - 1) * 0.16 }); if (h) h.userData.pallet = true; }
@@ -63,11 +52,11 @@ export function buildWorld(scene, renderer) {
   dayMap('/models/port/daylight.png', 96);
   scene.background = new THREE.Color(HAZE); scene.fog = new THREE.Fog(HAZE, 45, 290);
   const files = new THREE.TextureLoader(), sky = files.load('/models/district/sky.jpg'); sky.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450, 48, 32), new THREE.MeshBasicMaterial({ map: sky, color: 0xf6f3ec, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false })));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450, 48, 32), hazySky(new THREE.MeshBasicMaterial({ map: sky, color: 0xf6f3ec, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }))));
   // the factory's sun and sky light: the gun in hand (gun_finish.js) and daylight.js count on this direction
   scene.add(new THREE.HemisphereLight(0xd6dbe0, 0x8a7c68, 1.34));
   const sun = new THREE.DirectionalLight(0xffe6c8, 4.76); sun.position.set(60, 86, 42); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 60, bottom: -60, near: 10, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; scene.add(sun, sun.target);
+  Object.assign(sun.shadow.camera, { left: -68, right: 68, top: 60, bottom: -60, near: 10, far: 260 }); sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
   const light = new RGBELoader().loadAsync('/models/district/yard.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 
   const root = new THREE.Group(); root.name = 'port'; scene.add(root);

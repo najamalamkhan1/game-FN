@@ -11,7 +11,6 @@ const STYLE = {
   bin: {map:()=>surface('worn_corrugated_iron'),tile:2.5},
   boundary: { map: () => T.concrete('#8c8a83'), tile: 4 },
   barrier: { map: () => surface('Diffuse'), tile: 1.2 },
-  crate: { map: () => T.wood(), tile: 2, perBox: true },
   cont_red: { map: () => surface('rusty_painted_metal'), tile: 2.6 },
   cont_blue: { map: () => surface('worn_corrugated_iron'), tile: 2.6 },
   cont_green: { map: () => surface('worn_corrugated_iron'), tile: 2.6 },
@@ -81,8 +80,8 @@ export function buildWorld(scene, renderer) {
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
   sc.left = -65; sc.right = 65; sc.top = 65; sc.bottom = -65; sc.near = 10; sc.far = 260;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.bias = -0.00008;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
   scene.add(sun.target);
 
@@ -90,10 +89,10 @@ export function buildWorld(scene, renderer) {
   const groups = {};
   const meshes = [];
   const CUSTOM = new Set(['proxy','wreck','paving','drum', 'truck_trailer', 'truck_cab', 'bin', 'barrier']);
-  CUSTOM.add('boundary'); CUSTOM.add('warehouse'); CUSTOM.add('fallen'); // drawn by mapv2/ground.glb and mapv2/hall.glb
+  CUSTOM.add('boundary'); CUSTOM.add('warehouse'); CUSTOM.add('fallen'); CUSTOM.add('crate'); // drawn by mapv2/ground.glb and mapv2/hall.glb
   const modelled = new Set(hollowContainers(MAP_BOXES).flatMap((s) => s.boxes)); // v2: container model (props.js)
   for (const b of MAP_BOXES) if (!CUSTOM.has(b[6]) && !isSolidContainer(b) && !modelled.has(b)) (groups[b[6]] ||= []).push(b);
-  const props = addRealProps(scene).then((root) => { lightMaterials(root); renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
+  const props = addRealProps(scene).then((root) => { lightMaterials(root); const spoil = scene.getObjectByName('decay_spoil'); if (spoil) lightMaterials(spoil); renderer.shadowMap.needsUpdate = true; }).catch((e) => console.error('props failed', e));
   for (const [type, list] of Object.entries(groups)) {
     const st = STYLE[type] || STYLE.concrete;
     const map = st.map();
@@ -103,7 +102,6 @@ export function buildWorld(scene, renderer) {
     if(type==='cont_blue')mat.color.set(0x779ab7);
     if(type==='bin')mat.color.set(0x607665);
     if(type==='cont_green')mat.color.set(0x879587);
-    if(type==='crate')mat.color.set(0xc2b7a8);
     entranceWear(mat,type); // v2: stairwell entrances weathered and rusted (metro_decay.js)
     // the station's long side walls end exactly at street level: drawn 5 cm lower, or their tops blink through the asphalt
     const drawn = list.map((b) => (b[4] === 0 && b[1] < -1 && b[5] - b[2] > 10 ? Object.assign([...b], { 4: -0.05 }) : b));

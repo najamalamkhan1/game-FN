@@ -1,3 +1,4 @@
+import {hazySky} from './daylight.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -26,23 +27,13 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     parts.get(color).push([x-w/2,y-h/2,z-d/2,x+w/2,y+h/2,z+d/2]);
   }
   const steel=0x414344;
-  for(const b of MAP_BOXES){
-    const [x,y,z,X,Y,Z,type]=b;
-    if(type==='crate'){
-      for(const a of [x+.07,X-.07])for(const b of [z-.025,Z+.025])detail(0x574734,a,Y/2,b,.11,Y,.05);
-      for(const h of [.08,Y-.08]){
-        for(const a of [x-.026,X+.026])detail(0x685440,a,h,(Z+z)/2,.055,.14,Z-z);
-        for(const b of [z-.045,Z+.045])detail(0x685440,(X+x)/2,h,b,X-x,.14,.065);
-      }
-    }
-  }
   for(const s of [-1,1]){
     for(let j=0;j<20;j++)if(!(brokenStep(s,j)||(j*3+(s>0?1:2))%4!==0))detail(0x2e251d,6,-4.742+j*.25,s*(22.05+.5*j),3.98,.016,.08); // v2: the nosing strips rusted black, most torn off
     for(const x of [3.9,8.1])for(let j=0;j<5;j++)detail(steel,x,2.82,s*(22.2+2.4*j),.2,.38,.1);
     for(const z of [21.9,32.15])detail(0x832c22,6,2.79,z*s,4.8,.5,.2);
   }
   stairDecay(scene);
-  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole',[0x574734]:'crate',[0x685440]:'crate'}; // crate battens weathered like the crates // v2: canopy boards, barrier reflectors, steel rusted
+  const WORN={[0x832c22]:'cont_red',[0xae7b27]:'rail',[steel]:'pole'}; // v2: canopy boards, barrier reflectors, steel rusted
   for(const [color,boxes] of parts){
     const mat=new THREE.MeshStandardMaterial({color,roughness:.78});
     if(WORN[color])entranceWear(mat,WORN[color]);
@@ -51,7 +42,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
   addEquipment(scene);
   const sky=loader.load(base+'sky.jpg');
   sky.colorSpace=THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),new THREE.MeshBasicMaterial({map:sky,color:0xf6f3ec,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false})));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(450,48,32),hazySky(new THREE.MeshBasicMaterial({map:sky,color:0xf6f3ec,side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false}))));
   { // one mood for the whole map: smoke and dust in the air, a warmer, tired sun, the sky a little washed out
     scene.fog.color.set(0xb7b3a7);scene.fog.near=42;scene.fog.far=150;
     sun.color.set(0xffe6c8);sun.intensity*=1.7;
@@ -103,8 +94,9 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
+    if(name==='factory')rightWayUp(root);
     if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST,renderer);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
-    if(name==='metro'){station=root;stationDecay(root);}else outside.push(root);
+    if(name==='metro'){station=root;stationDecay(root);root.add(...underTiles(root));}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
   const wrecks=gltf.loadAsync('/models/props/covered_car.glb').then(({scene:car})=>{
@@ -199,6 +191,39 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     if(station)station.visible=p.y<.4 || (Math.abs(p.x-6)<3.2 && Math.abs(p.z)>21 && Math.abs(p.z)<39);
   }
   return {sun,meshes,ready,update};
+}
+
+// The model's signs and its shutter hang upside down on their boards ("KEEP CLEAR" read "KEEb CTEVB"): every flat piece of them whose picture
+// runs the wrong way up the wall is turned over in its own patch of the picture.
+function rightWayUp(root){
+  const P=[0,1,2].map(()=>new THREE.Vector3()),e=new THREE.Vector3(),f=new THREE.Vector3(),n=new THREE.Vector3();
+  root.traverse(o=>{
+    if(!o.isMesh||!/^(Props1|GarageDoor)_/.test(o.material.name)||!o.geometry.attributes.uv)return;
+    const g=o.geometry,pos=g.attributes.position,uv=g.attributes.uv,N=pos.count,ix=g.index?g.index.array:Uint32Array.from({length:N},(_,i)=>i);
+    const up=Int32Array.from({length:N},(_,i)=>i),find=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i;};
+    for(let t=0;t<ix.length;t+=3){up[find(ix[t])]=find(ix[t+1]);up[find(ix[t+1])]=find(ix[t+2]);}
+    const sets=new Map();
+    for(let t=0;t<ix.length;t+=3){
+      const k=find(ix[t]);if(!sets.has(k))sets.set(k,{dv:0,du:0,flat:true});const s=sets.get(k);
+      for(let j=0;j<3;j++)P[j].fromBufferAttribute(pos,ix[t+j]).applyMatrix4(o.matrixWorld);
+      n.crossVectors(e.subVectors(P[1],P[0]),f.subVectors(P[2],P[0]));const a=n.length();if(a<1e-9)continue;n.divideScalar(a);if(Math.abs(n.y)>.3){s.flat=false;continue;}
+      for(let j=0;j<3;j++){const q=(j+1)%3;e.subVectors(P[q],P[j]);const right=e.x*n.z-e.z*n.x; // along the wall, to the right of who reads it
+        s.dv+=(uv.getY(ix[t+q])-uv.getY(ix[t+j]))*e.y;s.du+=(uv.getX(ix[t+q])-uv.getX(ix[t+j]))*right;}
+    }
+    const wrong=new Map();for(const [k,s] of sets)if(s.flat&&s.dv>0)wrong.set(k,{u0:9,u1:-9,v0:9,v1:-9,turn:s.du<0});
+    if(!wrong.size)return;
+    for(let i=0;i<N;i++){const w=wrong.get(find(i));if(!w)continue;const u=uv.getX(i),v=uv.getY(i);w.u0=Math.min(w.u0,u);w.u1=Math.max(w.u1,u);w.v0=Math.min(w.v0,v);w.v1=Math.max(w.v1,v);}
+    const out=new Float32Array(N*2);for(let i=0;i<N;i++){const w=wrong.get(find(i)),u=uv.getX(i),v=uv.getY(i);out[2*i]=w?.turn?w.u0+w.u1-u:u;out[2*i+1]=w?w.v0+w.v1-v:v;}
+    g.setAttribute('uv',new THREE.BufferAttribute(out,2));
+  });
+}
+// The platform's tiles are single slabs with a hair's breadth between them: the black under them came through as dashes that flickered.
+function underTiles(root){
+  const out=[];
+  root.traverse(o=>{if(!o.isMesh||!/^Platform_floor/.test(o.material.name))return;const b=new THREE.Box3().setFromObject(o,true);if(b.max.x-b.min.x<2)return;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(b.max.x-b.min.x,b.max.z-b.min.z).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({name:'tile_joints',color:0x2c2620}));
+    m.position.set((b.min.x+b.max.x)/2,b.max.y-.022,(b.min.z+b.max.z)/2);root.worldToLocal(m.position);out.push(m);});
+  return out;
 }
 
 // v2: the cover over the wrecked cars has stood out for years: the fabric bleached and grey, dust and grime

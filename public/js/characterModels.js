@@ -169,6 +169,7 @@ export function makeCharacter(fighter,skin='default') {
     curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, side: 0, nod: 0, waist: 0, tilt: 0, armsUp: 1, feet: null, turned: new Map(),
     hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'), throat: findBone(inner, 'Neck'),
     arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
+    legs: ['Left', 'Right'].map((n) => ['UpLeg', 'Leg', 'Foot'].map((m) => findBone(inner, n + m))), baseY: inner.position.y, sink: SINK[fighter] || 0, slide: 0,
     rightHand: findBone(inner, 'RightHand'),
     leftHand: findBone(inner, 'LeftHand'),
     rightKnuckle: findBone(inner, 'RightHandMiddle1') || findBone(inner, 'RightHandIndex1'),
@@ -292,6 +293,43 @@ function lean(model, c, state) {
   c.arms.forEach((b, i) => onChest(c, b, [AHEAD, -over], [RIGHT, c.look * 0.65 * c.armsUp - up + c.side * arms[i]]));
 }
 
+// ---- down low ----
+// Kneeling, knee and hind foot hung in the air, the foot as high as SINK (metres): the whole fighter comes down DOWN, the hind foot the
+// rest, and the front foot, which stood well, stays where it was. Sliding, a kneeling fighter glided over the ground: now the front leg goes out ahead, the other is tucked under, the
+// back leans away. The head stays near where shots hit it (crouchTop in shared/weapons.js), so the hips come down no further than that.
+const SINK = { sarge: 0.042, dash: 0.081, atlas: 0.089, breach: 0.087, whisper: 0.032 }, DOWN = 0.035;
+const lA = new THREE.Vector3(), lB = new THREE.Vector3(), lC = new THREE.Vector3(), lT = new THREE.Vector3(), lK = new THREE.Vector3(), lU = new THREE.Vector3(), lN = new THREE.Vector3(), lQ = Q(), lP = Q(), lF = Q();
+function swing(c, bone, from, to) { // turns a bone so that what lay along `from` lies along `to` (both in the world)
+  if (!c.turned.has(bone)) c.turned.set(bone, bone.quaternion.clone());
+  lQ.setFromUnitVectors(from.normalize(), to.normalize()); bone.parent.getWorldQuaternion(lP);
+  bone.quaternion.premultiply(lP).premultiply(lQ).premultiply(lP.invert()); bone.updateMatrixWorld(true);
+}
+function reach(c, [thigh, shin, foot], target, knee, toes) { // the foot to target, the knee towards `knee`, the foot held as it was, its toes up by `toes`
+  thigh.getWorldPosition(lA); shin.getWorldPosition(lB); foot.getWorldPosition(lC); foot.getWorldQuaternion(lF);
+  const a = lA.distanceTo(lB), b = lB.distanceTo(lC), d = Math.min(lU.subVectors(target, lA).length(), (a + b) * 0.995); lU.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+  lN.copy(knee).addScaledVector(lU, -knee.dot(lU)).normalize(); lK.copy(lA).addScaledVector(lU, x).addScaledVector(lN, h);
+  swing(c, thigh, lB.sub(lA), lN.subVectors(lK, lA)); foot.getWorldPosition(lC); shin.getWorldPosition(lB); swing(c, shin, lC.sub(lB), lN.copy(lA).addScaledVector(lU, d).sub(lB));
+  if (!c.turned.has(foot)) c.turned.set(foot, foot.quaternion.clone());
+  if (toes) lF.premultiply(lQ.setFromAxisAngle(RIGHT, toes)); foot.quaternion.copy(foot.parent.getWorldQuaternion(lP).invert()).multiply(lF); foot.updateMatrixWorld(true);
+}
+const KNEE = new THREE.Vector3(), SIDE = new THREE.Vector3();
+function kneel(model, c, state) {
+  const k = state.fresh ? 1 : 1 - Math.exp(-state.dt * 14), rest = state.alive ? c.lower.crouchIdle?.getEffectiveWeight() || 0 : 0;
+  c.slide += ((state.alive && state.slide ? 1 : 0) - c.slide) * k; const s = c.slide < 0.01 ? 0 : c.slide, still = rest * (1 - s);
+  c.inner.position.y = c.baseY - DOWN * still - 0.17 * s;
+  if (still < 0.02 && !s || !c.legs[0][2] || !c.legs[1][2]) return;
+  model.updateMatrixWorld(true); model.getWorldQuaternion(lF); RIGHT.set(1, 0, 0).applyQuaternion(lF); AHEAD.set(0, 0, -1).applyQuaternion(lF);
+  const ground = model.getWorldPosition(SIDE).y, [front, under] = c.legs, hip = c.hips.getWorldPosition(vK);
+  const bent = ([thigh, shin], ahead, out, up) => { thigh.getWorldPosition(lA); shin.getWorldPosition(KNEE).sub(lA).normalize(); lN.set(0, up, 0).addScaledVector(AHEAD, ahead).addScaledVector(RIGHT, out).normalize(); return KNEE.lerp(lN, s).clone(); };
+  front[2].getWorldPosition(lT); lT.y += DOWN * still;
+  if (s) { lC.copy(hip).addScaledVector(AHEAD, 0.74).addScaledVector(RIGHT, -0.13).setY(ground + 0.13); lT.lerp(lC, s); }
+  reach(c, front, lT, bent(front, 1, 0, 0.9), 0.5 * s);
+  under[2].getWorldPosition(lT); lT.y -= (c.sink - DOWN) * still;
+  if (s) { lC.copy(hip).addScaledVector(AHEAD, 0.2).addScaledVector(RIGHT, 0.06).setY(ground + 0.1); lT.lerp(lC, s); }
+  reach(c, under, lT, bent(under, 1, 0.9, 0.35), 0);
+}
+
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vK = new THREE.Vector3();
 const vD = new THREE.Vector3(), vE = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
 const HANDLE = new THREE.Vector3(0, -0.06, 0.03); // pistol-grip position in gun space (meters)
@@ -319,7 +357,7 @@ export function poseCharacter(model, state, gun) {
     blendLayer(c.upper, NONE, 1 - Math.exp(-dt * 14));
   } else {
     if (c.dead) { c.dead = false; if (c.death) c.death.setEffectiveWeight(0); }
-    legs(c, state, state.fresh ? 1 : 1 - Math.exp(-dt * 12));
+    legs(c, state.slide ? { ...state, speed: 0, yaw: undefined } : state, state.fresh ? 1 : 1 - Math.exp(-dt * 12));
     // upper body
     let up = state.crouch ? 'crouchAim' : 'aim';
     if (state.reloading && c.upper.reload) up = 'reload';
@@ -332,6 +370,7 @@ export function poseCharacter(model, state, gun) {
   for (const [bone, q] of c.turned) bone.quaternion.copy(q); c.turned.clear();
   c.mixer.update(dt);
   lean(model, c, state);
+  kneel(model, c, state);
   if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, look: c.look, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
   if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm

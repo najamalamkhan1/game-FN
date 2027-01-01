@@ -130,7 +130,7 @@ export function scatter(root) {
   for (let z = -46.5; z < 46.5; z += 0.22) { for (const x of [...RAILS, 19.6, 39.75]) if (lumps(x * 3 + 1, z * 0.28) > 0.5 && rnd() < 0.8) weed(x + range(-0.09, 0.09) * (x > 39 ? 0.6 : 1), z, range(0.35, 0.8)); }
   for (const [x, z] of pick(asphalt, 40, 0.5)) clump(x, z, range(0.25, 0.8), 9, 0.7, 0.6);
   for (const [x0, z0, x1, z1] of roofHoles()) clump((x0 + x1) / 2, (z0 + z1) / 2, 1.3, 10, 0.7, 0.2);
-  const green = [0x4d5a2c, 0x5a6433, 0x444f2a, 0x6a6c3a].map((c) => new THREE.Color(c)), dry = [0x8b7b50, 0x9a8a60, 0x766844].map((c) => new THREE.Color(c)), leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); leaf.name = 'weeds';
+  const green = [0x3a4128, 0x434a31, 0x343a26, 0x4b4b35].map((c) => new THREE.Color(c)), dry = [0x665e49, 0x6f6752, 0x564f3f].map((c) => new THREE.Color(c)), leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); leaf.name = 'weeds';
   leaf.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = nonPerturbedNormal = normalize(vNormal); // both sides of a blade are lit alike'); sink(sh, 42, true); }; leaf.customProgramCacheKey = () => 'port_weeds';
   const kinds = [blades(15, 0.09, 0.43, 0.023, 0.2), blades(18, 0.13, 0.3, 0.022, 0.19), blades(8, 0.03, 0.16, 0.07, 0.21)];
   kinds.forEach((g, v) => sow('port_weeds', g, leaf, weeds.filter((_, i) => [0, 1, 1, 2, 0, 1, 1][i % 7] === v).map(([x, z, s, d]) => { const c = d ? dry : green, k = Math.min(1.05, s * range(0.85, 1.15)); return [x, 0, z, [0, rnd() * 6.3, 0], [k, k, k], c[Math.floor(rnd() * c.length)]]; }), { seen: 42, cell: 16 }));
