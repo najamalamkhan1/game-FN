@@ -25,8 +25,9 @@ export async function addRealProps(scene) {
     const [x0, y0, z0, x1, y1, z1, type] = b, L = Math.max(x1 - x0, z1 - z0);
     if (type === 'crate') crate(b, fit);
     else if (type === 'truck_trailer') {
-      trailerFrame(T, root, (x0 + x1) / 2, z0, z1);
-      if (z0 < 0) { fire[tanks] = { value: 0 }; tanker(root, (x0 + x1) / 2, z0, z1, tanks, fire[tanks]); tanks++; return; }
+      if (z0 < 0) fire[tanks] = { value: 0 };
+      trailerFrame(T, root, (x0 + x1) / 2, z0, z1, z0 < 0 ? fire[tanks] : null);
+      if (z0 < 0) { tanker(root, (x0 + x1) / 2, z0, z1, tanks, fire[tanks]); tanks++; return; }
       fit(L > 7 ? 'container40' : 'container', x0 + 0.04, 1.1, z0 + 0.02, x1 - 0.04, y1, z1 - 0.02, { tint: 0xe0a46a });
     } else if (type === 'truck_cab') {
       // the cab faces away from its trailer; its chassis tail runs under the trailer

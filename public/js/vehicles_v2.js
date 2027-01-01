@@ -8,7 +8,9 @@ import { panes, tankers } from './breakables.js';
 
 const COLOURS = { red: 0x8c1a15, blue: 0x1d4c88, white: 0xb9bab4, green: 0x2b5440, silver: 0x8f9497, steel: 0x9fa3a3 };
 const kept = new Map(), once = (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); };
-const plain = (name, color, o) => once(name, () => enamel(color, { name: 'veh_' + name, ...o }));
+let fire = null; const fires = []; // what is built now burns with this tanker: everything on it, down to the lamps, has colours that char with it
+const burning = (char, f) => { const was = fire; fire = char || null; if (fire && !fires.includes(fire)) fires.push(fire); const r = f(); fire = was; return r; }, hot = (k) => k + (fire ? '_' + fires.indexOf(fire) : '');
+const plain = (name, color, o) => once(hot(name), () => enamel(color, { name: 'veh_' + name, char: fire, ...o }));
 const M = {
   black: () => plain('black', 0x161719, { gloss: 0.3, chipped: 0, dirt: 0.5 }), chrome: () => plain('chrome', 0xa9acad, { gloss: 0.8, metal: 1, chipped: 0.4, dirt: 0.55, junk: 0.5 }), beam: () => plain('beam', 0x232629, { gloss: 0.2, chipped: 0.7, dirt: 0.8, junk: 0.85 }),
   lamp: () => plain('lamp', 0xc9ccc8, { gloss: 1, chipped: 0, dirt: 0.25 }), red: () => plain('redlamp', 0x7d0a08, { gloss: 1, chipped: 0, dirt: 0.25 }), amber: () => plain('amber', 0xb4480a, { gloss: 1, chipped: 0, dirt: 0.25 }),
@@ -25,8 +27,9 @@ const pane = (to, g, tough, out = false) => { const o = new THREE.Mesh(g, glass(
 // ---- the truck's cab, in the model's own units. The maker's badges stay off
 const BADGE = /(?:8ed_Material|8ed_Metalic|016_Metalic|002_Metalic|001_Yellow)/;
 const PART = (o, m) => (/tyre/i.test(m) ? 'tyre' : /rims|hubs/i.test(m) ? 'rim' : /003_Material/.test(o) ? 'window' : /005__0|007__0/.test(o) ? 'mirror' : /white|glass/i.test(m) ? 'lamp' : /red/i.test(m) ? 'red' : /yellow/i.test(m) ? 'amber' : /dark/i.test(m) ? 'black' : /grey/i.test(m) || /01[1234]_Material/.test(o) ? 'body' : /trailor/i.test(m) ? 'beam' : 'black');
-const wheel = (src, part) => once(part + src.uuid, () => enamel(part === 'rim' ? 0xc4c6c6 : 0x8d8a86, { name: 'veh_' + part, map: src.map, normalMap: src.normalMap, gloss: part === 'rim' ? 0.55 : 0, metal: part === 'rim' ? 0.5 : 0, chipped: part === 'rim' ? 0.6 : 0, junk: part === 'rim' ? 0.85 : 0, dirt: 0.8 }));
-export function cab(T, colour, char) {
+const wheel = (src, part) => once(hot(part + src.uuid), () => enamel(part === 'rim' ? 0xc4c6c6 : 0x8d8a86, { name: 'veh_' + part, char: fire, map: src.map, normalMap: src.normalMap, gloss: part === 'rim' ? 0.55 : 0, metal: part === 'rim' ? 0.5 : 0, chipped: part === 'rim' ? 0.6 : 0, junk: part === 'rim' ? 0.85 : 0, dirt: 0.8 }));
+export const cab = (T, colour, char) => burning(char, () => cabOf(T, colour, char));
+function cabOf(T, colour, char) {
   if (!T.truck) return null;
   const scene = T.truck.scene.clone(true), bounds = T.truck.box, unit = bounds.getSize(new THREE.Vector3()).x / 2.5, mid = (bounds.min.x + bounds.max.x) / 2, v = new THREE.Vector3(), inv = new THREE.Matrix4(), gone = [], windows = [];
   scene.updateMatrixWorld(true);
@@ -38,7 +41,7 @@ export function cab(T, colour, char) {
     o.material = part === 'body' ? coat(colour, char) : part === 'tyre' || part === 'rim' ? wheel(src, part) : M[part]();
   });
   for (const o of gone) o.removeFromParent();
-  for (const o of windows) { for (const g of apart(floats(o.geometry.clone()))) { if (g.attributes.position.count < 18) continue; g.computeBoundingBox(); const s = g.boundingBox.clone().applyMatrix4(o.matrixWorld).getSize(new THREE.Vector3()).divideScalar(unit); const q = pane(o.parent, paneUv(g), s.x > 1.2 && s.y > 0.5 ? 3 : 1, colour === 'white' && s.x < 0.5 && windows.out !== true && (windows.out = true)); q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.scale.copy(o.scale); } o.removeFromParent(); }
+  for (const o of windows) { for (const g of apart(floats(o.geometry.clone()))) { g.computeBoundingBox(); const s = g.boundingBox.clone().applyMatrix4(o.matrixWorld).getSize(new THREE.Vector3()).divideScalar(unit); if (Math.max(s.x, s.y, s.z) < 0.3) continue; const q = pane(o.parent, paneUv(g), s.x > 1.2 && s.y > 0.5 ? 3 : 1, colour === 'white' && s.x < 0.5 && windows.out !== true && (windows.out = true)); q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.scale.copy(o.scale); } o.removeFromParent(); }
   // what one sees through the glass: a dashboard, a wheel, two seats, the bunk's curtain. Metres from the front, the middle and the ground
   const room = new THREE.Group(); room.position.set(mid, bounds.min.y, bounds.max.z); room.scale.setScalar(unit); scene.add(room);
   const dark = [box(1.6, 0.06, 1.5, 0, 1.18, -1.0), box(1.6, 0.34, 0.34, 0, 1.52, -0.5, 0.12), box(0.62, 0.16, 0.2, 0.4, 1.74, -0.52, 0.3), new THREE.TorusGeometry(0.21, 0.016, 6, 26).rotateX(-1.05).translate(0.4, 1.82, -0.74), box(0.4, 0.03, 0.02, 0.4, 1.82, -0.74, -1.05), box(0.05, 0.05, 0.36, 0.4, 1.72, -0.62, 0.9), box(1.64, 1.5, 0.04, 0, 2.0, -1.66)], cloth = [];
@@ -46,14 +49,14 @@ export function cab(T, colour, char) {
   return { scene, box: bounds, drop: 0 };
 }
 // The rear axle of the truck model (four real wheels), in metres, to stand under a trailer.
-const axle = (T) => once('axle', () => {
+const axle = (T) => once(hot('axle'), () => {
   const { scene, box: bounds } = T.truck, unit = bounds.getSize(new THREE.Vector3()).x / 2.5, all = new THREE.Box3(), m = new THREE.Matrix4(), parts = []; scene.updateMatrixWorld(true);
   scene.traverse((o) => { if (o.isMesh && /^Object_3_/.test(o.name)) { parts.push(o); all.union(new THREE.Box3().setFromObject(o, true)); } }); const s = 1.09 / unit, c = all.getCenter(new THREE.Vector3());
   return parts.map((o) => { const g = floats(o.geometry.clone()); g.deleteAttribute('tangent'); g.deleteAttribute('uv1'); g.applyMatrix4(m.makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-c.x, -all.min.y, -c.z)).multiply(o.matrixWorld)); const src = [].concat(o.material)[0]; return [g, wheel(src, PART(o.name, src.name))]; });
 });
 
 // A semi-trailer's frame: front at z = 0, back at -len. Two rails with cross members, landing legs, side guards, mudguards, mud flaps, lamps and the bar at the back.
-const frame = (len) => once('frame' + len, () => {
+const frame = (len) => once(hot('frame' + len), () => {
   const steel = [], flaps = [], red = [], amber = [], plate = [], neck = 2.2, bar = (to, w, h, d, x, y, z, rx = 0, rz = 0) => to.push(box(w, h, d, x, y, z, rx, 0, rz));
   for (const s of [-1, 1]) {
     bar(steel, 0.16, 0.025, len, s * 0.46, 1.085, -len / 2); bar(steel, 0.02, 0.09, neck, s * 0.46, 1.03, -neck / 2);          // rail: low over the truck's tail...
@@ -66,7 +69,8 @@ const frame = (len) => once('frame' + len, () => {
   bar(steel, 2.3, 0.13, 0.09, 0, 0.5, -len + 0.07); bar(plate, 0.52, 0.12, 0.015, 0, 0.72, -len + 0.04); for (let z = -0.4; z > -len; z -= 0.75) bar(steel, 2.3, 0.07, 0.05, 0, 1.06, z);
   return [[mergeGeometries(steel), M.beam()], [mergeGeometries(flaps), M.black()], [mergeGeometries(red), M.red()], [mergeGeometries(amber), M.amber()], [mergeGeometries(plate), M.plate()]];
 });
-export function trailerFrame(T, root, x, z0, z1) {
+export const trailerFrame = (T, root, x, z0, z1, char) => burning(char, () => trailerOf(T, root, x, z0, z1));
+function trailerOf(T, root, x, z0, z1) {
   if (!T.truck) return; const len = z1 - z0, front = Math.abs(z1) > Math.abs(z0) ? 1 : -1, holder = new THREE.Group(); holder.position.set(x, 0, front > 0 ? z1 : z0); holder.rotation.y = front > 0 ? 0 : Math.PI;
   for (const [g, m] of frame(len)) add(holder, g, m); for (const at of [1.15, 2.35]) for (const [g, m] of axle(T)) add(holder, g, m).position.z = -len + at; root.add(holder);
 }
@@ -84,7 +88,8 @@ const PICK = { name: [0, 0.5, 1, 1], flammable: [0.01, 0, 0.53, 0.5], diamond: [
 const cutTo = (g, [u0, v0, u1, v1]) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0)); return g; };
 
 // A fuel tanker's barrel. Everything stays inside the trailer's collision box [cx +- 1.25, 0..3.7, z0..z1]; the truck is on the z0 end.
-export function tanker(root, cx, z0, z1, n, char) {
+export const tanker = (root, cx, z0, z1, n, char) => burning(char, () => tankerOf(root, cx, z0, z1, n, char));
+function tankerOf(root, cx, z0, z1, n, char) {
   const len = z1 - z0, R = 1.17, Y = 2.28, body = len - 0.9, half = body / 2, G = new THREE.Group(); G.position.set(cx, 0, (z0 + z1) / 2); root.add(G);
   const shell = enamel(COLOURS.white, { name: 'veh_coat', gloss: 0.75, dirt: 0.65, chipped: 0.6, junk: 0.78, char }), band = enamel(n % 2 ? COLOURS.blue : COLOURS.red, { name: 'veh_coat', gloss: 0.75, dirt: 0.65, chipped: 0.6, junk: 0.78, char }), iron = enamel(0x6f7476, { name: 'veh_coat', gloss: 0.3, dirt: 0.7, chipped: 0.7, junk: 0.95, char }), tube = (r, l, a = 0, w = 6.2832, seg = 72) => new THREE.CylinderGeometry(r, r, l, seg, 1, true, a, w).rotateX(Math.PI / 2);
   const hull = [tube(R, body)]; for (const s of [-1, 1]) { const q = 14, pts = []; for (let i = 0; i <= q; i++) { const a = i / q * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) ** 0.7 * R), Math.sin(a) * 0.4)); } const cap = new THREE.LatheGeometry(pts, 64).rotateX(Math.PI / 2); if (s < 0) cap.rotateY(Math.PI); hull.push(cap.translate(0, 0, s * half)); }

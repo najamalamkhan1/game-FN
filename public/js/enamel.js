@@ -16,6 +16,7 @@ export function enamel(color, { name = 'veh_coat', gloss = 0.8, dirt = 0.5, chip
   const m = new THREE.MeshLambertMaterial({ color, map, normalMap, vertexColors, side }), rust = photo('rust_coarse_01'); m.name = name || ''; const none = { value: 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { chipMap: chips(), rustMap: { value: rust.map }, eK: { value: new THREE.Vector4(gloss, dirt, chipped, metal) }, eChar: char || none, eJunk: { value: junk } });
+    sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/normalShadowBias/g, 'normalShadowBias + 0.06')); // (curved sheet threw a net of shadows on itself)
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D chipMap, rustMap; uniform vec4 eK; uniform float eChar, eJunk; float eShine = 1.0;\n${NOISE}void main() {`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { ${WORLD} vec3 g = abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); vec2 q = g.y > max(g.x, g.z) ? eP.xz : g.x > g.z ? eP.zy : eP.xy; float up = smoothstep(0.55, 0.95, eN.y), y = eP.y;
@@ -30,14 +31,16 @@ export function enamel(color, { name = 'veh_coat', gloss = 0.8, dirt = 0.5, chip
       c = mix(c, c * vec3(0.72, 0.52, 0.4), halo * 0.75); c *= 1.0 - 0.35 * smoothstep(at - 0.02, at, w) * (1.0 - gone); c = mix(c, c * vec3(0.6, 0.42, 0.32), eJunk * 0.6 * smoothstep(0.62, 0.86, en(vec2(q.x * 21.0, q.y * 0.7 + 3.0))) * (1.0 - up)); c = mix(c, deep, gone); }
     float film = eK.y * (0.9 * (1.0 - smoothstep(0.12, 0.85, y + (mid - 0.5) * 0.3)) * (0.55 + 0.45 * fine) + 0.22 * smoothstep(0.55, 0.9, run) * (1.0 - up) + up * (0.16 + 0.22 * mid));
     c = mix(c, vec3(0.19, 0.165, 0.13), clamp(film, 0.0, 0.85));
-    if (eChar > 0.0) { float b = smoothstep(0.0, 0.35, eChar * 1.35 - 0.35 * en(q * 2.3) - 0.2 * mid - 0.25 * (1.0 - smoothstep(0.6, 2.6, y))); vec3 burnt = mix(vec3(0.018, 0.016, 0.015), mix(vec3(dot(rc, vec3(0.333))), rc, 0.55) * 0.5, smoothstep(0.5, 0.8, 0.6 * en(q * 3.0) + 0.4 * en(q * 17.0))); c = mix(c, burnt, b); film = max(film, b); }
+    if (eChar > 0.0) { vec2 bend = q + 0.8 * vec2(en(q * 2.1 + 3.0), en(q * 2.1 + 17.0)); float f = 0.42 * en(bend * 1.3) + 0.27 * en(bend * 3.3 + 5.0) + 0.18 * en(bend * 8.7) + 0.13 * en(q * 31.0); // soot: from the top down, in tongues, the paint browning ahead of it
+      float when = 0.5 * (1.0 - smoothstep(0.4, 3.5, y)) + 0.5 * f - 0.14 * en(vec2(q.x * 9.0, q.y * 0.5)), t = eChar * 1.25, b = smoothstep(when, when + 0.1, t), warm = smoothstep(when - 0.16, when, t);
+      c = mix(c, c * vec3(0.5, 0.32, 0.2) * (0.7 + 0.6 * fine), warm); vec3 burnt = mix(vec3(0.034, 0.031, 0.029) * (0.7 + 0.6 * mid), mix(vec3(dot(rc, vec3(0.333))), rc, 0.55) * 0.5, smoothstep(0.5, 0.72, 0.5 * en(q * 2.7) + 0.3 * en(q * 9.0) + 0.2 * en(q * 29.0))); c = mix(c, burnt, b); film = max(film, max(b, warm * 0.7)); }
     if (!gl_FrontFacing) { c = vec3(0.022); film = 1.0; }
     eShine = (1.0 - clamp(film * 1.15, 0.0, 1.0)) * (1.0 - bare) * (1.0 - gone) * (1.0 - 0.55 * eJunk); diffuseColor.rgb = c; }`)
       .replace('#include <opaque_fragment>', `{ ${WORLD} vec3 v = normalize(eV), r = reflect(-v, eN); float nv = clamp(dot(v, eN), 0.0, 1.0), f = mix(0.045 + 0.7 * pow(1.0 - nv, 4.0), 0.62 + 0.3 * pow(1.0 - nv, 3.0), eK.w), lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.6)) / max(dot(diffuseColor.rgb, vec3(0.6)), 0.02), 0.0, 1.0);
     vec3 s = eSky(r) * (0.55 + 0.45 * lit); float hot = pow(max(dot(r, vec3(0.531, 0.761, 0.372)), 0.0), 260.0) * 3.5 * lit; outgoingLight = mix(outgoingLight, s * mix(vec3(1.0), diffuseColor.rgb * 1.5, eK.w), f * eK.x * eShine) + vec3(1.0, 0.93, 0.8) * (hot * eK.x * eShine); }
   #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'enamel3'; return m;
+  m.customProgramCacheKey = () => 'enamel4'; return m;
 }
 
 // ---- glass. Two materials with one shader: whole, and what is left in the frame after it broke
@@ -46,7 +49,7 @@ export function glass() {
   if (panes) return panes;
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
   let s = 5; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; g.fillStyle = '#fff'; // teeth all round the edge
-  for (let e = 0; e < 4; e++) { g.save(); g.translate(S / 2, S / 2); g.rotate(e * Math.PI / 2); g.translate(-S / 2, -S / 2); for (let x = -6; x < S;) { const w = 9 + 30 * r(), h = (r() < 0.25 ? 52 : 20) * (0.25 + r()); g.beginPath(); g.moveTo(x, -2); g.lineTo(x + w, -2); g.lineTo(x + w * (0.1 + 0.8 * r()), h); g.fill(); x += w * 0.8; } g.restore(); }
+  for (let e = 0; e < 4; e++) { g.save(); g.translate(S / 2, S / 2); g.rotate(e * Math.PI / 2); g.translate(-S / 2, -S / 2); for (let x = -6; x < S;) { const w = 5 + 46 * r() ** 2, h = r() < 0.3 ? 3 : (r() < 0.22 ? 74 : 24) * (0.15 + r()); g.beginPath(); g.moveTo(x, -2); g.lineTo(x + w, -2); g.lineTo(x + w * (0.1 + 0.8 * r()), h); g.fill(); x += w * 0.8; } g.restore(); }
   const teeth = new THREE.CanvasTexture(c), full = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); full.needsUpdate = true;
   const make = (map, name) => { const m = new THREE.MeshLambertMaterial({ color: 0x1d2624, transparent: true, side: THREE.DoubleSide, depthWrite: false }); m.name = name; m.defines = { USE_UV: '' };
     m.onBeforeCompile = (sh) => { sh.uniforms.paneMap = { value: map }; sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform sampler2D paneMap;\n${NOISE}void main() {\n  if (texture2D(paneMap, vUv).r < 0.5) discard;`)

@@ -32,10 +32,15 @@ export class Breakables {
     this.scene = scene; this.fires = [];
     if (tankers.length) { // one draw for all flames and one for the smoke of a tanker, there from the start (size nought), or the first shot would wait for their shaders
       for (const t of tankers) { const { x, z, half, top } = t, f = { t, lit: { value: 0 }, span: { value: new THREE.Vector2(1e9, 1e9) }, at: -1, leaks: [], boom: false };
-        const list = [[x, top - 0.25, z - half * 0.5, 1.5, 2.6, 12], [x + 0.1, top - 0.25, z + half * 0.05, 1.7, 3.3, 14], [x - 0.1, top - 0.25, z + half * 0.6, 1.4, 2.5, 11]]; for (const s of [-1, 1]) for (const q of [-0.6, 0.05, 0.62]) list.push([x + s * 1.0, 0.03, z + q * half, 1.5, 1.5, 7]);
+        const list = [[x, top - 0.25, z - half * 0.5, 1.5, 2.6, 12], [x + 0.1, top - 0.25, z + half * 0.05, 1.7, 3.3, 14], [x - 0.1, top - 0.25, z + half * 0.6, 1.4, 2.5, 11]]; for (const s of [-1, 1]) for (const q of [-0.8, -0.42, 0, 0.42, 0.8]) list.push([x + s * (0.8 + 0.3 * R()), 0.0, z + q * half, 2.0, 1.5 + 0.6 * R(), 9]);
         f.flames = flames(list, f.lit); f.smoke = smoke([[x, top + 0.5, z - half * 0.3, 1.5, 34, 0.97, 30, 11, 1], [x, top + 0.6, z + half * 0.4, 1.6, 38, 0.97, 30, 12, 1]], { fog: [0.56, 0.61, 0.66], span: f.span });
         const gl = new THREE.Mesh(new THREE.PlaneGeometry(13, half * 2 + 9).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { lit: f.lit, time: clock }, vertexShader: 'varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float lit, time; varying vec2 vQ; void main() { float r = max(0.0, 1.0 - length(vQ)); gl_FragColor = vec4(vec3(0.5, 0.17, 0.035) * r * r * lit * (0.8 + 0.12 * sin(time * 11.0) + 0.08 * sin(time * 23.0)), 1.0); }' })); gl.position.set(x, 0.035, z); gl.renderOrder = 1; gl.name = 'fire_glow';
-        scene.add(f.flames, f.smoke, gl); this.fires.push(f); }
+        const soot = new THREE.Mesh(new THREE.PlaneGeometry(9, half * 2 + 6).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { char: t.char, lit: f.lit, time: clock }, vertexShader: 'varying vec2 vQ, vP; void main() { vQ = uv * 2.0 - 1.0; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `uniform float char, lit, time; varying vec2 vQ, vP; float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() { float edge = 1.0 - max(abs(vQ.x), abs(vQ.y)) + 0.35 * (n(vP * 0.9) - 0.5) + 0.16 * (n(vP * 3.7) - 0.5), a = smoothstep(0.12, 0.6, edge) * smoothstep(0.0, 0.5, char) * (0.62 + 0.25 * n(vP * 6.0));
+  float pool = smoothstep(0.3, 0.42, edge) * lit, f = 0.6 * n(vP * 2.3 + vec2(time * 0.5, -time * 1.4)) + 0.4 * n(vP * 5.9 - vec2(time * 1.1, time * 2.1)), fl = pool * smoothstep(0.42, 0.72, f); // burning fuel on the ground
+  vec3 fireC = mix(vec3(0.75, 0.13, 0.01), vec3(1.0, 0.55, 0.16), smoothstep(0.55, 0.85, f)); gl_FragColor = vec4(mix(vec3(0.02, 0.018, 0.016), fireC, fl), max(a, fl * 0.9)); }` })); soot.position.set(x, 0.03, z); soot.renderOrder = 1; soot.name = 'fire_glow_soot';
+        scene.add(f.flames, f.smoke, soot, gl); this.fires.push(f); }
     }
   }
 
@@ -45,7 +50,7 @@ export class Breakables {
     ray.set(from, dir); ray.far = len + 0.05;
     for (const p of panes) { if (p.gone) continue; const hit = ray.intersectObject(p.mesh, false)[0]; if (hit) this.glass(p, hit, dir); }
     if (e[3] === 0) for (const f of this.fires) { const t = f.t; if (Math.abs(e[0] - t.x) < t.R + 0.14 && Math.abs(e[1] - t.Y) < t.R + 0.3 && Math.abs(e[2] - t.z) < t.half + 0.5) this.ignite(f, e); }
-    const sea = waterAt.sea, through = sea !== undefined && dir.y < -0.01 && (e[3] === 2 ? to.y < sea : e[3] === 0 && Math.abs(to.y) < 0.03 && e[4]?.[1] > 0.9 && !groundAt(to.x, to.z)); if (through) { const k = (from.y - sea) / -dir.y; this.splash(from.x + dir.x * k, sea + 0.03, from.z + dir.z * k, 3); return true; }
+    const sea = waterAt.sea, through = sea !== undefined && dir.y < -0.01 && (e[3] === 2 ? to.y < sea : e[3] === 0 && Math.abs(to.y) < 0.03 && e[4]?.[1] > 0.9 && !groundAt(to.x, to.z)); if (through) { const k = (from.y - sea) / -dir.y; this.splash(from.x + dir.x * k, sea + 0.03, from.z + dir.z * k, 4.5); return true; }
     if (e[3] === 0 && e[4] && e[4][1] > 0.8 && waterAt(e[0], e[1], e[2])) { this.splash(e[0], e[1] + 0.012, e[2], 1.9); return true; }
     return false;
   }
@@ -77,7 +82,7 @@ export class Breakables {
 
   splash(x, y, z, k) { // a spout, drops that fall back, two rings that run out
     const f = this.fx, c = [0.55, 0.62, 0.68];
-    for (let i = 0; i < 10; i++) f.add(x + rr(-0.03, 0.03), y + 0.05 + i * 0.035 * k, z + rr(-0.03, 0.03), { cell: i % 2 ? CELL.drops : CELL.mist, size: (0.15 - i * 0.008) * k, grow: 0.4 * k, life: rr(0.4, 0.6), vel: [rr(-0.25, 0.25), (0.9 + i * 0.36) * Math.sqrt(k), rr(-0.25, 0.25)], grav: 9.8, color: [0.8, 0.86, 0.9], alpha: 0.85, spin: rr(-1, 1) }); // the spout
+    for (let i = 0; i < 10; i++) f.add(x + rr(-0.03, 0.03), y + 0.04 + i * 0.02 * k, z + rr(-0.03, 0.03), { cell: i % 2 ? CELL.drops : CELL.mist, size: (0.2 - i * 0.01) * k, grow: 0.5 * k, life: rr(0.4, 0.6), vel: [rr(-0.25, 0.25), (0.9 + i * 0.24) * Math.sqrt(k), rr(-0.25, 0.25)], grav: 9.8, color: [0.8, 0.86, 0.9], alpha: 0.85, spin: rr(-1, 1) }); // the spout
     for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + R() * 0.5, s = rr(0.7, 1.3) * k; f.add(x + Math.cos(a) * 0.05, y + 0.03, z + Math.sin(a) * 0.05, { cell: CELL.drops, size: rr(0.09, 0.15) * k, grow: 0.3 * k, life: rr(0.3, 0.45), vel: [Math.cos(a) * s, rr(1.2, 2.2) * Math.sqrt(k), Math.sin(a) * s], grav: 9.8, color: [0.74, 0.8, 0.85], alpha: 0.8 }); } // the crown round it
     for (let i = 0; i < 34; i++) { const a = R() * 6.28, s = rr(0.2, 1.1) * k; f.add(x, y + 0.02, z, { cell: CELL.dot, size: rr(0.01, 0.024) * k, len: 0.09, life: rr(0.45, 0.9), vel: [Math.cos(a) * s, rr(1.8, 4.4) * Math.sqrt(k), Math.sin(a) * s], grav: 9.8, color: [0.9, 0.95, 1], alpha: 1 }); }
     f.add(x, y + 0.1, z, { cell: CELL.smoke, size: 0.2 * k, grow: 0.8 * k, life: 0.6, vel: [0, 0.8, 0], drag: 3, color: c, alpha: 0.35 });
@@ -98,7 +103,7 @@ export class Breakables {
     let loud = 0;
     for (const f of this.fires) { if (f.at < 0) continue; const a = clock.value - f.at, t = f.t, sm = (x, y, v) => { const k = Math.max(0, Math.min(1, (v - x) / (y - x))); return k * k * (3 - 2 * k); };
       f.lit.value = sm(0.5, 3.4, a) * (1 - sm(BURNS - 7, BURNS, a)); t.char.value = Math.max(t.char.value, sm(2, 26, a));
-      if (!f.boom && a > 2.3) { f.boom = true; this.effects.explosion(t.x, t.top, t.z); A.playExplosion(eye ? eye.distanceTo(_a.set(t.x, t.top, t.z)) : 20, 0); } // the vapour in it goes up
+      if (!f.boom && a > 2.3) { f.boom = true; this.effects.explosion(t.x, t.top, t.z); for (const p of panes) if (!p.gone) { const c = this.centre(p); if (Math.abs(c.x - t.x) < 2.2 && Math.abs(c.z - t.z) < t.half + 5) this.shatter(p, _s.set(0, 0, 0).clone()); } A.playExplosion(eye ? eye.distanceTo(_a.set(t.x, t.top, t.z)) : 20, 0); } // the vapour in it goes up
       if (a > BURNS - 6 && f.span.value.y > 1e8) f.span.value.y = clock.value + 5; if (a > BURNS + 14) { f.at = -1; f.leaks = []; }
       if (eye && a < BURNS) loud = Math.max(loud, Math.min(1, 0.25 + a) * f.lit.value / (1 + 0.12 * Math.max(0, eye.distanceTo(_a.set(t.x, 1.6, t.z)) - 3)));
       for (const l of f.leaks) if (clock.value < l.until && a < BURNS - 4 && R() < dt * 42) { const [x, y, z] = l.p, n = l.n; // burning fuel squirts from the hole and drips
