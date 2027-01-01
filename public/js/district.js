@@ -103,6 +103,12 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       }
     });
     scene.add(root);root.updateMatrixWorld(true);
+    if(name==='hall')root.traverse(m=>{ // containers, posts and all stood on its own floor, 4 cm up: down to the concrete
+      if(!m.isMesh||m.material.name==='Material.003')return;
+      const p=m.geometry.attributes.position,v=new THREE.Vector3(),back=m.matrixWorld.clone().invert();let any=false;
+      for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);if(v.y>.015&&v.y<.075){v.y=-.01;v.applyMatrix4(back);p.setXYZ(i,v.x,v.y,v.z);any=true;}}
+      if(any)p.needsUpdate=true;
+    });
     if(name==='factory')rightWayUp(root);
     if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST,renderer);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
     if(name==='metro'){station=root;stationDecay(root);softJoints(root);}else outside.push(root);

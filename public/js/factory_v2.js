@@ -164,6 +164,7 @@ function uncut(a, westFace, kerb) {
   const lo = (k) => Math.min(a[k], a[k + 4], a[k + 8]), hi = (k) => Math.max(a[k], a[k + 4], a[k + 8]), x0 = lo(0), y0 = lo(1), z0 = lo(2), x1 = hi(0), y1 = hi(1), z1 = hi(2);
   if (x0 < -45.6 || (x0 < westFace + 0.05 && y0 < 0.85 && (z0 < -30.9 || z1 > 30.9)) || (x0 < -44.2 && z1 > -26 && z0 < -8.5)) return false;
   if (kerb && y0 < 0.65) return false;
+  if (y1 > 8.0 && ((x1 > -15.3 && x0 < -5.5 && z1 > 9.4 && z0 < 20.6) || (x1 > -28.1 && x0 < -24.9 && z1 > 6.4 && z0 < 9.6))) return false; // what CUT takes away by hand
   if (hi(3) <= 9.99 || y1 < 6.1) return true; // never below 9 m, less 0.3 m of raggedness; charred 2.5 m further down
   for (let i = Math.floor((x0 - 0.01) / 8); i <= Math.floor((x1 + 0.01) / 8); i++) for (let j = Math.floor((z0 - 0.01) / 8); j <= Math.floor((z1 + 0.01) / 8); j++) { const h = hash(i + 0.37, j + 0.37); if (h < 0.605 || h > 0.995) return false; }
   return true;

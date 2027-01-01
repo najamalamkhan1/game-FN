@@ -33,7 +33,7 @@ void main() {
   p.xz += vec2(cos(s), sin(s)) * w * 0.34 + vec2(sin(time * 0.23 + up * 0.13 + aAt.x), cos(time * 0.19 + up * 0.11)) * up * 0.045;        // it winds as it climbs
   vec4 mv = viewMatrix * vec4(p, 1.0); float a = s + (aMore.y - 0.5) * age * 3.2, c = cos(a), q = sin(a); mv.xy += mat2(c, q, -q, c) * position.xy * w; gl_Position = projectionMatrix * mv;
   vUv = vec2((aMore.w + position.x * 0.495 + 0.5) / 4.0, position.y * 0.495 + 0.5); vFar = -mv.z;
-  vS = vec4(age, aHow.w, aMore.z * max(0.0, 1.0 - age * 14.0), smoothstep(0.0, 0.018, age) * pow(1.0 - age, 0.8)); vLit = vec3(c, q, 0.0); }`,
+  vS = vec4(age, aHow.w, aMore.z * max(0.0, 1.0 - age * 26.0), smoothstep(0.0, 0.018, age) * pow(1.0 - age, 0.8)); vLit = vec3(c, q, 0.0); }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 fogC; uniform float fogAt; varying vec2 vUv; varying vec4 vS; varying vec3 vLit; varying float vFar;
 void main() {
   vec4 t = texture2D(map, vUv); float thin = smoothstep(0.0, 1.0, vS.x), a = smoothstep(0.02 + 0.2 * thin, 0.9, t.r) * vS.w * mix(0.96, 0.34, thin) * (1.0 - smoothstep(0.6, 1.0, vS.x) * 0.8); if (a < 0.004) discard;
