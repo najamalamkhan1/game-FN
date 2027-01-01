@@ -1408,3 +1408,10 @@ User request: everything still looked like a cartoon; no yellow; fighters seemed
   (`SINK`, measured per fighter). Sliding has a pose of its own.
 - **Jump out of a slide**: a Space or Shift pressed up to 0.16 s too early still counts (`EARLY` in `main.js`).
 - After this, `bake_shots` was run for all three maps, and the lobby's pictures were taken again: factory x 10.5, z 38.6, yaw 1.42; port x -4, z 34, yaw 1.14 (Ultra, y 1.15, fov and pitch as in `lobby`).
+
+## Faces, the long brick wall, no yellow (2027-01-01)
+
+- **Skin** (`liveSkin`, `SKIN_BUMPS`, `SKIN_LIGHT` in `cloth.js`; camo skins use them too): blood in patches, freckles, smeared dirt, pores close by, a little red where it turns from the sun, sweat.
+  Only where the picture is skin-coloured, so Sarge's visor and Breach's goggles get some of it.
+- **The wall round the factory** (`raiseWall` in `outskirts_v2.js`): the photo is mixed with itself shifted, joints grey instead of white, soot, runs under the coping, damp at the foot.
+- **Yellow** (the user does not want it): hazard stripes, road paint and the hall's jambs are worn white and black, the port's crane cab grey-green, the machine gun's box olive (`gun_finish.js`).

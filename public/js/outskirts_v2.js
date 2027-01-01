@@ -59,9 +59,29 @@ export function raiseWall(ground, extra) {
       vAoMapUv = (aoMapTransform * vec3(w, 1.0)).xy;
       #endif
     }
-  }`);
+    vBW = vec3(wn.x > wn.z ? wp.z : wp.x, wp.y, wn.x > wn.z ? sign(wp.x) * 40.0 : sign(wp.z) * 90.0);
+  }`).replace('void main() {', 'varying vec3 vBW;\nvoid main() {');
+      // one photo over 360 m of wall was seen to repeat, every brick bright and every joint white: it is mixed with itself shifted, sooty, and stained from above and below
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vBW;
+float bwh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float bwn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(bwh(i), bwh(i + vec2(1, 0)), f.x), mix(bwh(i + vec2(0, 1)), bwh(i + vec2(1, 1)), f.x), f.y); }
+float bwf(vec2 p) { return 0.55 * bwn(p) + 0.3 * bwn(p * 2.3 + 5.0) + 0.15 * bwn(p * 5.1 + 2.0); }
+void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
+  { vec2 q = vec2(vBW.x + vBW.z, vBW.y); float big = bwf(q * vec2(0.11, 0.23)), mid = bwf(q * vec2(0.5, 0.8) + 7.0);
+    #ifdef USE_MAP
+    vec3 two = texture2D(map, vMapUv + vec2(0.5, 0.25)).rgb * diffuse; diffuseColor.rgb = mix(diffuseColor.rgb, two, smoothstep(0.46, 0.5, bwf(q * 0.3 + 31.0)));
+    #endif
+    vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+    c = mix(vec3(l), c, 0.72); c *= mix(1.0, 0.5, smoothstep(0.22, 0.45, l));                        // joints: old grey mortar, not white
+    c *= mix(vec3(0.5, 0.49, 0.5), vec3(0.98, 0.93, 0.88), smoothstep(0.28, 0.68, big)) * (0.78 + 0.36 * mid);  // soot in clouds, some parts washed cleaner
+    float one = bwn(floor(q / vec2(0.235, 0.076)) * 1.7); c *= 0.84 + 0.3 * one;                                // no two bricks burnt alike
+    float run = smoothstep(0.5, 0.82, bwf(vec2(q.x * 2.1, q.y * 0.1) + 3.0)) * smoothstep(0.5, 5.5, vBW.y); c *= 1.0 - 0.5 * run; // what ran down from the coping
+    float salt = smoothstep(0.62, 0.8, bwf(q * vec2(0.45, 0.9) + 19.0)) * (1.0 - smoothstep(1.0, 3.2, vBW.y)); c = mix(c, vec3(0.3, 0.29, 0.27), salt * 0.3);
+    float damp = 1.0 - smoothstep(0.2, 1.5, vBW.y + (mid - 0.5) * 1.5); c *= mix(vec3(1.0), vec3(0.5, 0.52, 0.45), damp * 0.8);
+    diffuseColor.rgb = c; }`);
     };
-    m.customProgramCacheKey = () => 'v2_brick_world';
+    m.customProgramCacheKey = () => 'v2_brick_world2';
     m.needsUpdate = true;
   }
 }

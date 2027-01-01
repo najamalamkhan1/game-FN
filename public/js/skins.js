@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { CAMOS } from '/shared/skins.js';
 import { photo } from './photo_tex.js';
-import { WORN_VERT, WORN_FRAG, ROUGH, DULL } from './cloth.js';
+import { WORN_VERT, WORN_FRAG, ROUGH, DULL, SKIN_BUMPS, SKIN_LIGHT } from './cloth.js';
 import { gloveOf } from './arms_finish.js';
 
 const PATTERN = { blots: 0, digital: 1, tiger: 2 };
@@ -84,6 +84,7 @@ function camoMaterial(src, skin, height, kind = 'cloth') {
     sh.vertexShader = sh.vertexShader.replace('void main() {', `uniform float cK;\nvarying vec3 vCamo;\nvarying vec3 vCamoN;\n${worn ? WORN_VERT : ''}\nvoid main() {`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCamo = position * cK; vCamoN = normal;' + (worn ? ' vWorn = worn;' : ''));
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${GLSL}${worn ? WORN_FRAG : ''}\nvoid main() {`).replace('#include <roughnessmap_fragment>', worn ? ROUGH : '#include <roughnessmap_fragment>').replace('#include <metalnessmap_fragment>', worn ? DULL : '#include <metalnessmap_fragment>')
+      .replace('#include <normal_fragment_maps>', worn ? SKIN_BUMPS : '#include <normal_fragment_maps>').replace('#include <lights_fragment_end>', worn ? SKIN_LIGHT : '#include <lights_fragment_end>')
       .replace('#include <map_fragment>', `#include <map_fragment>
   { vec3 base = diffuseColor.rgb, s = pow(max(base, vec3(0.0)), vec3(1.0 / 2.2));
     float skin = smoothstep(0.08, 0.14, s.r - s.g) * smoothstep(0.08, 0.14, s.r - s.b) * smoothstep(0.3, 0.38, s.r);

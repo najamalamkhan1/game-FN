@@ -14,6 +14,11 @@ const loader = new THREE.TextureLoader();
 // called for every material of the packs as they load; done when the maps are there
 export async function gunFinish(m) {
   if (/^lens$/i.test(m.name)) { m.color.set(0x10181c); m.metalness = 0.35; m.roughness = 0.06; return; } // coated glass: dark, with the sky in it
+  if (!(m.name in FINISH) && m.map) { // the machine gun's ammunition box was taxi yellow: olive, as the army paints them
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec3 c = diffuseColor.rgb; float y = smoothstep(0.35, 0.6, (min(c.r, c.g * 1.7) - c.b) / max(c.r, 0.01)) * smoothstep(0.1, 0.25, c.r), l = dot(c, vec3(0.3, 0.59, 0.11));
+    diffuseColor.rgb = mix(c, vec3(0.2, 0.21, 0.13) * (0.25 + 1.5 * l), y); }`); }; m.customProgramCacheKey = () => 'no_yellow';
+  }
   if (!(m.name in FINISH) || !m.map) return;
   const old = m.map, get = async (kind) => {
     const t = await loader.loadAsync(`${BASE}${m.name}_${kind}.webp`);

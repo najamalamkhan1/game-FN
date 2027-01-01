@@ -124,7 +124,7 @@ export function plaster(base = '#d8cfbd') {
 
 export function hazard() {
   const [c, g] = canvas(128);
-  g.fillStyle = '#e0b400'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#aaa698'; g.fillRect(0, 0, 128, 128); // white and black, as the road barriers
   g.fillStyle = '#222';
   for (let i = -128; i < 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 + 128, 128); g.lineTo(i + 128, 128); g.fill(); }
   noise(g, 128, 800, 0.1);

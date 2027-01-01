@@ -29,7 +29,7 @@ function materials() {
     scrap: wear(std({ color: 0x4b3b31 }), { rust: 0.9, run: 0.6 }), // the same lying flat, without steel's shine
     exterior_deck: wear(std({ color: 0x5b3a31 }), { rust: 0.6, run: 0, plates: [5.6, 1.9] }),
     house_iron: wear(std({ color: 0xa5a297 }), { rust: 0.45, run: 1, plates: [2.8, 2.6] }),
-    crane_iron: wear(std({ color: 0x9a7a2c }), { rust: 0.55, run: 0.9, plates: [2.2, 1.8] }),
+    crane_iron: wear(std({ color: 0x6f7466 }), { rust: 0.55, run: 0.9, plates: [2.2, 1.8] }),
     rack_iron: wear(std({ color: 0x3f5a72 }), { rust: 0.6, run: 0.4 }),
     dark: std({ color: 0x14130f, roughness: 1 }),
     port_window: std({ color: 0x20272a, roughness: 0.3 }),

@@ -123,10 +123,11 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       const m=o.material;
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.aoMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
-      if(m.name==='v2_brick'){m.color.setRGB(.9,1.06,1.3);m.normalScale.multiplyScalar(1.7);} // the photo is very orange: old, sooty brick
+      if(m.name==='v2_brick'){m.color.setRGB(.95,1.02,1.12);m.normalScale.multiplyScalar(1.25);} // the photo is very orange: old, sooty brick
       if(m.name==='v2_slabs')oldSlabs(m); // the paving: twenty years of dirt, moss in the joints, stains
       if(m.name==='v2_slabs')groundLayers(m,{patches:false}); // the pavement: mud and dead leaves along the wall only
       if(m.name==='v2_asphalt')groundLayers(m); // gravel, broken concrete, mud and dead leaves on the yard (photo_tex.js)
+      if(m.name==='v2_paint_yellow')m.color.setRGB(.56,.53,.46); // all paint on the ground is a worn white
       if(o.name.startsWith('markings')){
         Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
         o.renderOrder=.5; // transparent overlays on the ground keep one fixed order (paint .5, puddles .6, decals 1+): sorting by distance made them blink
@@ -151,6 +152,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
       if(!o.isMesh)return;
       o.castShadow=o.receiveShadow=true;
       const m=o.material;
+      if(m.name==='hall_hazard_yellow')m.color.setRGB(.42,.4,.35); // white and black, worn
       for(const t of [m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=8;
       m.side=THREE.FrontSide;
     });
