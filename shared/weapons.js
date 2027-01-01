@@ -17,7 +17,7 @@ export const WEAPONS = {
     id: 'lmg', name: 'Machine gun', slot: 'primary', auto: true,
     damage: 23, headMult: 1.6, fireDelay: 0.085, mag: 100, reload: 3.6,
     spreadHip: 0.045, spreadAds: 0.01, pellets: 1, range: 110, falloffStart: 35, minDamageMult: 0.7,
-    recoil: 0.014, adsFov: 40, moveMult: 0.85, // (a sight that magnifies)
+    recoil: 0.014, adsFov: 32, moveMult: 0.85, // (a sight that magnifies)
   },
   shotgun: {
     id: 'shotgun', name: 'Shotgun', slot: 'primary', auto: false,

@@ -19,6 +19,7 @@ const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atl
 const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055 };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
+import {WEAPONS} from '/shared/weapons.js';
 import {dress} from './retarget.js';
 import {applySkin} from './skins.js';
 import {wornOutfit} from './cloth.js';
@@ -291,7 +292,7 @@ function lean(model, c, state) {
   chest.copy(at);
   const chin = c.chin * (1 - 0.9 * Math.min(1, Math.max(0, c.look))); // (looking up lifts it already)
   onChest(c, c.throat, [RIGHT, chin], [AHEAD, c.nod * 0.5]);
-  onChest(c, c.neck, [RIGHT, c.look * 0.4 - up + chin * 0.5 + c.into * 0.9], [AHEAD, c.nod * 0.5 + c.over * 0.8]);
+  onChest(c, c.neck, [RIGHT, c.look * (c.look > 0 ? 0.62 : 0.4) - up + chin * 0.5 + c.into * 0.9], [AHEAD, c.nod * 0.5 + c.over * 0.8]);
   // straightened, the shoulders are level: the left one is lower than it was and the right one higher, so the arms make up for it
   const arms = window.__arms ?? ARMS;
   c.arms.forEach((b, i) => onChest(c, b, [AHEAD, -over], [RIGHT, c.look * 0.65 * c.armsUp - up + c.side * arms[i]]));
@@ -361,6 +362,7 @@ function close(c, right, left) { if (c.fingers) { curl(c.fingers.Right, FIST[0][
 // state: { speed, vf, vr (local forward/right velocity), crouch, alive, air, reloading, firing, dt }
 export function poseCharacter(model, state, gun) {
   const c = model.userData.char;
+  if (state.reloading && gun?.userData.hold) state = { ...state, reloading: false, loading: true, loadFor: WEAPONS[gun.userData.id]?.reload }; // (the hands do it themselves: pistol_hold.js)
   const { dt } = state;
   if (!state.alive) {
     if (!c.dead && c.death) {
@@ -385,7 +387,7 @@ export function poseCharacter(model, state, gun) {
   c.mixer.update(dt);
   lean(model, c, state);
   kneel(model, c, state);
-  if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { alive: state.alive, look: c.look, two: !state.reloading, firing: state.firing, dt }); close(c, 1, c.pistol.left); return; }
+  if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { ...state, look: c.look, two: !state.reloading }); close(c, 1, c.pistol.left); return; }
   if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm
   if (gun && gun.userData.leftGrip && c.rightHand && c.leftHand) {

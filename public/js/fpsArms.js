@@ -350,14 +350,24 @@ function bakeMesh(mesh, shift) {
   } else g.computeVertexNormals();
   g.computeBoundingBox(); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, mesh.material);
-  m.castShadow = true;
+  m.castShadow = true; m.name = mesh.name;
   return m;
 }
 
+// what comes off while reloading: the magazine, or the barrels tip open. And what the packs leave undone, since nobody sees it from behind the gun:
+// fingers that stop short of what they hold (how far each joint closes further), a hand that lies too far ahead for a fighter's arm (metres back, up)
+const MAG = { ar: /^Mag1_/, smg: /^Object_12$/, lmg: /^mag_LMG/, pistol: /^Object_11$/, sniper: /^mag_sniper/ }, TIP = /^(front_sawnoff|slug|ejector)/;
+const CLOSE = { smg: { Left: [0.25, 0.35, 0.2] }, sniper: { Left: [0.5, 0.75, 0.5] }, pistol: { Left: [0.45, 0.5, 0.35] } }, BACK = { sniper: [0.11, 0], smg: [0, 0.022], lmg: [0.03, 0] };
+function closeFingers(root, side, by) {
+  const at = (re) => { let b = null; root.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }, name = (f, n, k) => at(new RegExp(`^(${side}Hand${f}${k}(_1)?|${side[0]}_${n}${k})_\\d+$`)), F = [['Index', 'point'], ['Middle', 'middle'], ['Ring', 'ring'], ['Pinky', 'pink']];
+  root.updateMatrixWorld(true); const a = name(...F[0], 1), b = name(...F[3], 1); if (!a || !b) return; const axis = a.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize().multiplyScalar(side === 'Right' ? 1 : -1), q = new THREE.Quaternion(), p = new THREE.Quaternion();
+  for (const f of F) for (let k = 1; k <= 3; k++) { const bone = name(...f, k); if (!bone) continue; bone.parent.getWorldQuaternion(p); q.setFromAxisAngle(axis, by[k - 1]); bone.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p)); bone.updateMatrixWorld(true); }
+}
 function buildTpTemplate(id) {
   const fv = makeFpsViewmodel(id);
   if (!fv) return null;
   fv.holder.updateMatrixWorld(true);
+  for (const [side, by] of Object.entries(CLOSE[id] || {})) closeFingers(fv.model, side, by);
   const R = bonePalm(fv.model, R_WRIST, R_KNUCKLE, new THREE.Vector3());
   const L = bonePalm(fv.model, L_WRIST, L_KNUCKLE, new THREE.Vector3());
   if (!R || !L) return null;
@@ -378,7 +388,9 @@ function buildTpTemplate(id) {
   for (const m of [...group.children]) if (!body.intersectsBox(m.geometry.boundingBox)) group.remove(m);
   { const b = new THREE.Box3(); for (const m of group.children) if (!/^optic/.test([].concat(m.material)[0].name || '')) b.union(m.geometry.boundingBox); let y = 0, n = 0; // where the stock ends, seen from the right palm
     for (const m of group.children) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i += 3) if (P.getZ(i) > b.max.z - 0.03) { y += P.getY(i); n++; } } group.userData.butt = new THREE.Vector3(0, n ? y / n : 0, b.max.z); }
-  group.userData.leftGrip = L.clone().sub(R);
+  const box = (re) => { const b = new THREE.Box3(); for (const m of group.children) if (re?.test(m.name)) b.union(m.geometry.boundingBox); return b.isEmpty() ? null : b; }, mb = box(MAG[id]), tb = id === 'shotgun' && box(TIP);
+  if (mb) group.userData.mag = { re: MAG[id], at: new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.035, (mb.min.z + mb.max.z) / 2) }; if (tb) group.userData.tip = { re: TIP, hinge: new THREE.Vector3(0, tb.min.y + 0.015, tb.max.z) };
+  group.userData.leftGrip = L.clone().sub(R); if (BACK[id]) { group.userData.leftGrip.z += BACK[id][0]; group.userData.leftGrip.y += BACK[id][1]; }
   group.userData.muzzle = fv.muzzle.clone().sub(R);
   { const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left'), hr = bakeHand(fv, 'Right', R, right), hl = bakeHand(fv, 'Left', L, left); if (hr && hl) group.userData.hold = { right, left, hands: { r: hr, l: hl } }; }
   if (group.userData.leftGrip.length() < 0.15) { // both hands in one place: a pistol, held by pistol_hold.js
@@ -395,6 +407,6 @@ export function makeTpGun(id) {
   const t = tpTemplates.get(id);
   if (!t) return null;
   const g = t.clone();
-  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, grip: t.userData.grip, hold: t.userData.hold, butt: t.userData.butt, tp: true };
+  g.userData = { leftGrip: t.userData.leftGrip, muzzle: t.userData.muzzle, grip: t.userData.grip, hold: t.userData.hold, butt: t.userData.butt, mag: t.userData.mag, tip: t.userData.tip, id, tp: true };
   return g;
 }

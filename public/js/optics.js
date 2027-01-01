@@ -7,9 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 // at: the rail under the sight, metres from the gun's own sight (right, up, back); eye: how far the glass is from the eye when aiming;
 // on: the part that carries it (or the one that carries the muzzle); off: iron sights that come off, [lowest y, from z, to z]
 export const OPTICS = {
-  ar: { kind: 'holo', up: 0.041, at: [0, -0.041, -0.06], eye: 0.135, off: [[-0.036, -0.02, 0.06], [-0.036, -0.41, -0.37]] },
+  ar: { kind: 'holo', up: 0.041, at: [0, -0.041, -0.06], eye: 0.135, off: [[-0.0402, -0.014, 0.066], [-0.062, -0.415, -0.365]] },
   smg: { kind: 'dot', up: 0.038, at: [0, -0.052, -0.04], eye: 0.125, off: [[-0.047, -0.1, -0.04], [-0.047, -0.38, -0.35]] },
-  lmg: { kind: 'prism', up: 0.042, at: [0, -0.029, -0.1], eye: 0.155, on: /^lid_LMG/, off: [[-0.03, 0.005, 0.115]] },
+  lmg: { kind: 'prism', up: 0.042, at: [0, -0.029, -0.1], eye: 0.155, on: /^lid_LMG/, hide: /^handle_LMG/, off: [[-0.03, 0.005, 0.115]] },
   pistol: { kind: 'mini', up: 0.0185, at: [0, 0.0005, 0.014], eye: 0.21, off: [] },
   shotgun: { kind: 'mini', up: 0.0185, at: [0, 0.03, 0.13], eye: 0.17, off: [] },
 };
@@ -62,6 +62,7 @@ export function fitOptic(id, { model, holder, barrel, zero }, first) {
     if (!any) return; const I = o.geometry.index ? o.geometry.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), keep = []; for (let t = 0; t < I.length; t += 3) if (!(high[I[t]] && high[I[t]] === high[I[t + 1]] && high[I[t]] === high[I[t + 2]])) keep.push(I[t], I[t + 1], I[t + 2]);
     o.geometry.setIndex(keep);
   });
+  if (fit.hide) model.traverse((o) => { if (fit.hide.test(o.name)) o.visible = false; }); // (the carrying handle stood in the picture)
   let on = barrel; if (fit.on) model.traverse((o) => { if (fit.on.test(o.name)) on = o; });
   const g = sightOf(fit.kind); g.position.copy(zero).add(v.fromArray(fit.at)); holder.add(g); holder.updateMatrixWorld(true); on.attach(g);
   g.userData.up = fit.up; return g;
