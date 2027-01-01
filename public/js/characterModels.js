@@ -352,8 +352,8 @@ export function wearHands(model, hold) {
   const c = model.userData.char, h = c?.pistol; if (!h) return; for (const m of c.hands || []) m.removeFromParent(); c.hands = [];
   c.inner.traverse((o) => { if (o.isSkinnedMesh && (o.userData.whole || o.geometry.userData.bare)) { o.userData.whole ||= o.geometry; o.geometry = hold ? o.userData.whole.userData.bare : o.userData.whole; } }); if (!hold) return;
   const s = new THREE.Vector3(), who = model.userData.fighter; c.inner.updateWorldMatrix(true, true);
-  for (const k of ['r', 'l']) { const a = h[k]; a.hand.getWorldScale(s); for (const [g, mat] of hold.hands[k]) { const key = mat.uuid + who; if (!gloves.has(key)) { const q = mat.clone(); q.onBeforeCompile = mat.onBeforeCompile; q.customProgramCacheKey = mat.customProgramCacheKey; if (!/^Hand/.test(mat.name)) q.color.multiply(new THREE.Color(GLOVES[who] || 0xffffff)); gloves.set(key, q); }
-    const m = new THREE.Mesh(g, gloves.get(key)); m.name = 'hand_' + k; m.position.copy(a.palm); m.quaternion.copy(a.frame).invert(); m.scale.setScalar(1 / s.x); a.hand.add(m); c.hands.push(m); } }
+  h.fist = []; h.flat = []; for (const k of ['r', 'l', 'f']) { if (!hold.hands[k]) continue; const a = h[k === 'r' ? 'r' : 'l']; a.hand.getWorldScale(s); for (const [g, mat] of hold.hands[k]) { const key = mat.uuid + who; if (!gloves.has(key)) { const q = new THREE.MeshStandardMaterial({ name: 'worn_glove', map: mat.map, normalMap: mat.normalMap, roughness: 0.88, metalness: 0 }); if (mat.name === 'arms') { q.onBeforeCompile = mat.onBeforeCompile; q.customProgramCacheKey = mat.customProgramCacheKey; } /* plain: seen from metres away */ if (!/^Hand/.test(mat.name)) q.color.multiply(new THREE.Color(GLOVES[who] || 0xffffff)); gloves.set(key, q); }
+    const m = new THREE.Mesh(g, gloves.get(key)); m.name = 'hand_' + k; m.position.copy(a.palm); m.quaternion.copy(a.frame).invert(); m.scale.setScalar(1 / s.x); a.hand.add(m); c.hands.push(m); if (k === 'f') { h.fist.push(m); m.visible = false; } else if (k === 'l') h.flat.push(m); } }
 }
 
 const FIST = [[1.0, 1.2], [1.05, 1.25]]; // right and left hand around the pistol: knuckles, middle joints (radians)

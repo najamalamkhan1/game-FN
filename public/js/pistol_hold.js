@@ -72,12 +72,12 @@ function leftAt(model, h, gun, home, dt) { // the left palm in the gun's space, 
   const { mag, tip } = gun.userData, u = h.u ?? -1; to.copy(home);
   if (u >= 0 && (mag || tip)) {
     (h.hips ||= model.userData.char?.hips); if (h.hips) { h.hips.getWorldPosition(belt); model.getWorldQuaternion(tipQ); belt.add(wp.set(-0.21, 0.04, -0.13).applyQuaternion(tipQ)); gun.worldToLocal(belt); }
-    const spot = (k, out) => (k === 'f' || (tip && k === 'm' && u < 0.35) ? out.copy(home) : k === 'b' ? out.copy(belt) : tip ? out.copy(tip.hinge).add(wp.set(-0.02, k === 'u' ? 0.12 : 0.055, 0.06)) : out.copy(mag.at).add(wp.set(0, k === 'u' ? -0.12 : 0, 0)));
+    const spot = (k, out) => (k === 'f' || (tip && k === 'm' && u < 0.35) ? out.copy(home) : k === 'b' ? out.copy(belt) : tip ? out.copy(tip.hinge).add(wp.set(-0.01, k === 'u' ? 0.13 : 0.075, k === 'u' ? 0.13 : 0.085)) : out.copy(mag.at).add(wp.set(0, k === 'u' ? -0.12 : 0, 0)));
     let i = 1; while (i < WAY.length - 1 && u > WAY[i][0]) i++; const k = ss(WAY[i - 1][0], WAY[i][0], u); spot(WAY[i - 1][1], from); spot(WAY[i][1], to); to.lerpVectors(from, to, k);
   }
   h.lp ||= home.clone(); h.lp.lerp(to, u < 0 && h.lp.distanceTo(home) < 0.01 ? 1 : 1 - Math.exp(-dt * 24));
   if (mag) { const held = u > 0.13 && u < 0.64; shift.copy(held ? h.lp : mag.at).sub(mag.at); for (const m of gun.children) if (mag.re.test(m.name)) { m.position.copy(shift); m.visible = !(u > 0.3 && u < 0.4); } }
-  if (tip) { const open = u < 0 ? 0 : 0.55 * ss(0.06, 0.16, u) * (1 - ss(0.72, 0.8, u)); tipQ.setFromAxisAngle(X, -open); for (const m of gun.children) if (tip.re.test(m.name)) { m.quaternion.copy(tipQ); m.position.copy(tip.hinge).sub(wp.copy(tip.hinge).applyQuaternion(tipQ)); if (/^slug/.test(m.name)) m.visible = !(u > 0.2 && u < 0.58); } }
+  if (tip) { const open = u < 0 ? 0 : 0.55 * ss(0.06, 0.16, u) * (1 - ss(0.72, 0.8, u)); tipQ.setFromAxisAngle(X, -open); for (const m of gun.children) if (tip.re.test(m.name)) { m.quaternion.copy(tipQ); m.position.copy(tip.hinge).sub(wp.copy(tip.hinge).applyQuaternion(tipQ)); if (/^slug/.test(m.name)) { m.visible = !(u > 0.16 && u < 0.38); if (u >= 0.38 && u < 0.63) { m.quaternion.identity(); m.position.copy(h.lp).sub(tip.shells).add(wp.set(0.02, -0.01, -0.07)); } } } const f = u > 0.1 && u < 0.76; if (h.fist?.length) { for (const m of h.fist) m.visible = f; for (const m of h.flat) m.visible = !f; } }
   return h.lp;
 }
 
@@ -106,7 +106,7 @@ export function holdLong(model, h, gun, state) {
       bQ.copy(face).invert().multiply(aQ); gun.quaternion.slerp(bQ, h.aim); gun.position.lerp(model.worldToLocal(bP), h.aim); gun.updateMatrixWorld(true); } }
   const k = 1 - Math.exp(-dt * 12), { right, left } = gun.userData.hold; h.fore = (h.fore || 0) + ((alive && !reloading ? 1 : 0) - (h.fore || 0)) * k; h.main = (h.main ?? 1) + ((alive ? 1 : 0) - (h.main ?? 1)) * k;
   gun.updateWorldMatrix(true, false); [h.r, h.l].forEach((a) => { a.was[0].copy(a.upper.quaternion); a.was[1].copy(a.fore.quaternion); a.was[2].copy(a.hand.quaternion); }); h.posed = true;
-  gun.getWorldQuaternion(up); pull(h.r, gun.getWorldPosition(palmR), hq.copy(up).multiply(right), h.main); gun.updateMatrixWorld(true); pull(h.l, gun.localToWorld(palmL.copy(leftAt(model, h, gun, gun.userData.leftGrip, dt))), hq.copy(up).multiply(left), h.fore);
+  gun.getWorldQuaternion(up); pull(h.r, gun.getWorldPosition(palmR), hq.copy(up).multiply(right), h.main); gun.updateMatrixWorld(true); pull(h.l, gun.localToWorld(palmL.copy(leftAt(model, h, gun, gun.userData.leftGrip, dt))), hq.copy(up).multiply(tipQ.setFromAxisAngle(X, gun.userData.tip && h.u > 0 ? 2.5 * ss(0.3, 0.44, h.u) * (1 - ss(0.68, 0.84, h.u)) : 0)).multiply(left), h.fore); // (palm down over the open barrels)
   return h.fore;
 }
 

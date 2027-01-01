@@ -311,7 +311,7 @@ function bakeHand(fv, side, palm, frame) {
     for (let i = 0; i < P.count; i++) { let b = 0, most = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > most) { most = sw.getComponent(i, k); b = si.getComponent(i, k); }
       const name = o.skeleton.bones[b].name; if (!SIDE[side].test(name)) continue; v.fromBufferAttribute(P, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld);
       n.fromBufferAttribute(N, i); q.fromBufferAttribute(P, i).addScaledVector(n, 0.01 / Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis())); o.applyBoneTransform(i, q); q.applyMatrix4(o.matrixWorld).sub(v).normalize().applyQuaternion(back); no.set(q.toArray(), i * 3);
-      if (ARM.test(name) && q.subVectors(v, wrist).dot(ahead) < -0.05) continue; keep[i] = 1; at.set(v.sub(palm).applyQuaternion(back).toArray(), i * 3); }
+      if (ARM.test(name) && /^Hand/.test([].concat(o.material)[0].name)) continue; /* the bare arm under the glove: it hung out of the sleeve */ if (ARM.test(name) && q.subVectors(v, wrist).dot(ahead) < -0.05) continue; keep[i] = 1; at.set(v.sub(palm).applyQuaternion(back).toArray(), i * 3); }
     const idx = []; for (let t = 0; t < I.length; t += 3) if (keep[I[t]] && keep[I[t + 1]] && keep[I[t + 2]]) idx.push(I[t], I[t + 1], I[t + 2]); if (!idx.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 3)); if (uv) g.setAttribute('uv', uv); g.setIndex(idx); g.computeBoundingSphere(); out.push([g, [].concat(o.material)[0]]);
   });
@@ -389,10 +389,10 @@ function buildTpTemplate(id) {
   { const b = new THREE.Box3(); for (const m of group.children) if (!/^optic/.test([].concat(m.material)[0].name || '')) b.union(m.geometry.boundingBox); let y = 0, n = 0; // where the stock ends, seen from the right palm
     for (const m of group.children) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i += 3) if (P.getZ(i) > b.max.z - 0.03) { y += P.getY(i); n++; } } group.userData.butt = new THREE.Vector3(0, n ? y / n : 0, b.max.z); }
   const box = (re) => { const b = new THREE.Box3(); for (const m of group.children) if (re?.test(m.name)) b.union(m.geometry.boundingBox); return b.isEmpty() ? null : b; }, mb = box(MAG[id]), tb = id === 'shotgun' && box(TIP);
-  if (mb) group.userData.mag = { re: MAG[id], at: new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.035, (mb.min.z + mb.max.z) / 2) }; if (tb) group.userData.tip = { re: TIP, hinge: new THREE.Vector3(0, tb.min.y + 0.015, tb.max.z) };
+  if (mb) group.userData.mag = { re: MAG[id], at: new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.035, (mb.min.z + mb.max.z) / 2) }; if (tb) group.userData.tip = { re: TIP, shells: box(/^slug/).getCenter(new THREE.Vector3()), hinge: new THREE.Vector3(0, tb.min.y + 0.015, tb.max.z) };
   group.userData.leftGrip = L.clone().sub(R); if (BACK[id]) { group.userData.leftGrip.z += BACK[id][0]; group.userData.leftGrip.y += BACK[id][1]; }
   group.userData.muzzle = fv.muzzle.clone().sub(R);
-  { const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left'), hr = bakeHand(fv, 'Right', R, right), hl = bakeHand(fv, 'Left', L, left); if (hr && hl) group.userData.hold = { right, left, hands: { r: hr, l: hl } }; }
+  { const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left'), hr = bakeHand(fv, 'Right', R, right), hl = bakeHand(fv, 'Left', L, left); if (hr && hl) { group.userData.hold = { right, left, hands: { r: hr, l: hl } }; if (id === 'shotgun') { closeFingers(fv.model, 'Left', [0.75, 0.85, 0.5]); group.userData.hold.hands.f = bakeHand(fv, 'Left', L, left); } } } // f: the left hand closed round two shells
   if (group.userData.leftGrip.length() < 0.15) { // both hands in one place: a pistol, held by pistol_hold.js
     const right = boneFrame(fv.model, 'Right'), left = boneFrame(fv.model, 'Left');
     if (right && left) group.userData.grip = { right, left, leftAt: group.userData.leftGrip };

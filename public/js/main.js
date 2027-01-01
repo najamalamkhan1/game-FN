@@ -1618,7 +1618,7 @@ function* everybody(L) {
   // in every kind of camo (bots wear them; skins of one pattern share a shader)
   for (const w of PRIMARIES) {
     const kinds = new Map([...SKINS[fighterOf(w)], ...Object.keys(REWARDS)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); if (MISSION && w === 'lmg' && skin === 'iron') rankBoards(m); setBand(m, skin === 'default' ? 'friend' : 'enemy'); fitFighter(m, L); yield m; }
+    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); if (MISSION && w === 'lmg' && skin === 'iron') rankBoards(m); setBand(m, skin === 'default' ? 'friend' : 'enemy'); setPlayerGun(m, w); /* and the hands on it */ fitFighter(m, L); yield m; }
   }
   // each third-person gun on its own (a character only holds one gun at a time)
   for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {
