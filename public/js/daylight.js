@@ -46,7 +46,8 @@ attribute vec4 color;
 varying vec4 vWear;
 varying vec3 vPart;
 varying vec2 vOne;
-void main() {`).replace('#include <uv_vertex>', `#include <uv_vertex>
+void main() {`).replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(/normalShadowBias/g, 'normalShadowBias + 0.09')) // (its folds are finer than the shadow map: their shadows on one another came out as waves)
+          .replace('#include <uv_vertex>', `#include <uv_vertex>
   { vWear = vec4(uv.x, 1.0 - uv.y, uv1.x, 1.0 - uv1.y); vPart = color.rgb;
     #ifdef USE_INSTANCING
       vec3 at = (modelMatrix * instanceMatrix)[3].xyz;
@@ -75,12 +76,12 @@ void main() {`).replace('#include <map_fragment>', `#include <map_fragment>
     vec3 rc = mix(vec3(0.085, 0.042, 0.026), vec3(0.3, 0.155, 0.08), saturate(grain * 2.4)) ;
     c = mix(c, rc, saturate(w.r * (0.6 + 0.7 * worn)));
     c = mix(c, mix(vec3(0.24, 0.235, 0.225), rc, saturate(far.g * 2.5 + w.b * 0.6)), vPart.g * 0.75); // bare steel: bars and corners
-    c *= mix(vPart.r, 0.8, smoothstep(0.08, 0.35, fwidth(vWear.x) * 22.0));                            // (folds too fine to see blur, they do not flicker)
+    c *= mix(vPart.r, 0.8, smoothstep(0.05, 0.2, fwidth(vWear.x) * 22.0));                            // (folds too fine to see blur, they do not flicker)
     diffuseColor.rgb = c; }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec3 nW = (vec4(normal, 0.0) * viewMatrix).xyz, a = abs(nW), flat_ = a.x > max(a.y, a.z) ? vec3(sign(nW.x), 0.0, 0.0) : a.z > a.y ? vec3(0.0, 0.0, sign(nW.z)) : vec3(0.0, sign(nW.y), 0.0);
-    normal = normalize(mix(normal, (viewMatrix * vec4(flat_, 0.0)).xyz, smoothstep(0.08, 0.35, fwidth(vWear.x) * 22.0))); }`);
+    normal = normalize(mix(normal, (viewMatrix * vec4(flat_, 0.0)).xyz, smoothstep(0.05, 0.2, fwidth(vWear.x) * 22.0))); }`);
       };
-      m.customProgramCacheKey = () => 'container_paint2';
+      m.customProgramCacheKey = () => 'container_paint4';
       done.set(o.material, m);
     }
     o.material = done.get(o.material);

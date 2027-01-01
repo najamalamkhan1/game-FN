@@ -73,7 +73,7 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   const slabs = []; // [x, z, spread, count]: pieces of the road surface broken out of a hole
 
   // hall floor: forklifts, leaks, frost, and the fighting
-  for (const [x, z] of pick(inHall, 14, 0.5)) { add('spall', x, z, range(1.4, 2.8)); rubble.push([x, z, 1.3, 6, false]); }
+  for (const [x, z] of pick(inHall, 14, 0.5)) { const s = range(1.4, 2.8); if (z > -4) add('spall', x, z, s * 0.7); rubble.push([x, z, 1.3, 6, false]); }
   for (const [x, z] of pick(inHall, 18, 0.2)) add('cracks', x, z, range(3, 5.5));
   for (const [x, z] of pick(inHall, 12, 0.1)) add('oil', x, z, range(1.6, 3.6));
   for (const [x, z] of pick(inHall, 5, 0.3)) add('soot', x, z, range(2.5, 4.5));
@@ -292,17 +292,6 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
   }
 
   // ---------------------------------------------------------------- crushed drums on their side, rusted through
-  const dirt = new Map(), rust = loader.load('/models/props/tanker_burnt.jpg');
-  rust.colorSpace = THREE.SRGBColorSpace; rust.wrapS = rust.wrapT = THREE.RepeatWrapping; rust.repeat.set(2, 1);
-  const grimy = (m) => {
-    if (!dirt.has(m)) {
-      const c = m.clone(); // the paint is gone: rust all over, like the wrecked cabs
-      c.map = rust; c.color.set(0xa08878); c.roughness = 0.9; c.metalness = 0.25;
-      c.roughnessMap = null; c.metalnessMap = null;
-      dirt.set(m, c);
-    }
-    return dirt.get(m);
-  };
   const drum = gltfCache?.Barrel_01;
   if (drum) {
     const box = drum.box, size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
@@ -320,8 +309,8 @@ export function addDecay(scene, gltfCache, propRoot = scene) {
       holder.traverse((m) => {
         if (!m.isMesh) return;
         m.castShadow = true; m.receiveShadow = true;
-        m.material = grimy(m.material);
-      });
+        });
+      o.userData.drum = true; // (rusted like the standing ones: prop_kit.js)
       propRoot.add(holder);
     }
   }

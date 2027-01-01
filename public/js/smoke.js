@@ -49,7 +49,7 @@ void main() {
 // Fires: tongues that lick upwards, each a sheet that turns to the eye and draws its own flame. [x, y, z, how wide (m), how high (m), tongues]
 export function flames(fires) {
   const q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); const at = [], how = [];
-  for (const [x, y, z, r, h, n] of fires) for (let k = 0; k < n; k++) { const a = k * 2.4, d = r * 0.5 * Math.sqrt((k + 0.5) / n), s = 1 - 0.55 * (k + 0.5) / n; at.push(x + Math.cos(a) * d, y - 0.05, z + Math.sin(a) * d, Math.random() * 50); how.push(r * (0.5 + 0.35 * Math.random()), h * s * (0.75 + 0.5 * Math.random()), 0.8 + 0.5 * Math.random(), 0); }
+  for (const [x, y, z, r, h, n] of fires) for (let k = 0; k < n; k++) { const a = k * 2.4, d = r * 0.5 * Math.sqrt((k + 0.5) / n), s = 1 - 0.55 * (k + 0.5) / n; at.push(x + Math.cos(a) * d, y - 0.1 - 0.22 * Math.random(), z + Math.sin(a) * d, Math.random() * 50); how.push(r * (0.5 + 0.35 * Math.random()), h * s * (0.75 + 0.5 * Math.random()), 0.8 + 0.5 * Math.random(), 0); }
   g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('aHow', new THREE.InstancedBufferAttribute(new Float32Array(how), 4)); g.instanceCount = at.length / 4;
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { time: clock },
     vertexShader: `attribute vec4 aAt, aHow; uniform float time; varying vec2 vQ; varying vec3 vS;
@@ -58,7 +58,7 @@ void main() { vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]
     fragmentShader: `varying vec2 vQ; varying vec3 vS; float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() { float y = vQ.y; vec2 p = vec2(vQ.x * 1.5 + vS.y, y * vS.z * 1.3 - vS.x * 2.3); float a = n(p * 1.3), b = n(p * 3.1 + 7.0), c = n(p * 6.7 + 3.0), x = vQ.x + (a - 0.5) * 1.5 * y + (b - 0.5) * 0.5 * y;
-  float body = 1.0 - abs(x) / (0.16 + 0.62 * pow(1.0 - y, 0.75)), f = body * 0.95 + (b - 0.5) * 0.75 + (c - 0.5) * 0.35 - y * 0.62; f = smoothstep(0.05, 0.75, f) * smoothstep(0.0, 0.06, y); if (f < 0.01) discard;
+  float body = 1.0 - abs(x) / (0.16 + 0.62 * pow(1.0 - y, 0.75)), f = body * 0.95 + (b - 0.5) * 0.75 + (c - 0.5) * 0.35 - y * 0.62; f = smoothstep(0.05, 0.75, f) * smoothstep(0.0, 0.1, y - 0.2 * vQ.x * vQ.x - 0.16 * n(vec2(vQ.x * 3.0 + vS.y, vS.x * 0.7))); if (f < 0.01) discard;
   vec3 hot = mix(vec3(0.5, 0.045, 0.003), vec3(0.95, 0.24, 0.02), smoothstep(0.05, 0.55, f)); hot = mix(hot, vec3(1.0, 0.52, 0.14), smoothstep(0.55, 1.0, f) * (1.0 - 0.6 * y)); gl_FragColor = vec4(hot, 1.0);
   #include <colorspace_fragment>
   float al = smoothstep(0.0, 0.4, f); gl_FragColor = vec4(gl_FragColor.rgb * al * 0.8, al * 0.72); }` });

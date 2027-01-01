@@ -92,6 +92,12 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
             m.material.onBeforeCompile=(sh)=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   { float l=dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb=mix(diffuseColor.rgb,(diffuseColor.rgb+vec3(.02,.016,.012))*1.9+vec3(.035,.028,.022),1.0-smoothstep(.03,.16,l)); }`);};
             m.material.customProgramCacheKey=()=>'hall_lifted';
+            if(mat.name==='Material.003'){ // deck, its posts and the block under it: cast concrete, the picture was a brown smear. Its floor lay 4 cm over the hall's
+              m.material.map=null;m.material.color.set(0x8f8c84);wear(m.material,{stone:true,run:.7});
+              const lift=m.material.onBeforeCompile;m.material.onBeforeCompile=(sh)=>{lift(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+  if((cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz).y<.06)discard;`);};
+              m.material.customProgramCacheKey=()=>'hall_deck';
+            }
           }
         }
       }

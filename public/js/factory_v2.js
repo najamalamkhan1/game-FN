@@ -137,7 +137,7 @@ const CUT = /* glsl */ `
       gCut +=                                 0.0;                                     // (by the place alone: by the height too, scraps were left hanging in the air)
     }
   }
-  if (vFW.x > -14.4 && vFW.x < -5.6 && vFW.z > 9.5 && vFW.z < 19.0) gCut = min(gCut, 10.9 + 0.6 * fn(vFW.xz * 0.5) + 0.12 * fh(floor(vFW.xz / 0.22))); // (this tower's top was nothing but shreds of its inner skins)
+  if (vFW.x > -14.4 && vFW.x < -5.6 && vFW.z > 9.5 && vFW.z < 20.5) gCut = min(gCut, 10.9 + 0.6 * fn(vFW.xz * 0.5) + 0.12 * fh(floor(vFW.xz / 0.22))); // (this tower's top was nothing but shreds of its inner skins)
   if (vFW.y > gCut || (vFW.y > 9.8 && vFW.x > -28.0 && vFW.x < -25.0 && vFW.z > 6.5 && vFW.z < 9.5) || (vFW.y > 9.9 && vFW.x > -15.2 && vFW.x < -13.4 && vFW.z > 11.5 && vFW.z < 14.0)) discard;`;
 
 // The factory's footprint (its tall collision proxies, grown 12 cm) baked into a 5 cm mask: the model's raised
@@ -200,7 +200,7 @@ export function factoryV2(root, westFace, renderer) {
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vFW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vFN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${DAMAGE}\nvoid main() {\n${clip(kerb)}`);
     };
-    d.customProgramCacheKey = () => 'factory_depth3' + (kerb ? '_k' : '');
+    d.customProgramCacheKey = () => 'factory_depth4' + (kerb ? '_k' : '');
     return d;
   })();
   // per vertex: the top of whatever stands in its 1 m cell (its wall, roof or tower)
@@ -323,10 +323,10 @@ ${clipped ? clip(kerb) : ''}`);
   diffuseColor.a = max(diffuseColor.a, 0.9);`;
       if (!['glass', 'cables', 'bags', 'cones', 'fdrum'].includes(kind)) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  ${clipped ? '' : '// '}if (gCut < 1e4) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 1.6, gCut - vFW.y)) * 0.45 * (0.6 + 0.4 * fn(vec2(vFW.x + vFW.z, vFW.y) * 2.3)); // charred along the break\n  if (!gl_FrontFacing && vFW.y > 8.0) diffuseColor.rgb = vec3(0.05, 0.045, 0.04); // the burnt-out inside, where the tops fell in (lower down some of the model's own faces are the wrong way round: the plinth)`); // (goes in first, so it ends up after the body: the concrete builds its colour anew and would wipe it out)
       if (body) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n  {\n  ${body}\n  }`);
-      if (c.side === THREE.DoubleSide) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n  if (!gl_FrontFacing && vFW.y > 8.0) { float h = vFW.y / 0.075, r = fh(vec2(floor(h), floor((vFW.x + vFW.z) / 0.22 + 0.5 * mod(floor(h), 2.0)))); diffuseColor.rgb = mix(vec3(0.3, 0.2, 0.155), vec3(0.34, 0.32, 0.29), step(0.6, r)) * (0.55 + 0.35 * r + 0.4 * fn(vFW.xz * 1.3 + vFW.y)) * (1.0 - 0.45 * step(0.86, fract(h))); } // the wall seen from behind, where its top is gone: raw courses of brick`).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  if (!gl_FrontFacing && vFW.y > 8.0) reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * 0.75);');
+      if (c.side === THREE.DoubleSide) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n  if (!gl_FrontFacing && vFW.y > 8.0${clipped ? ' && gCut < 1e4' : ' && false'}) { float h = vFW.y / 0.075, r = fh(vec2(floor(h), floor((vFW.x + vFW.z) / 0.22 + 0.5 * mod(floor(h), 2.0)))); diffuseColor.rgb = mix(vec3(0.17, 0.085, 0.065), vec3(0.2, 0.18, 0.16), step(0.72, r)) * (0.55 + 0.35 * r + 0.4 * fn(vFW.xz * 1.3 + vFW.y)) * (1.0 - 0.45 * step(0.86, fract(h))); } // the wall seen from behind, where its top is gone: raw courses of brick`).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  if (!gl_FrontFacing && vFW.y > 8.0) reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * 0.6);');
       sh.fragmentShader = f;
     };
-    c.customProgramCacheKey = () => `factoryv2o_${kind}${kerb ? '_k' : ''}${clipped ? '' : '_whole'}`; return c; };
+    c.customProgramCacheKey = () => `factoryv2p_${kind}${kerb ? '_k' : ''}${clipped ? '' : '_whole'}`; return c; };
     const w = ['concrete', 'wall', 'foot', 'shutter', 'metal', 'plain'].includes(kind) ? dress(c.clone(), false) : null;
     if (w && !m.isInstancedMesh) whole.push([m, w, kerb]);
     done.set(m.material, { cut: dress(c, true), whole: w });

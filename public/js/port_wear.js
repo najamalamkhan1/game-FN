@@ -10,9 +10,9 @@ export function ribs(mat, pitch = 0.2, deep = 0.55) {
   mat.onBeforeCompile = (sh, r) => { before.call(mat, sh, r);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec3 wQ = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, nQ = (vec4(normal, 0.0) * viewMatrix).xyz; bool sx = abs(nQ.x) > abs(nQ.z);
-    if (abs(nQ.y) < 0.5) { float a = (sx ? wQ.z : wQ.x) / ${pitch.toFixed(3)}, f = fract(a), fine = 1.0 - smoothstep(0.15, 0.6, fwidth(a)), s = (smoothstep(0.08, 0.14, f) - smoothstep(0.3, 0.36, f)) - (smoothstep(0.58, 0.64, f) - smoothstep(0.8, 0.86, f)), low = smoothstep(0.14, 0.34, f) - smoothstep(0.6, 0.84, f);
+    if (abs(nQ.y) < 0.5) { float a = (sx ? wQ.z : wQ.x) / ${pitch.toFixed(3)}, f = fract(a), fine = 1.0 - smoothstep(0.1, 0.35, fwidth(a)), s = (smoothstep(0.08, 0.14, f) - smoothstep(0.3, 0.36, f)) - (smoothstep(0.58, 0.64, f) - smoothstep(0.8, 0.86, f)), low = smoothstep(0.14, 0.34, f) - smoothstep(0.6, 0.84, f);
       normal = normalize(normal + (viewMatrix * vec4(sx ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), 0.0)).xyz * (s * ${deep.toFixed(2)} * fine)); diffuseColor.rgb *= 1.0 - 0.3 * low * fine - 0.15 * (1.0 - fine); } }`); };
-  mat.customProgramCacheKey = () => `ribs${pitch}${deep}_` + key; return mat;
+  mat.customProgramCacheKey = () => `ribs2_${pitch}${deep}_` + key; return mat;
 }
 // old painted steel in one go: the metro's canopy and posts
 export const painted = (mat, color, o) => { mat.map = null; mat.color.set(color); mat.roughness = 0.85; mat.metalness = 0.05; return wear(mat, o); };
