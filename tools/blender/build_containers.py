@@ -107,7 +107,7 @@ def container(L, name):
     frame = Part(); E = .0
     for s in (1, -1):
         y0, y1 = sorted((s * hw, s * (hw - .06)))
-        frame.box((x0 + POST, y0, .03), (x1 - POST, y1, FOOT), (.9, 0, 1), 'xX'); frame.box((x0 + POST, y0, H - TOP), (x1 - POST, y1, H - .012), (1, 0, 1), 'xX')
+        frame.box((x0 + POST, y0, .002), (x1 - POST, y1, FOOT), (.9, 0, 1), 'xX'); frame.box((x0 + POST, y0, H - TOP), (x1 - POST, y1, H - .001), (1, 0, 1), 'xX')
         for k in ((-.95, .1), (.6, .1)):                                       # the slots for a fork lift
             a = k[0]; yy = s * (hw + .001); q = [(a, yy, .045), (a + .36, yy, .045), (a + .36, yy, .145), (a, yy, .145)]; q = q if s < 0 else q[::-1]
             frame.quad([Vector(p) for p in q], [(p[0] / TILE, .04) for p in q], [(.5, .5)] * 4, (.06, 0, 0))
@@ -121,7 +121,7 @@ def container(L, name):
                 xx = e * (L / 2 + .0015); yc = s * (hw - .08); r = [(xx, yc + .034 * math.cos(t * math.tau / 10), zc + .036 * math.sin(t * math.tau / 10)) for t in range(10)]
                 r = r if e > 0 else r[::-1]; frame.quad([Vector(p) for p in r], [(0, 0)] * 10, [(.5, .5)] * 10, (.04, 0, 0))
     for e in (1, -1):
-        a, b = sorted((e * L / 2, e * (L / 2 - .07))); frame.box((a, -hw + .16, .03), (b, hw - .16, FOOT), (.85, 0, 1), 'yY'); frame.box((a, -hw + .16, H - .1), (b, hw - .16, H - .012), (1, 0, 1), 'yY')
+        a, b = sorted((e * L / 2, e * (L / 2 - .07))); frame.box((a, -hw + .16, .002), (b, hw - .16, FOOT), (.85, 0, 1), 'yY'); frame.box((a, -hw + .16, H - .1), (b, hw - .16, H - .001), (1, 0, 1), 'yY')
     frame.put('frame', mat)
 
     D = Part(); xd = x1 - .052; gap = .012; dw = hw - .165

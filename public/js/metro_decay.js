@@ -413,7 +413,8 @@ function brokenFloor(mat) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vEN = vec3(0.0, 1.0, 0.0);');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${WEAR_GLSL}\nvoid main() {`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-  diffuseColor.rgb = floorCracks(diffuseColor.rgb, vEW.zx + vec2(3.1, 0.0));`);
+  diffuseColor.rgb = floorCracks(diffuseColor.rgb, vEW.zx + vec2(3.1, 0.0));
+  if (vEW.y < -4.9995) diffuseColor.rgb *= mix(0.3, 0.85, smoothstep(1.5, 9.0, distance(vEW, cameraPosition))); // the joints (softJoints, district.js)`);
     noiseLookup(sh);
   };
   mat.customProgramCacheKey = () => 'station_floor_broken';

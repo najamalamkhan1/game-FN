@@ -1402,7 +1402,7 @@ User request: everything still looked like a cartoon; no yellow; fighters seemed
   rust broke through (bends, rails, scrapes) and where rain took it down. One box is one container now, not two halves. Solid ones are single-sided: with both sides in the
   shadow map the folds threw moire on themselves. The colour `orange` is a weathered grey. Firms on them do not exist.
 - **Crates** board by board (`build_crates.py`, `crate_wood.py`), **heaps** of soil, concrete and brick (`build_spoil.py`) instead of the brown cones.
-- **Upside-down signs** of the factory model ("KEEP CLEAR"): `rightWayUp` in `district.js`. **Dashes on the platform**: `underTiles`, a plane under the tiles' gaps.
+- **Upside-down signs** of the factory model ("KEEP CLEAR"): `rightWayUp` in `district.js`. **Dashes on the platform**: `softJoints`, the black slab seen between the tiles.
 - **Tone**: a film curve for every level, tired colours, cool shade and warm sun, a hazy sky.
 - **Fighters in the air**: two causes. The shadow's bias was 10 cm, so every shadow began beside the boots (now 2 cm); and kneeling, the hind foot hung 3 to 9 cm up
   (`SINK`, measured per fighter). Sliding has a pose of its own.

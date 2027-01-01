@@ -96,7 +96,7 @@ export function district(scene,renderer,sun,meshes,boxGeometry){
     scene.add(root);root.updateMatrixWorld(true);
     if(name==='factory')rightWayUp(root);
     if(name==='factory'){const {gapTop}=factoryV2(root,FACTORY_WEST,renderer);factoryGapFill(scene,gapTop);factoryDressing(scene);photoSurfaces(root,BUILDING_PHOTOS);} // v2: clipped where it overlaps, battle-worn outside
-    if(name==='metro'){station=root;stationDecay(root);root.add(...underTiles(root));}else outside.push(root);
+    if(name==='metro'){station=root;stationDecay(root);softJoints(root);}else outside.push(root);
     renderer.shadowMap.needsUpdate=true;
   }
   const wrecks=gltf.loadAsync('/models/props/covered_car.glb').then(({scene:car})=>{
@@ -217,13 +217,13 @@ function rightWayUp(root){
     g.setAttribute('uv',new THREE.BufferAttribute(out,2));
   });
 }
-// The platform's tiles are single slabs with a hair's breadth between them: the black under them came through as dashes that flickered.
-function underTiles(root){
-  const out=[];
-  root.traverse(o=>{if(!o.isMesh||!/^Platform_floor/.test(o.material.name))return;const b=new THREE.Box3().setFromObject(o,true);if(b.max.x-b.min.x<2)return;
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(b.max.x-b.min.x,b.max.z-b.min.z).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({name:'tile_joints',color:0x2c2620}));
-    m.position.set((b.min.x+b.max.x)/2,b.max.y-.022,(b.min.z+b.max.z)/2);root.worldToLocal(m.position);out.push(m);});
-  return out;
+// Between the platform's tiles one sees the slab below, 3 mm deeper, baked pitch black: 5 mm wide lines that broke into flickering dashes.
+// The slab takes its colour from the middle of a tile instead; brokenFloor (metro_decay.js) darkens it again, less the further away.
+function softJoints(root){
+  const v=new THREE.Vector3();
+  root.traverse(o=>{if(!o.isMesh||!/^Platform_floor/.test(o.material.name))return;const g=o.geometry,p=g.attributes.position,u=g.attributes.uv,out=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i++){const below=v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).y<-4.9995;out[2*i]=below?.5:u.getX(i);out[2*i+1]=below?.5:u.getY(i);}
+    g.setAttribute('uv',new THREE.BufferAttribute(out,2));});
 }
 
 // v2: the cover over the wrecked cars has stood out for years: the fabric bleached and grey, dust and grime
