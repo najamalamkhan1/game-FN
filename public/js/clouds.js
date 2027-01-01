@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { graphics } from './perf.js';
 
-const PLAIN = [2560, 1008], FINE = [3584, 1344], SIZE = { low: PLAIN, medium: PLAIN, high: FINE, ultra: FINE }, NX = 8, NY = 12, TILES = NX * NY, N3 = 80;
+const PLAIN = [2560, 1008], FINE = [3584, 1344], SIZE = { low: PLAIN, medium: PLAIN, high: FINE, ultra: FINE }, FIRST = [1024, 384], NX = 8, NY = 12, TILES = NX * NY, N3 = 80;
 const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 // the whole upper half of the sky: round it in x, from just under the horizon up in y, most of the picture near the horizon
 const MAPPING = `const float LOW = -0.03;
@@ -84,19 +84,23 @@ export class Clouds {
   }
   now() { return performance.now() / 1000 - this.born; }
   draw(material, target, layer = 0) { const r = this.r, was = r.getRenderTarget(), auto = r.autoClear; r.autoClear = false; this.quad.material = material; r.setRenderTarget(target, layer); r.render(this.scene, this.cam); r.setRenderTarget(was); r.autoClear = auto; }
-  tileOf(k, pic) { const [W, H] = this.size; pic.scissor.set((k % NX) * W / NX, Math.floor(k / NX) * H / NY, W / NX, H / NY); this.draw(this.paint, pic); }
+  tileOf(k, pic) { const W = pic.width, H = pic.height; pic.scissor.set((k % NX) * W / NX, Math.floor(k / NX) * H / NY, W / NX, H / NY); this.draw(this.paint, pic); }
   begin() { // the noise, and two whole pictures a second apart. Also after the graphics driver has started anew
     for (let k = 0; k < N3; k++) { this.mix.uniforms.z.value = (k + 0.5) / N3; this.draw(this.mix, this.noise, k); }
-    const [W, H] = this.size = SIZE[graphics.level] || SIZE.medium; for (const t of this.pics) { t.setSize(W, H); t.viewport.set(0, 0, W, H); } this.look.px.value.set(1 / W, 1 / H);
-    this.tile = 0; const t = this.now(); this.took = TILES / 60; [0, 1].forEach((i) => { this.paint.uniforms.time.value = t + (i - 1) * this.took; this.pics[i].scissor.set(0, 0, W, H); this.draw(this.paint, this.pics[i]); });
-    this.paint.uniforms.time.value = t + this.took; this.since = performance.now(); this.ready = true;
+    const [W, H] = this.size = SIZE[graphics.level] || SIZE.medium, gl = this.r.getContext(); this.look.px.value.set(1 / W, 1 / H);
+    // These two at a third of the width, and tile by tile: painted whole in one go they kept a weak card busy for over two seconds,
+    // and Windows then takes the card away from the page (a black picture). Full size comes with the next one, painted over the first seconds.
+    this.fit(this.pics[2], W, H);
+    this.took = TILES / 60; const t = this.now(); [0, 1].forEach((i) => { this.fit(this.pics[i], ...FIRST); this.paint.uniforms.time.value = t + (i - 1) * this.took; for (let k = 0; k < TILES; k++) { this.tileOf(k, this.pics[i]); gl.flush(); } });
+    this.tile = 0; this.paint.uniforms.time.value = t + this.took; this.since = performance.now(); this.ready = true;
   }
+  fit(pic, W, H) { if (pic.width !== W || pic.height !== H) pic.setSize(W, H); pic.viewport.set(0, 0, W, H); }
   update() {
     if (!this.ready || this.size !== (SIZE[graphics.level] || SIZE.medium)) this.begin();
     this.tileOf(this.tile++, this.pics[2]);
     this.look.between.value = this.tile / TILES;
     if (this.tile === TILES) { // done: it is the next one now
-      const [a, b, c] = this.pics; this.pics = [b, c, a]; this.look.was.value = b.texture; this.look.next.value = c.texture; this.look.between.value = 0; this.tile = 0;
+      const [a, b, c] = this.pics; this.pics = [b, c, a]; this.look.was.value = b.texture; this.look.next.value = c.texture; this.look.between.value = 0; this.tile = 0; this.fit(a, ...this.size);
       const at = performance.now(), took = Math.min(6, (at - this.since) / 1000); this.since = at; this.paint.uniforms.time.value += took; }
   }
 }

@@ -1429,3 +1429,10 @@ first draft. The critic is an agent (`.claude/agents/game-critic.md` beside the 
 - **Rust** starts at seams and edges and runs down (`wear`), with the containers' wear picture; sheet iron has folds (`ribs`). The factory hall is folded sheet now, without stone craters.
 - **Factory**: broken walls show raw brick from behind and break off in courses; the tower at x -14..-6, z 9..19 is cut at 11.4 m; a plinth at the foot of the brick; lamps and sun shafts in the hall.
 - The gables of Dead Front faced inwards: one saw the inner skin in the outer one's shade.
+
+## The black picture at the start of a match (2027-01-01)
+
+On the Intel UHD 620 Dead Front lost its picture some seconds after the start (WebGL "context lost"; in Windows' log LiveKernelEvent 141), in most runs. Timing every draw showed why: `begin()` in `clouds.js`
+painted the first sky, 3584 x 1344, in one draw of 3.2 s, and Windows takes the card away after about two. Now the first two skies are 1024 x 384 and painted in 96 tiles each, with a `gl.flush()` between;
+the full size comes with the next picture, over the first seconds. Longest draw of that start since: 82 ms, no loss in the runs after it. **Never draw anything in one go that takes a weak card over half a second.**
+Still open: one full-size tile takes that card about 75 ms (median of 21, nearest the horizon) on High. That is its frame rate; on an RX 5700 XT it was 0.3 to 0.4 ms.
