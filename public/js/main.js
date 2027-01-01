@@ -28,6 +28,7 @@ import { createShowcase } from './menuShowcase.js';
 import * as A from './audio.js';
 import { intro, introAway } from './intro.js';
 import { Breakables } from './breakables.js';
+import { middleOf } from './optics.js';
 import { puddleScene } from './puddles.js';
 import { lightMaterials } from './perf.js';
 import { doLater, breathe, lobbyComes, lobbyStands, lobbyDone } from './later.js';
@@ -1024,7 +1025,7 @@ function updateGame(dt) {
     const ch = $('crosshair'); ch.style.setProperty('--gap', G.chGap.toFixed(1) + 'px');
     ch.style.opacity = G.adsT > 0.5 ? 0 : 1;
     // aimed iron sights get a small red aim point, so you can see exactly where the shot goes
-    $('reddot').style.opacity = !w.scope && w.id !== 'shotgun' && G.adsT > 0.85 ? 1 : 0;
+    $('reddot').style.opacity = !w.scope && !vm?.optic && w.id !== 'shotgun' && G.adsT > 0.85 ? 1 : 0; // (a sight on the gun has its own)
   } else {
     // death camera: look toward killer
     const k = G.killerId ? G.remotes.get(G.killerId) : null;
@@ -1138,6 +1139,8 @@ function updateFpsViewmodel(dt, speed) {
   // sway: the gun trails the mouse and settles back (smaller while aiming)
   G.swayX = (G.swayX || 0) * Math.exp(-dt * 9); G.swayY = (G.swayY || 0) * Math.exp(-dt * 9);
   p.x += G.swayX * 0.6 * (1 - ads * 0.85); p.y += G.swayY * 0.6 * (1 - ads * 0.85);
+  if (vm.optic && ads > 0.02) { // the packs' breathing moves some guns by a centimetre: aimed, the glass stays before the eye
+    if (!vm.oneShot) { vm.holder.updateMatrixWorld(true); (vm.drift ||= new THREE.Vector3()).copy(middleOf(vm.optic, vm.holder).at); } if (vm.drift) p.addScaledVector(vm.drift, -ads); }
   vm.holder.position.copy(p);
   vm.holder.rotation.set(vm.hipRot.x + (vm.adsRot.x - vm.hipRot.x) * ads + K.p * soft, vm.hipRot.y + (vm.adsRot.y - vm.hipRot.y) * ads + K.y * soft, vm.hipRot.z * (1 - ads) + K.r * soft);
 }

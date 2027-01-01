@@ -15,6 +15,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { handFrame } from './pistol_hold.js';
 import { gunFinish } from './gun_finish.js';
 import { armsFinish } from './arms_finish.js';
+import { OPTICS, fitOptic, loadOptics, middleOf } from './optics.js';
 
 const F = (frame) => frame / 30;
 
@@ -72,6 +73,7 @@ export function loadFpsArms(first = 'ar', onFirst = () => {}) { // first: the gu
   if (loadPromise) return loadPromise;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  const optics = loadOptics().catch((e) => console.warn('sights failed', e));
   loadPromise = Promise.all(Object.entries(FPS_PACKS).sort((a, b) => (b[0] === first) - (a[0] === first)).map(([id, cfg]) =>
     loader.loadAsync(`/models/fps/${cfg.file}.glb`).then(async (g) => {
       const byName = Object.fromEntries(g.animations.map((c) => [c.name, c]));
@@ -85,7 +87,7 @@ export function loadFpsArms(first = 'ar', onFirst = () => {}) { // first: the gu
         const fix = (m) => { m.side = THREE.FrontSide; if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0.4; /* the file says pure metal all over (SMG, pistol): nearly black */ if (m.map) m.map.anisotropy = 4; maps.add(m); return m; };
         o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       });
-      maps.forEach(armsFinish); await Promise.all([...maps].map(gunFinish));
+      maps.forEach(armsFinish); await Promise.all([...[...maps].map(gunFinish), optics]);
       packs.set(id, { scene: g.scene, clips }); if (id === first) onFirst();
     }).catch((e) => console.warn('fps pack failed', id, e)),
   )).then(() => { ready = packs.size > 0; });
@@ -150,16 +152,19 @@ export function makeFpsViewmodel(id) {
   // the muzzle, and a point behind it, held by whatever moves the barrel: the flash stays on it when the gun jumps
   holder.updateMatrixWorld(true);
   const barrel = barrelOf(gunMesh), tip = barrel.worldToLocal(holder.localToWorld(m.muzzle.clone())), back = barrel.worldToLocal(holder.localToWorld(m.muzzle.clone().add(new THREE.Vector3(0, 0, 0.2))));
+  const glass = fitOptic(id, { model, holder, barrel, zero: m.sight }, !pack.fitted); pack.fitted = true; 
   const base = actions.ambient || actions.idle;
   if (base !== actions.idle) actions.idle.stop();
   base.play(); base.setEffectiveWeight(1);
 
+  const moved = new THREE.Vector3(); if (glass) { // from here on the gun turns about the sight one looks through, and that points straight ahead
+    mixer.update(0); holder.updateMatrixWorld(true); align.quaternion.premultiply(middleOf(glass, holder).q.invert()); holder.updateMatrixWorld(true); const c = middleOf(glass, holder).at; moved.subVectors(c, m.sight); m.sight.copy(c); }
   pivot.position.copy(m.sight).negate();
   const hip = new THREE.Vector3(...cfg.hip);
-  const ads = new THREE.Vector3(...cfg.ads);
+  const ads = glass ? new THREE.Vector3(0, 0, -OPTICS[id].eye) : new THREE.Vector3(...cfg.ads); hip.add(moved);
   return {
     fps: true, id, barrel, tip, back, holder, model, mixer, actions, base,
-    hip, ads, adsRot: new THREE.Euler(cfg.adsPitch || 0, cfg.adsYaw || 0, 0), hipRot: new THREE.Euler(...(cfg.hipRot || [0, 0, 0])),
+    optic: glass, hip, ads, adsRot: glass ? new THREE.Euler() : new THREE.Euler(cfg.adsPitch || 0, cfg.adsYaw || 0, 0), hipRot: new THREE.Euler(...(cfg.hipRot || [0, 0, 0])),
     muzzle: m.muzzle.clone().sub(m.sight), // muzzle in holder space
     oneShot: null, oneShotT: 0, oneShotDur: 0,
   };
@@ -271,7 +276,7 @@ export function updateFps(vm, dt, adsT) {
     shotW = vm.shotW = want < w ? want : Math.min(want, w + dt / (fire ? 0.02 : 0.05));
   }
   if (vm.oneShot) vm.oneShot.setEffectiveWeight(shotW);
-  vm.base.setEffectiveWeight(1 - shotW);
+  vm.base.setEffectiveWeight(1 - shotW); const clear = vm.optic?.userData.clear; if (clear) clear.visible = adsT > 0.82;
   vm.mixer.update(dt);
 }
 
@@ -313,7 +318,7 @@ function bakeMesh(mesh, shift) {
     P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
   }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
+  for (const k of ['uv', 'color']) if (src.attributes[k]) g.setAttribute(k, src.attributes[k]);
   if (src.index) g.setIndex(src.index);
   if (src.attributes.normal && !mesh.isSkinnedMesh) {
     const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
