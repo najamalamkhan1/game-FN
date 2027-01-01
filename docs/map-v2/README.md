@@ -1415,3 +1415,17 @@ User request: everything still looked like a cartoon; no yellow; fighters seemed
   Only where the picture is skin-coloured, so Sarge's visor and Breach's goggles get some of it.
 - **The wall round the factory** (`raiseWall` in `outskirts_v2.js`): the photo is mixed with itself shifted, joints grey instead of white, soot, runs under the coping, damp at the foot.
 - **Yellow** (the user does not want it): hazard stripes, road paint and the hall's jambs are worn white and black, the port's crane cab grey-green, the machine gun's box olive (`gun_finish.js`).
+
+## Clouds, smoke and rooms (2027-01-01)
+
+User request: every building right, clouds that move, smoke that comes out of the mission's buildings, everything as real as the big shooters; and a critic who takes every result for a
+first draft. The critic is an agent (`.claude/agents/game-critic.md` beside the repo): it looks at a frozen copy with its own pictures and reports the worst that is left. What it found is what was done:
+
+- **Clouds** (`clouds.js`): ray-marched through a block of noise into a picture of the whole sky, one of 96 tiles a frame; the dome fades from the last finished picture to the next. 0.3 to 0.4 ms a frame on an
+  RX 5700 XT. Looks: `fair` (factory, port), `front` (Dead Front). `sky.jpg` and `overcast.webp` are no longer loaded.
+- **Smoke and flames** (`smoke.js`): one draw call each, every puff knows from the clock where it is. Two houses, the church and a truck burn, and five fires far off. The fire in the house without a roof stands on a heap with a box of its own.
+- **Dead Front's rooms**: furniture from Blender, walls between rooms, rubble under the roof's holes, ceilings open where the roof is, the church open to its rafters, the bunker with beams, a duct and lamps that throw
+  pools of light (in the shaders). Its boxes changed: 167, then 175 coarse ones.
+- **Rust** starts at seams and edges and runs down (`wear`), with the containers' wear picture; sheet iron has folds (`ribs`). The factory hall is folded sheet now, without stone craters.
+- **Factory**: broken walls show raw brick from behind and break off in courses; the tower at x -14..-6, z 9..19 is cut at 11.4 m; a plinth at the foot of the brick; lamps and sun shafts in the hall.
+- The gables of Dead Front faced inwards: one saw the inner skin in the outer one's shade.

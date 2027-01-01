@@ -2,9 +2,9 @@
 // village houses, church, guard room and bunker, the walls, the shed, sandbags, the trench and what lies beyond the bank.
 // World metres, no model files. Nothing sticks out of its box by more than 0.25 m below 2.2 m, and nothing solid is drawn see-through.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { smoke } from './smoke.js';
+import { clock, flames, smoke } from './smoke.js';
 import * as THREE from 'three';
-import { FURNITURE, HOUSES, MAP_BOXES, WIDE, PLACES, ridgeAlongX, roofRise } from '/shared/deadfront.js';
+import { FURNITURE, PARTITIONS, HOUSES, MAP_BOXES, WIDE, PLACES, ridgeAlongX, roofRise } from '/shared/deadfront.js';
 import * as T from './textures.js';
 import { Pieces, sower } from './pieces.js';
 import { barkMat, bushes } from './deadfront_nature.js';
@@ -49,12 +49,12 @@ function planksOf() {
 // lamps under the bunker's ceiling throw pools of light: on walls, floor and furniture, in their shaders (no lamp of three.js)
 const LAMPS = [[53, -17, 3.45], [53, -8, 3.45], [53, 1, 3.45], [53, 7, 3.45], [64.5, -17, 3.45], [64.5, -10, 3.45], [64.5, 0, 3.45], [64.5, 6, 3.45], [32, -12.5, 2.85]];
 const lampLit = (m) => { const before = m.onBeforeCompile, was = m.customProgramCacheKey();
-  m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.uniforms.fireT = clock; sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float fireT;\nvoid main() {'); sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
   { vec3 wL = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; bool big = wL.x > 48.2 && wL.x < 71.8 && wL.z > -21.8 && wL.z < 9.8, small = wL.x > 29.2 && wL.x < 34.8 && wL.z > -15.8 && wL.z < -9.2;
     if ((big || small) && wL.y < 3.58) { vec3 nL = (vec4(normal, 0.0) * viewMatrix).xyz; float g = 0.0; bool east = wL.x > 58.17, back = wL.z < -5.2; vec3 L[9]; ${LAMPS.map(([x, z, y], i) => `L[${i}] = vec3(${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)});`).join(' ')}
-      for (int i = 0; i < 9; i++) { if (small != (i == 8) || (big && ((i > 3) != east || (east && (i < 6) != back)))) continue; vec3 d = L[i] - wL; float q = dot(d, d), k = inversesqrt(q); g += max(0.0, dot(nL, d) * k * 0.8 + 0.2) * smoothstep(-0.1, 0.35, d.y * k) / (0.7 + q * 0.34); }
-      reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 0.75 + diffuseColor.rgb * vec3(5.4, 4.5, 3.3) * g; }
-    else if (wL.x < 21.0 && wL.y < 7.2) reflectedLight.indirectDiffuse *= vec3(2.0, 1.88, 1.7); }`); }; // (the houses: what comes in at doors, windows and roof goes round the room)
+      for (int i = 0; i < 9; i++) { if (small != (i == 8) || (big && ((i > 3) != east || (east && (i < 6) != back)))) continue; vec3 d = L[i] - wL; float q = dot(d, d), k = inversesqrt(q); g += max(0.0, dot(nL, d) * k * 0.8 + 0.2) * smoothstep(-0.1, 0.35, d.y * k) / (0.5 + q * q * 0.055); }
+      reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 0.62 + diffuseColor.rgb * vec3(12.5, 10.2, 7.3) * g; }
+    else if (wL.x < 21.0 && wL.y < 11.5) { reflectedLight.indirectDiffuse *= vec3(2.0, 1.88, 1.7); if (wL.x > -14.2 && wL.x < 2.2 && wL.z > 33.8 && wL.z < 47.2) { vec3 d = vec3(-7.5, 1.3, 41.0) - wL; float q = dot(d, d); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(7.5, 2.5, 0.55) * (0.35 + 0.65 * max(0.0, dot((vec4(normal, 0.0) * viewMatrix).xyz, d * inversesqrt(q)))) * (0.8 + 0.12 * sin(fireT * 9.1) + 0.1 * sin(fireT * 14.3 + 1.0)) / (1.0 + q * 0.22); } } }`); }; // (the houses: what comes in at doors, windows and roof goes round the room)
   m.customProgramCacheKey = () => was + '_lamps'; return m; };
 
 let kept;
@@ -65,7 +65,7 @@ export function materials() {
   const wood = planksOf(), dark = wood;
   const M = kept = {
     house_a: wall('damaged_plaster', 3.4, 0xf2e6d4, 'scar_a', 0), house_b: wall('cracked_concrete_wall', 3, 0xe6d3c2, 'scar_b', -0.05), stone: wall('broken_wall', 2.6, 0xd8d0c2, 'scar_s', 0.02),
-    inner: lampLit(paint(wall('cracked_concrete_wall', 2.4, 0xd2c6bc, 'scar_i', 0.02, 0.8), 'pale', 'c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.92), 0.6);')),
+    inner: lampLit(paint(wall('cracked_concrete_wall', 2.4, 0xd2c6bc, 'scar_i', 0.02, 0.8), 'pale', 'float ph = wh(floor(vec2((wP.x + 41.5) / 18.5, (wP.z + 53.0) / 26.0)) + 3.0); vec3 tone = ph < 0.25 ? vec3(0.86, 0.98, 1.0) : ph < 0.5 ? vec3(1.08, 0.92, 0.82) : ph < 0.75 ? vec3(0.93, 1.02, 0.86) : vec3(1.08, 1.02, 0.86); float old = smoothstep(0.42, 0.56, wn(q * 0.7 + 9.0) * 0.6 + wn(q * 2.9) * 0.4); c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.92), 0.6); if (an.y < 0.6) { vec3 p2 = c * tone * 0.86; if (ph > 0.4) p2 *= 0.9 + 0.16 * step(0.5, fract(u / 0.16)) * smoothstep(0.0, 0.1, fract(u / 0.16)); p2 = mix(p2, p2 * 0.66, step(wP.y, 0.95) * step(ph, 0.5)); c = mix(c, p2, old); }')),
     nave: lampLit(wall('broken_wall', 2.6, 0xe6dfd2, 'scar_n', -0.08)),
     dressed: wear(std({ color: 0xa3967f }), { stone: true, run: 0.7 }),
     concrete: wear(std({ color: 0x938a78 }), { stone: true, run: 0.85 }),
@@ -84,6 +84,7 @@ export function materials() {
   };
   // furniture: old boards, painted iron, striped ticking gone grey, tin and glass
   Object.assign(M, { f_wood: lampLit(paint(std({ map: fileUV('/models/props/crate_wood.webp'), color: 0xa08b74, vertexColors: true }), 'fw', 'c *= 0.75 + 0.4 * wn(wP.xz * 3.0 + wP.y * 2.0);')), f_iron: lampLit(wear(std({ color: 0x6d7168, vertexColors: true }), { rust: 0.42, run: 0.5 })),
+    f_tin0: lampLit(wear(std({ color: 0x7d827e }), { rust: 0.3, run: 0.4 })), stencil: new THREE.MeshLambertMaterial({ map: stencils(), color: 0x23241f, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     window_pane: new THREE.MeshStandardMaterial({ color: 0x6e746f, transparent: true, opacity: 0.5, roughness: 0.25, depthWrite: false, side: THREE.DoubleSide }),
     f_cloth: lampLit(photoDetail(paint(std({ color: 0x8f897a, vertexColors: true }), 'fc', 'c *= 0.55 + 0.7 * wn(q * 2.6); c = mix(c, vec3(0.13, 0.1, 0.07), smoothstep(0.55, 0.8, wn(q * 1.7 + 5.0)) * 0.7);'), 'cotton_jersey', { scale: 2.2, amount: 0.5, tint: 0, relief: 0.7 })), f_tin: lampLit(wear(std({ color: 0x7c7f7c, vertexColors: true }), { rust: 0.3, run: 0.3 })) });
   for (const [k, m] of Object.entries(M)) m.name = k;
@@ -92,8 +93,8 @@ export function materials() {
 }
 
 // ---------- flat pieces with the photo laid as on the boxes beside them
-export function flat(P, mat, pts, tile = 3, at, uvOf) { // a convex polygon, seen from the side it runs anticlockwise on
-  const g = new THREE.BufferGeometry(), a = new THREE.Vector3(...pts[0]), n = new THREE.Vector3(...pts[1]).sub(a).cross(new THREE.Vector3(...pts[2]).sub(a)).normalize(), ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z), idx = [];
+export function flat(P, mat, pts, tile = 3, at, uvOf, like) { // a convex polygon, seen from the side it runs anticlockwise on
+  const g = new THREE.BufferGeometry(), a = new THREE.Vector3(...pts[0]), n = new THREE.Vector3(...pts[1]).sub(a).cross(new THREE.Vector3(...pts[2]).sub(a)).normalize(); if (like) n.set(...like).normalize(); const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z), idx = [];
   const uv = uvOf || ((p) => (ay > Math.max(ax, az) ? [p[0], p[2]] : ax > az ? [p[2], p[1]] : [p[0], p[1]]));
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pts.flatMap(() => [n.x, n.y, n.z]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap((p) => uv(p).map((v) => v / tile)), 2));
   for (let k = 1; k < pts.length - 1; k++) idx.push(0, k, k + 1); g.setIndex(idx); P.put(mat, g, (at || pts[0])[0], (at || pts[0])[2]);
@@ -145,7 +146,7 @@ function roof(P, h, wall, wreck) {
     for (let k = 0; k < n; k++) { const t0 = -over + k * (slope + over) / n, t1 = t0 + (slope + over) / n + 0.04; let from = null;
       for (let a = a0 - 0.25; a <= a1 + 0.26; a += 0.5) { const out = a > a1 + 0.01 || gone(a, k, s); if (!out && from === null) from = a; if ((out || a + 0.5 > a1 + 0.26) && from !== null) { const b = out ? a : a1 + 0.25, lift = 0.035;
         const q = [p(from, t0, lift), p(b, t0, lift), p(b, t1), p(from, t1)], uv = (v) => [(alongX ? v[0] : v[2]), Math.round((v[1] - y0) / H * slope / 0.36) * 0.36 * 0.93 + k * 0.02]; flat(P, 'roof_tile', (s > 0) === alongX ? q : [q[1], q[0], q[3], q[2]], 2, null, uv);
-        const lip = [p(from, t0, -0.01), p(b, t0, -0.01), p(b, t0, lift), p(from, t0, lift)]; flat(P, 'roof_tile', (s > 0) === alongX ? lip : [lip[1], lip[0], lip[3], lip[2]], 2); from = null; } } }
+        const lip = [p(from, t0, -0.01), p(b, t0, -0.01), p(b, t0, lift), p(from, t0, lift)]; flat(P, 'roof_tile', (s > 0) === alongX ? lip : [lip[1], lip[0], lip[3], lip[2]], 2, null, null, alongX ? [0, half, s * H] : [s * H, half, 0]); from = null; } } }
     for (let a = a0 + 0.2; a < a1; a += (a1 - a0 - 0.4) / Math.round((a1 - a0) / 1.1)) P.beam('charred', p(a, -over * 0.8, -0.13), p(a, slope, -0.13), 0.09, 0.15);
     for (let t = 0.2; t < slope; t += 0.72) P.beam('charred', p(a0 + 0.1, t, -0.035), p(a1 - 0.1, t, -0.035), 0.05, 0.03);
   }
@@ -169,7 +170,8 @@ function village(P) {
     for (const s of 'nswe') { const put = side(P, h, s), a = 'ns'.includes(s) ? x0 : z0, b = 'ns'.includes(s) ? x1 : z1, d = h.doors.filter((q) => q[0] === s).map((q) => [q[2] < 2.9 ? Math.round(q[1]) - 0.5 : q[1], q[2] < 2.9 ? 2 : q[2]]).sort((p, q) => p[0] - q[0]); let from = a - 0.05; // a plinth of stone, open at the doors
       for (const [p, w] of [...d, [b + 0.05, 0]]) { if (p - from > 0.1) put('stone', from, 0, p, 0.38, 0.005, 0.055); from = p + w; }
       if (h.roof) put(mat, a, h.h, b, h.h + 0.3, 0, -0.01); if (!church) for (const c of [a, b - 0.28]) for (let y = 0.4, k = 0; y < h.h - 0.2; y += 0.34, k++) put('dressed', c, y, c + (k % 2 ? 0.28 : 0.2), y + 0.31, 0.004, 0.028); }
-    if (h.roof) { const alongX = !ridgeAlongX(...h.box); 
+    if (h.roof && church) { roof(P, h, mat, 1); for (let z = z0 + 2.4; z < z1 - 1; z += 3.5) { const mid = (x0 + x1) / 2, H = roofRise(...h.box), Y = h.h + 0.1; P.beam('beam', [x0 + 0.3, Y, z], [x1 - 0.3, Y, z], 0.24, 0.3); P.beam('beam', [mid, Y, z], [mid, Y + H - 0.1, z], 0.2, 0.2); for (const s of [-1, 1]) { P.beam('beam', [mid + s * 0.1, Y + 0.3, z], [mid + s * (x1 - x0) * 0.25, Y + H * 0.5, z], 0.14, 0.16); P.beam('beam', [x0 + (s > 0 ? x1 - x0 - 0.3 : 0.3), Y - 1.3, z], [x0 + (s > 0 ? x1 - x0 - 1.5 : 1.5), Y - 0.1, z], 0.14, 0.16); } } } // its roof seen from inside: trusses, and the sky through the holes
+    else if (h.roof) { const alongX = !ridgeAlongX(...h.box); 
       const [a, b] = alongX ? [z0, z1] : [x0, x1]; for (let p = a + 0.8; p < b - 0.5; p += 1.25) if (alongX) lying(P, 'charred', x0 + 0.3, h.h - 0.17, p, x1 - 0.3, h.h, p + 0.12, true); else lying(P, 'charred', p, h.h - 0.17, z0 + 0.3, p + 0.12, h.h, z1 - 0.3, false);
       roof(P, h, mat, church ? 1 : range(0.25, 0.9));
       const half = (alongX ? x1 - x0 : z1 - z0) / 2, mid = alongX ? (x0 + x1) / 2 : (z0 + z1) / 2, holes = h.hits.map(([a, q, s, r]) => (alongX ? [mid + s * half * (1 - q), a, r] : [a, mid + s * half * (1 - q), r])); // the ceiling: boards on joists, gone under the holes of the roof
@@ -243,7 +245,7 @@ function shed(P) { // the open shed of the vehicle yard
   box(P, 'steel', x0, 4.1, z0 + 0.1, x1, 4.4, z0 + 0.3);
 }
 function stand(P) { // the sniper's: poles, a floor of boards, a low wall of boards; braces only above people's heads (nothing drawn there is solid)
-  for (const b of of(/^pole$/)) if (b[4] === 5.4) upright(P, 'beam', ...b.slice(0, 6)); for (const b of of(/^planks$/)) if (b[1] > 5) lying(P, 'timber', ...b.slice(0, 6), b[3] - b[0] > 1);
+  for (const b of of(/^pole$/)) if (b[4] === 5.4) upright(P, 'beam', ...b.slice(0, 6)); for (const b of of(/^planks$/)) if (b[1] > 5 && b[1] < 6.5) lying(P, 'timber', ...b.slice(0, 6), b[3] - b[0] > 1);
   const X = [-42.2, -39.8], Z = [24.8, 27.2]; for (const z of Z) { P.beam('beam', [X[1], 2.7, z], [X[0], 5.2, z], 0.1); } for (const x of X) { P.beam('beam', [x, 2.6, Z[0]], [x, 5.2, Z[1]], 0.1); P.beam('beam', [x, 2.65, Z[0]], [x, 2.65, Z[1]], 0.12); }
   for (const [x, z] of [[-42.3, 24.7], [-39.7, 24.7], [-42.3, 27.3], [-39.7, 27.3]]) P.beam('beam', [x, 5.6, z], [x, 7.9, z], 0.1); flat(P, 'sheet', [[-42.7, 7.8, 27.7], [-39.3, 7.95, 27.7], [-39.3, 7.95, 24.3], [-42.7, 7.8, 24.3]], 2.4);
 }
@@ -297,7 +299,8 @@ export function beyond(root, earth, N) {
   const hill = (R, H, color, s) => { const q = [], ix = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.2832, h = H * (0.5 + 0.4 * n2(Math.cos(a) * 5 + s + 9, Math.sin(a) * 5 + 9) + 0.14 * n2(Math.cos(a) * 19 + 30, Math.sin(a) * 19 + 30)); q.push(Math.cos(a) * R, -2, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R); if (i) { const b = i * 2; ix.push(b - 2, b, b - 1, b - 1, b, b + 1); } } const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); e.setIndex(ix); const m = new THREE.Mesh(e, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide })); m.name = 'hills'; group.add(m); };
   hill(400, 30, 0x97958e, 1); hill(330, 20, 0x84827a, 5);
   // smoke: two houses and the church still burn under their roofs, a truck in the yard; and fires far behind the front
-  group.add(smoke([[-7.5, 3.6, 41, 1.5, 34, 0.92, 54, 15, 0.9], [-14, 9.6, -43, 1.3, 38, 0.8, 50, 17, 0.5], [4.5, 5, 16.5, 0.8, 22, 0.6, 34, 13, 0.35], [-33, 5, -13, 0.6, 16, 0.45, 26, 12, 0.2], [-50.6, 2.1, 9, 0.5, 17, 0.9, 30, 11, 0.5],
+  group.add(flames([[-7.5, 0.72, 41, 2.3, 2.1, 20], [-50, 1.15, 7.2, 1.2, 1.5, 10], [-50, 1.3, 10.6, 1.9, 1.5, 12]]));
+  group.add(smoke([[-7.5, 1.9, 41, 1.0, 36, 0.95, 60, 16, 1], [-14, 9.2, -43, 1.3, 38, 0.85, 50, 17, 0.5], [4.5, 5, 16.5, 0.8, 22, 0.6, 34, 13, 0.35], [-33, 5, -13, 0.6, 16, 0.45, 26, 12, 0.2], [-50, 2, 9.4, 0.8, 20, 0.95, 36, 12, 0.9],
     [250, 0, -130, 7, 120, 0.9, 34, 42, 0], [215, 0, 150, 5, 90, 0.8, 30, 38, 0], [110, 0, -270, 6, 110, 0.85, 32, 42, 0], [-230, 0, -175, 5, 95, 0.85, 30, 38, 0], [-150, 0, 270, 4, 80, 0.75, 26, 36, 0]]));
   return twigs;
 }
@@ -308,10 +311,27 @@ export async function furnish(root) {
   FURNITURE.forEach(([kind, x, z, b], i) => { const t = { n: Math.PI, w: -Math.PI / 2, s: 0, e: Math.PI / 2 }[b], d = 0.03, down = kind === 'chair' && i % 3 === 0;
     m4.makeRotationY(t + (kind === 'chair' ? 0.5 * Math.sin(i * 7) : 0)).setPosition(x + { w: d, e: -d }[b] || x, 0, 0); m4.setPosition(x + (b === 'w' ? d : b === 'e' ? -d : 0), down ? 0.24 : 0, z + (b === 'n' ? d : b === 's' ? -d : 0)); if (down) m4.multiply(new THREE.Matrix4().makeRotationZ(1.5)).multiply(new THREE.Matrix4().makeTranslation(0, -0.25, 0)); // some chairs have fallen over
     for (const k of ['wood', 'iron', 'cloth', 'tin']) { const g = shape[`${kind}_${k}`]; if (g) P.put('f_' + k, g.clone().applyMatrix4(m4), x, z); } });
-  const g = new THREE.Group(); g.name = 'furniture'; root.add(g); P.add(g, materials());
+  // what came down with the roofs lies under their holes, knee-high at most: plaster, laths, tiles (the factory's heaps, tools/blender/build_spoil.py)
+  const M = materials(), heap = {}; (await new GLTFLoader().loadAsync('/models/props/spoil.glb')).scene.traverse((o) => { if (o.isMesh) heap[o.name] = o.geometry; });
+  for (const [k, name, color] of [['earth', 'concrete_debris', 0x9c968e], ['stone', 'concrete_debris', 0xd6cfc2], ['brick', 'concrete_debris', 0xa8553f]]) { const m = M['spoil_' + k] ||= lampLit(new THREE.MeshStandardMaterial({ map: photo(name).map, color, roughness: 1, vertexColors: true })); m.name = 'spoil_' + k; }
+  for (const h of HOUSES) if (h.hits && /^house/.test(h.type)) { const [x0, z0, x1, z1] = h.box, al = ridgeAlongX(...h.box), half = (al ? z1 - z0 : x1 - x0) / 2, mid = al ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    h.hits.forEach(([a, q, s, r], i) => { const d = mid + s * half * (1 - q), x = Math.max(x0 + 1.4, Math.min(x1 - 1.4, al ? a : d)), z = Math.max(z0 + 1.4, Math.min(z1 - 1.4, al ? d : a)); if (MAP_BOXES.some((b) => b[1] < 0.5 && b[4] > 0.3 && x > b[0] - 0.6 && x < b[3] + 0.6 && z > b[2] - 0.6 && z < b[5] + 0.6)) return;
+      const R = 0.75 + r * 0.28; m4.makeRotationY(i * 2.1 + x).setPosition(x, 0.01, z).multiply(new THREE.Matrix4().makeScale(R, 0.85, R)); for (const k of ['earth', 'stone', 'brick']) { const g = heap[`heap${i % 3}_${k}`]; if (g) P.put('spoil_' + k, g.clone().applyMatrix4(m4), x, z); }
+      for (let k = 0; k < 6; k++) { const t = k * 1.1 + i, l = 0.5 + 0.5 * Math.abs(Math.sin(k * 5 + i)); P.beam(k % 2 ? 'charred' : 'beam', [x + Math.cos(t) * 0.3 * R, 0.3, z + Math.sin(t) * 0.3 * R], [x + Math.cos(t + 0.5) * (0.5 + l) * R, 0.06, z + Math.sin(t + 0.5) * (0.5 + l) * R], 0.05, 0.03); } }); }
+  const g = new THREE.Group(); g.name = 'furniture'; root.add(g); P.add(g, M);
 }
 
+function rooms(P) {
+  for (const [a, b, c, d] of PARTITIONS) { const alongX = c - a > d - b, l0 = alongX ? a : b, l1 = alongX ? c : d, far = alongX ? (HOUSES.some((h) => Math.abs(h.box[0] + 0.35 - a) < 0.05) ? 1 : -1) : (HOUSES.some((h) => Math.abs(h.box[1] + 0.35 - b) < 0.05) ? 1 : -1);
+    for (let l = l0; l < l1 - 0.01;) { const e = Math.min(l1, l + range(0.22, 0.5)), t = far > 0 ? (e - l0) / (l1 - l0) : (l1 - l) / (l1 - l0), y = Math.max(0.7, 3.2 - Math.max(0, t - 0.35) * range(1.6, 3.9)); if (alongX) box(P, 'inner', l, 0, b, e, y, d); else box(P, 'inner', a, 0, l, c, y, e); l = e; } }
+  for (let z = -18.5; z < 9; z += 3.9) { box(P, 'bunker_in', 48.3, 3.28, z - 0.17, 58.02, 3.62, z + 0.17); if (Math.abs(z + 5.2) > 0.6) box(P, 'bunker_in', 58.33, 3.28, z - 0.17, 71.7, 3.62, z + 0.17); for (const x of [48.34, 57.72]) box(P, 'bunker_in', x, 0, z - 0.17, x + 0.28, 3.3, z + 0.17); }
+  P.put('f_tin0', new THREE.CylinderGeometry(0.21, 0.21, 29, 14).rotateX(Math.PI / 2).translate(49.3, 3.05, -6), 49, -6); for (let z = -20; z < 9; z += 1.95) P.put('steel', new THREE.CylinderGeometry(0.225, 0.225, 0.05, 14).rotateX(Math.PI / 2).translate(49.3, 3.05, z), 49, z);
+  P.put('f_tin0', new THREE.CylinderGeometry(0.17, 0.17, 12.6, 14).rotateZ(Math.PI / 2).translate(65, 3.0, -20.9), 65, -21); for (const [x, y, z, k, turn] of [[57.985, 2.25, -14, 0, -1], [58.37, 2.2, -8, 1, 1], [63.5, 2.2, -21.63, 2, 0], [48.37, 2.2, -11.4, 3, 1], [57.985, 2.2, -1.2, 4, -1]]) { const g = new THREE.PlaneGeometry(1.5, 0.5), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setY(i, 1 - (k + 1 - uv.getY(i)) / 5); if (turn) g.rotateY(turn * Math.PI / 2); P.put('stencil', g.translate(x, y, z), x, z); }
+}
+function stencils() { const c = document.createElement('canvas'); c.width = 384; c.height = 640; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; ['MAP ROOM \u2192', 'COMMAND', 'NO SMOKING', 'SECTION 2', '\u2190 QUARTERS'].forEach((t, i) => { x.font = '800 58px Archivo, Arial, sans-serif'; x.fillText(t, 192, i * 128 + 64, 360); });
+  x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { x.globalAlpha = Math.random() * 0.8; x.fillRect(Math.random() * 384, Math.random() * 640, 1 + Math.random() * 5, 1 + Math.random() * 3); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+
 export function buildBase(root) {
-  const P = new Pieces(), M = materials(); village(P); church(P); bunker(P); baseWalls(P); shed(P); stand(P); trench(P); furniture(P);
+  const P = new Pieces(), M = materials(); village(P); rooms(P); church(P); bunker(P); baseWalls(P); shed(P); stand(P); trench(P); furniture(P);
   const g = new THREE.Group(); g.name = 'deadfront_build'; root.add(g); P.add(g, M); for (const o of g.children) if (o.material === M.lamp || o.material === M.wire) o.castShadow = false;
 }

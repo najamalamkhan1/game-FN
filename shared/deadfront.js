@@ -78,11 +78,18 @@ export const FURNITURE = [
   ['bed', -11.6, 46.6, 's'], ['stove', 1, 46.6, 's'],
   ['bed', 0, -20.6, 'n'], ['cupboard', 3, -20.6, 'n'], ['bed', 6, -20.6, 'n'], ['stove', 10.2, -20.6, 'n'], ['table', 10.6, -11.6, 'e'], ['chair', 9.2, -11.3, 'w'], ['shelf', -1.6, -11.2, 'w'],
   ['cupboard', 9.5, -51.6, 'n'], ['bed', 16.9, -51.6, 'n'], ['stove', 19.2, -51.6, 'n'], ['table', 19.6, -40.6, 'e'], ['chair', 18.2, -40.9, 'w'], ['dresser', 8.4, -40.4, 'w'],
+  ['table', -33.4, -13.8, 'n'], ['chair', -32.2, -13.2, 'e'], ['chair', -33.8, -12.2, 's'], ['table', -36.6, 12.4, 'n'], ['chair', -35.2, 12.8, 'e'], ['table', -15.8, 15, 'n'], ['chair', -14.4, 15.6, 'e'], ['chair', -16.4, 16.8, 's'],
+  ['table', -30.4, 39.2, 'n'], ['chair', -29, 39.8, 'e'], ['chair', -31, 41, 's'], ['table', 1.4, -14.4, 'n'], ['chair', 2.8, -14, 'e'], ['table', 13.6, -47.6, 'n'], ['chair', 15, -47, 'e'], ['chair', 13, -45.8, 's'],
+  ['table', 52.4, -14.4, 'n'], ['chair', 51.2, -13.8, 'w'], ['chair', 52.8, -12.6, 's'], ['chair', 53.8, -14, 'e'], ['chair', 61.4, -13.4, 'w'], ['chair', 63.4, -15.8, 'n'], ['chair', 65, -12.2, 's'],
   ['desk', 34.6, -11.2, 'e'], ['locker', 34.6, -14, 'e'], ['filing', 29.8, -15.6, 'n'],
   ['locker', 58, -19.4, 'e'], ['locker', 58, -18.3, 'e'], ['radio', 58, -4, 'e'], ['desk', 58, -10.4, 'e'], ['bunk', 49.6, 9.6, 's'], ['bunk', 52.3, 9.6, 's'], ['bunk', 55, 9.6, 's'], ['filing', 48.6, -21.6, 'n'],
   ['filing', 58.4, -20.6, 'w'], ['filing', 58.4, -20, 'w'], ['locker', 71.6, -20, 'e'], ['desk', 71.6, -8, 'e'], ['radio', 67.6, -21.6, 'n'], ['bed', 60.6, -5.5, 's'],
   ['bunk', 71.6, 6.4, 'e'], ['bunk', 71.6, 3, 'e'], ['table', 60.4, -4.9, 'n'], ['chair', 60.6, -3.4, 's'], ['shelf', 61, 9.6, 's'],
 ];
+// walls between the rooms of the houses, half broken down: [x0, z0, x1, z1]
+export const PARTITIONS = [[-39.65, -13.35, -36.2, -13.2], [-32.55, 15.4, -32.4, 18.65], [-22.65, 17.55, -19.2, 17.7], [-3.65, 16.2, -0.6, 16.35], [-33.5, 42.2, -33.35, 45.65], [4.2, -20.65, 4.35, -17.6], [16.4, -43, 19.65, -42.85]];
+for (const [a, b, c, d] of PARTITIONS) add(a, b, c, d, 3.2, 'inner_wall');
+at(-7.5, 41, 3.2, 1.5, 1, 'rubble'); // the fire in the house without a roof burns on this
 for (const [kind, x, z, b] of FURNITURE) { const [w, d, h] = SIZES[kind], s = b === 'n' || b === 'w' ? 1 : -1, iron = /locker|bunk|radio|desk|filing|stove/.test(kind); if (kind === 'chair') continue; // (a chair one steps over)
   if (b === 'n' || b === 's') at(x, z + s * d / 2, w, d, h, iron ? 'furn_iron' : 'furn_wood'); else at(x + s * d / 2, z, d, w, h, iron ? 'furn_iron' : 'furn_wood'); }
 

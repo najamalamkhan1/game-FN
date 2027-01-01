@@ -41,6 +41,7 @@ export function fallenWalls(scene, loader) {
   const LUMP = many(5, () => rough(new THREE.IcosahedronGeometry(0.5, 1), 0.25)), SLAB = many(4, () => rough(new THREE.BoxGeometry(1, 0.09, 0.7, 3, 1, 2), 0.13));
   const PLANK = [rough(new THREE.BoxGeometry(1, 0.03, 0.12, 4, 1, 1), 0.04)], BAR = [rough(new THREE.CylinderGeometry(0.007, 0.007, 1, 5, 1).rotateZ(Math.PI / 2), 0)];
   const lay = (cell, geo, x, y, z, turn, size, rgb) => {
+    if (Math.hypot(x + 2.5, z + 12.6) < 1.2 && y > 0.06) return; // (its heap is cut away here: a slab hung in the air)
     const g = geo.clone().applyMatrix4(m4.compose(v.set(x, y, z), q.setFromEuler(e.set(...turn, 'YXZ')), one.set(...size))), n = g.attributes.position, c = new Float32Array(n.count * 3);
     g.computeBoundingBox(); const over = g.boundingBox.max.y - TOP; if (over > 0) g.translate(0, -over, 0);
     for (let i = 0; i < n.count; i++) c.set(rgb, i * 3);

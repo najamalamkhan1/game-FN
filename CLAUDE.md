@@ -64,6 +64,11 @@ before that date. When a developer pulls and asks where the old map went, tell t
 | Stars of missions, kept for accounts and (signed) for guests; reward skins (README, "The mission Iron Commander"); after a change: `node tools/check_bad.mjs` | `server/accounts.js`, `REWARDS` in `shared/skins.js`, `renderMissions` in `main.js` |
 | Containers, timber crates, spoil heaps: made in Blender, no downloads (README, "Real containers, crates and light") | `tools/blender/build_containers.py`, `build_crates.py`, `build_spoil.py`, `tools/container_wear.py`, `crate_wood.py`; put on by `prop_kit.js`, `containerPaint` in `daylight.js`, `dirtPiles` in `decay.js` |
 | The picture's tone (film curve, hazy sky): `CustomToneMapping` and `hazySky` at the top of the file | `public/js/daylight.js` |
+| The sky of every map: clouds with a body that drift (README, "Clouds, smoke and rooms") | `public/js/clouds.js` |
+| Smoke and flames of fires, worked out on the graphics card | `public/js/smoke.js`, placed in `beyond()` of `deadfront_build.js` |
+| Rust, folded sheet iron, old paint for any map: `wear`, `ribs`, `painted` | `public/js/port_wear.js` |
+| The factory hall inside: lamps, sun shafts, floor; lamps of a room for everything in it: `roomLight` in `daylight.js` | `public/js/hall_inside.js` |
+| Rooms of Dead Front: furniture and walls between rooms (boxes too: `FURNITURE`, `PARTITIONS` in `shared/deadfront.js`), then `check_mission` and `bake_shots deadfront` | `tools/blender/build_furniture.py`, `furnish`, `rooms`, `lampLit` in `deadfront_build.js` |
 | The small map at the top left | `public/js/minimap.js` |
 | Kneeling and sliding fighters' legs (`kneel`, `SINK`) | `public/js/characterModels.js` |
 | Shots, impacts, explosions, wound effect, fighters' shadows, Ultra's finishing | `particles.js`, `effects.js`, `hurt.js`, `live_shadows.js`, `post.js` in `public/js/` |

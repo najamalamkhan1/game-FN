@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { graphics } from './perf.js';
 
-const PLAIN = [2048, 768], FINE = [3072, 1008], SIZE = { low: PLAIN, medium: PLAIN, high: FINE, ultra: FINE }, NX = 8, NY = 12, TILES = NX * NY, N3 = 80;
+const PLAIN = [2560, 1008], FINE = [3584, 1344], SIZE = { low: PLAIN, medium: PLAIN, high: FINE, ultra: FINE }, NX = 8, NY = 12, TILES = NX * NY, N3 = 80;
 const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 // the whole upper half of the sky: round it in x, from just under the horizon up in y, most of the picture near the horizon
 const MAPPING = `const float LOW = -0.03;
@@ -34,7 +34,7 @@ float density(vec3 p, bool fine) {
   float s = texture(noise, (q + up) / 3600.0).r * 0.66 + texture(noise, (q + up) / 1500.0 + 0.4).r * 0.34; s = smoothstep(0.3, 0.86, s);
   float d = s * body - (1.0 - c * 1.05); if (d <= 0.0) return 0.0;
   d = min(d * 2.6, 1.0);
-  if (fine) { float t = texture(noise, (q + up * 2.0) / 780.0).g * 0.7 + texture(noise, (q + up * 2.0) / 260.0).g * 0.3; d = clamp((d - mix(t, 1.0 - t, clamp(h * 4.0, 0.0, 1.0)) * 0.62 * (1.0 - d * 0.55)) * 1.7, 0.0, 1.0); }
+  if (fine) { float t = texture(noise, (q + up * 2.0) / 840.0).g * 0.56 + texture(noise, (q + up * 2.0) / 290.0).g * 0.28 + texture(noise, (q + up * 3.0) / 105.0).g * 0.16; d = clamp((d - mix(t, 1.0 - t, clamp(h * 4.0, 0.0, 1.0)) * 0.7 * (1.0 - d * 0.5)) * 2.1, 0.0, 1.0); }
   return d; }
 float hg(float c, float g) { float k = g * g; return (1.0 - k) / pow(1.0 + k - 2.0 * g * c, 1.5) * 0.25; }
 void main() {
@@ -57,7 +57,7 @@ ${MAPPING}
 void main() { vec3 d = normalize(vWay); float y = max(d.y, 0.0), c = max(dot(d, sun), 0.0);
   vec3 sky = mix(rim, top, pow(smoothstep(0.0, 0.85, y), 0.62)); sky += glowing * (0.3 * pow(c, 6.0) + 0.5 * pow(c, 60.0)) * (1.0 - veil);
   vec2 uv = uvOf(d); vec4 k = vec4(0.0, 0.0, 0.0, 1.0);
-  if (d.y > -0.02) { vec2 o = px * 0.75; for (int i = 0; i < 4; i++) { vec2 q = uv + o * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0) * vec2(1.0, 0.8); k += mix(textureLod(was, q, 0.0), textureLod(next, q, 0.0), between) * 0.25; } k.a -= 1.0; }
+  if (d.y > -0.02) { vec2 o = px * 0.42; for (int i = 0; i < 4; i++) { vec2 q = uv + o * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0) * vec2(1.0, 0.8); k += mix(textureLod(was, q, 0.0), textureLod(next, q, 0.0), between) * 0.25; } k.a -= 1.0; }
   float near = smoothstep(0.0, 0.11, d.y); k = mix(vec4(rim * (1.0 - k.a), k.a), k, near);
   vec3 col = sky * k.a + k.rgb; col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 400.0;
   gl_FragColor = vec4(col, 1.0);
@@ -66,8 +66,8 @@ void main() { vec3 d = normalize(vWay); float y = max(d.y, 0.0), c = max(dot(d, 
 
 // broken clouds over factory and port, a closed, heavy sky over the front. Colours are what the screen shows (linear): the dome is not tone mapped
 const LOOKS = {
-  fair: { cover: 0.43, low: 1300, high: 3000, thick: 0.0062, top: [0.17, 0.25, 0.34], rim: [0.5, 0.52, 0.52], sunlight: [0.98, 0.92, 0.82], skylight: [0.24, 0.27, 0.31], ground: [0.1, 0.095, 0.085], glowing: [0.32, 0.27, 0.2], veil: 0, wind: [34, 16] },
-  front: { cover: 0.66, low: 900, high: 2700, thick: 0.0036, top: [0.2, 0.22, 0.24], rim: [0.42, 0.42, 0.4], sunlight: [0.72, 0.67, 0.6], skylight: [0.25, 0.26, 0.27], ground: [0.1, 0.095, 0.09], glowing: [0.1, 0.09, 0.07], veil: 0.6, wind: [40, 18] },
+  fair: { cover: 0.43, low: 1900, high: 3500, thick: 0.0066, top: [0.17, 0.25, 0.34], rim: [0.5, 0.52, 0.52], sunlight: [0.98, 0.92, 0.82], skylight: [0.24, 0.27, 0.31], ground: [0.1, 0.095, 0.085], glowing: [0.32, 0.27, 0.2], veil: 0, wind: [34, 16] },
+  front: { cover: 0.66, low: 1500, high: 3100, thick: 0.0042, top: [0.2, 0.22, 0.24], rim: [0.42, 0.42, 0.4], sunlight: [0.72, 0.67, 0.6], skylight: [0.25, 0.26, 0.27], ground: [0.1, 0.095, 0.09], glowing: [0.1, 0.09, 0.07], veil: 0.6, wind: [40, 18] },
 };
 export class Clouds {
   constructor(renderer, look, rim) {

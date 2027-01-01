@@ -33,10 +33,10 @@ function materials() {
     crane_iron: wear(std({ color: 0x6f7466 }), { rust: 0.55, run: 0.9, plates: [2.2, 1.8] }),
     rack_iron: wear(std({ color: 0x3f5a72 }), { rust: 0.6, run: 0.4 }),
     dark: std({ color: 0x14130f, roughness: 1 }),
-    port_window: std({ color: 0x20272a, roughness: 0.3 }),
+    port_window: std({ color: 0x23282a, roughness: 0.3 }), shard_edge: std({ color: 0x4d5553, roughness: 0.4 }),
     hemp: std({ color: 0x5d5443, roughness: 1 }),
     pane_light: new THREE.MeshBasicMaterial({ color: 0x8e9a9c }),
-    crate: std({ map: boards(), color: 0xb9b0a2 }), tarp: std({ color: 0x34362f, roughness: 1 }),
+    crate: std({ map: boards(), color: 0xb9b0a2 }), crate_pale: std({ map: boards(), color: 0xe0d3bf }), crate_green: std({ map: boards(), color: 0x6f7a62 }), shelf_board: std({ map: boards(), color: 0x857a6c }), back_sheet: ribs(wear(std({ color: 0x5d625c }), { rust: 0.55, run: 0.6 }), 0.12), drum_a: wear(std({ color: 0x3c4f4a }), { rust: 0.6, run: 0.5 }), drum_b: wear(std({ color: 0x5b3a31 }), { rust: 0.55, run: 0.5 }), sacks: photoDetail(std({ color: 0x5b5344, roughness: 1 }), 'cotton_jersey', { scale: 2, amount: 0.7, tint: 0, relief: 0.8 }),
   };
   photoDetail(M.concrete, 'cracked_concrete_wall', { scale: 0.36, amount: 0, tint: 0, relief: 1.2 });
   for (const k of ['hull_iron', 'crane_iron', 'exterior_deck']) photoDetail(M[k], 'rust_coarse_01', { scale: 0.45, amount: 0, tint: 0, relief: 0.9 });
@@ -66,7 +66,8 @@ function warehouse(P) {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
       const a = -1.2 + i * 0.6, y = 5.3 + j * 0.62, r = rnd(x * 3.1 + z * 7.7 + i * 1.3 + j * 5.1);
       const q = (mat, d) => (alongX ? P.box(mat, x + a + 0.03, y + 0.03, z + d - 0.005, x + a + 0.57, y + 0.59, z + d + 0.005) : P.box(mat, x + d - 0.005, y + 0.03, z + a + 0.03, x + d + 0.005, y + 0.59, z + a + 0.57));
-      q(r < 0.3 ? 'dark' : 'port_window', out); if (r > 0.12) q('pane_light', -out);
+      q(r < 0.34 ? 'dark' : 'port_window', out); if (r > 0.12) q('pane_light', -out);
+      if (r < 0.34) for (let k = 0; k < 3; k++) { const u = rnd(r * 91 + k), v = rnd(r * 57 + k * 3), s = 0.1 + 0.16 * rnd(r * 33 + k), x1 = a + 0.03 + (k % 2 ? 0 : 0.54 - s) , y1 = y + 0.03 + (k < 2 ? 0 : 0.56 - s) * (0.6 + 0.4 * v); const d = out * 1.03; if (alongX) P.box('port_window', x + x1, y1, z + d - 0.004, x + x1 + s * (0.6 + u), y1 + s, z + d + 0.004); else P.box('port_window', x + d - 0.004, y1, z + x1, x + d + 0.004, y1 + s, z + x1 + s * (0.6 + u)); } // what is left of a pane
     }
     for (const d of [out, -out]) if (alongX) P.box('old_steel', x - 1.27, 5.24, z + d * 0.9 - 0.006, x + 1.27, 6.6, z + d * 0.9 + 0.006); else P.box('old_steel', x + d * 0.9 - 0.006, 5.24, z - 1.27, x + d * 0.9 + 0.006, 6.6, z + 1.27);
   };
@@ -90,13 +91,15 @@ function racks(P) { // full of crates: nothing to see or shoot through
     const alongX = x1 - x0 > z1 - z0, a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, L = a1 - a0, n = Math.round(L / 1.7);
     const box = (m, a, y, d, A, Y, D, ...r) => (alongX ? P.box(m, a, y, z0 + d, A, Y, z0 + D, ...r) : P.box(m, x0 + d, y, a, x0 + D, Y, A, ...r));
     const W = alongX ? z1 - z0 : x1 - x0;
-    box('tarp', a0 + 0.3, 0.05, 0.14, a1 - 0.3, y1 - 0.1, W - 0.14);
+    box('back_sheet', a0 + 0.1, 0.12, W / 2 - 0.03, a1 - 0.1, y1 - 0.02, W / 2 + 0.03); for (const y of [0.16, 1.36]) box('shelf_board', a0 + 0.02, y, 0.05, a1 - 0.02, y + 0.06, W - 0.05); // shelves against a sheet of iron: nothing to see or shoot through
     for (let i = 0; i <= n; i++) { const a = a0 + (L - 0.08) * i / n; for (const d of [0, W - 0.08]) box('rack_iron', a, 0, d, a + 0.08, y1, d + 0.08); }
     for (const y of [0.1, 1.3]) for (const d of [0, W - 0.05]) box('rack_iron', a0, y, d, a1, y + 0.12, d + 0.05);
-    for (const [y, top] of [[0.22, 1.27], [1.42, y1]]) for (let a = a0 + 0.1, k = 0; a < a1 - 0.15; k++) {
-      const r = rnd(a * 5.3 + y * 9 + x0), rest = a1 - 0.1 - a, w = rest < 1.2 ? rest : 0.75 + r * 0.45, h = top - y - (top === y1 ? 0 : 0.04 + 0.12 * rnd(a + y));
-      box('crate', a + 0.01, y, 0.05 + 0.04 * rnd(a * 3), a + w - 0.02, y + h, W - 0.05 - 0.04 * rnd(a * 7), 1, true); a += w;
-    }
+    for (const [y, top] of [[0.22, 1.27], [1.42, y1]]) for (const face of [0, 1]) for (let a = a0 + 0.14; a < a1 - 0.3;) { // both sides of it: crates of many sizes, drums, sacks, gaps
+      const r = rnd(a * 5.3 + y * 9 + x0 + face * 3.7), r2 = rnd(a * 9.1 + y * 3 + z0 + face), w = Math.min(a1 - 0.12 - a, 0.45 + r * 0.6), room = top - y, deep = W / 2 - 0.08, near = (p) => (face ? [W - p[1], W - p[0]] : p), c = a + w / 2, mid = face ? W - deep * 0.5 : deep * 0.5, [X, Z] = alongX ? [c, z0 + mid] : [x0 + mid, c];
+      if (r2 < 0.5) { const h = room * (0.45 + 0.5 * rnd(a * 3.3 + y)), d = near([0.03 + 0.1 * rnd(a), deep * (0.75 + 0.25 * r)]); box(r < 0.4 ? 'crate' : r < 0.75 ? 'crate_pale' : 'crate_green', a + 0.02, y, d[0], a + w - 0.03, y + h, d[1], 1, true); if (h < room * 0.55 && w > 0.6) { const e = near([0.1, deep * 0.7]); box('crate_pale', a + 0.1, y + h, e[0], a + w * 0.7, y + h + room * 0.28, e[1], 1, true); } }
+      else if (r2 < 0.68 && w > 0.5) { const R = Math.min(w, deep) * 0.46; P.tube(r < 0.5 ? 'drum_a' : 'drum_b', X, y, y + Math.min(room - 0.06, 0.88), Z, R, 18); for (const q of [0.02, 0.3, 0.58, 0.86]) if (q < room - 0.08) P.tube('old_steel', X, y + q * 0.98, y + q * 0.98 + 0.02, Z, R + 0.012, 18); }
+      else if (r2 < 0.86) for (let k = 0; k < 3; k++) { const g = new THREE.SphereGeometry(0.5, 10, 7).scale(w * 0.9, 0.2, deep * 0.85); if (!alongX) g.rotateY(Math.PI / 2); P.put('sacks', g.translate(X + 0.03 * Math.sin(k * 3 + a), y + 0.09 + k * 0.165, Z + 0.03 * Math.cos(k * 5 + a)), X, Z); }
+      a += w + 0.03 + (rnd(a * 2.2) < 0.3 ? 0.25 : 0); }
   }
 }
 
