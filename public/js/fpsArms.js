@@ -307,13 +307,13 @@ function bakeHand(fv, side, palm, frame) {
   const ahead = palm.clone().sub(wrist).normalize(), back = frame.clone().invert(), out = [], v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
   fv.model.traverse((o) => {
     if (!o.isSkinnedMesh || !o.visible || !ARM_MAT.test([].concat(o.material)[0].name || '')) return;
-    const { position: P, normal: N, skinIndex: si, skinWeight: sw, uv } = o.geometry.attributes, I = o.geometry.index ? o.geometry.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), keep = new Int8Array(P.count), at = new Float32Array(P.count * 3), no = new Float32Array(P.count * 3);
+    const { position: P, normal: N, skinIndex: si, skinWeight: sw, uv } = o.geometry.attributes, I = o.geometry.index ? o.geometry.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), keep = new Int8Array(P.count), at = new Float32Array(P.count * 3), no = new Float32Array(P.count * 3), shade = [].concat(o.material)[0].name === 'arms' ? new Float32Array(P.count * 3).fill(1) : null; // the strip of bare wrist behind these gloves, dark as the glove: it showed white at the sleeve
     for (let i = 0; i < P.count; i++) { let b = 0, most = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > most) { most = sw.getComponent(i, k); b = si.getComponent(i, k); }
       const name = o.skeleton.bones[b].name; if (!SIDE[side].test(name)) continue; v.fromBufferAttribute(P, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld);
       n.fromBufferAttribute(N, i); q.fromBufferAttribute(P, i).addScaledVector(n, 0.01 / Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis())); o.applyBoneTransform(i, q); q.applyMatrix4(o.matrixWorld).sub(v).normalize().applyQuaternion(back); no.set(q.toArray(), i * 3);
-      if (ARM.test(name) && /^Hand/.test([].concat(o.material)[0].name)) continue; /* the bare arm under the glove: it hung out of the sleeve */ if (ARM.test(name) && q.subVectors(v, wrist).dot(ahead) < -0.05) continue; keep[i] = 1; at.set(v.sub(palm).applyQuaternion(back).toArray(), i * 3); }
+      if (ARM.test(name) && /^Hand/.test([].concat(o.material)[0].name)) continue; /* the bare arm under the glove: it hung out of the sleeve */ if (ARM.test(name) && q.subVectors(v, wrist).dot(ahead) < -0.05) continue; keep[i] = 1; if (shade && ARM.test(name)) shade.fill(0.06, i * 3, i * 3 + 3); at.set(v.sub(palm).applyQuaternion(back).toArray(), i * 3); }
     const idx = []; for (let t = 0; t < I.length; t += 3) if (keep[I[t]] && keep[I[t + 1]] && keep[I[t + 2]]) idx.push(I[t], I[t + 1], I[t + 2]); if (!idx.length) return;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 3)); if (uv) g.setAttribute('uv', uv); g.setIndex(idx); g.computeBoundingSphere(); out.push([g, [].concat(o.material)[0]]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.BufferAttribute(no, 3)); if (uv) g.setAttribute('uv', uv); if (shade) g.setAttribute('color', new THREE.BufferAttribute(shade, 3)); g.setIndex(idx); g.computeBoundingSphere(); out.push([g, [].concat(o.material)[0]]);
   });
   return out.length ? out : null;
 }

@@ -8,15 +8,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-export const CHARACTER_FILES = { sarge: 'sarge', dash: 'dash', atlas: 'atlas', breach: 'breach', whisper: 'whisper' };
+export const CHARACTER_FILES = { sarge: 'sarge', dash: 'dash', atlas: 'atlas', breach: 'breach', whisper: 'whisper', ranger: 'ranger' };
 const ANIMS = ['idle', 'run', 'runBack', 'runLeft', 'runRight', 'crouchIdle', 'crouchFwd', 'crouchBack', 'crouchLeft', 'crouchRight', 'jump', 'death', 'fire', 'reload'];
 const HEIGHT = 1.8;
 // Standing upright, helmets reached 1.98 m; the box for shots ends at 1.84. So much smaller or bigger, all end near it.
-const SIZE = { sarge: 0.975, dash: 0.945, atlas: 0.94, breach: 1.02, whisper: 0.985 };
+const SIZE = { sarge: 0.975, dash: 0.945, atlas: 0.94, breach: 1.02, whisper: 0.985, ranger: 1.02 };
 // The files hold only the bones the movements were made for (tools/mapv2/bones_only.mjs); how tall the body on them was, and where its soles were:
-const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821] };
+const BODY = { sarge: [1.8157553, -0.0113592], dash: [1.8497345, 0.0004395], atlas: [1.7800215, -0.0010059], breach: [1.793833, -0.0010831], whisper: [1.7873139, -0.0008821], ranger: [1.8, 0] }; // (Ranger's bones have his own body's lengths)
 // Lifts each fighter so that the boots stand on the ground, in metres (measured on the lowest corner, standing: hips are lower there than at rest, and boots differ)
-const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055 };
+const BOOTS = { sarge: 0.068, dash: 0.09, atlas: 0.062, breach: 0.035, whisper: 0.055, ranger: -0.034 };
 const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky)/;
 
 import {WEAPONS} from '/shared/weapons.js';
@@ -27,7 +27,7 @@ import {addBands} from './armband.js';
 import {curl} from './fingers.js';
 import {pistolArms,restArms,holdPistol,holdFore,holdLong} from './pistol_hold.js';
 const skins=new Map();
-const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper'}; // original Higgsfield (Meshy) fighters
+const outfits={sarge:'hf_sarge',dash:'hf_dash',atlas:'hf_atlas',breach:'hf_breach',whisper:'hf_whisper',ranger:'hf_ranger'}; // original Higgsfield (Meshy) fighters; Ranger was made in Blender
 const templates = new Map(); // fighter -> { scene, scale, offsetY }
 const clips = {};
 let loadPromise = null, allClips = false;
@@ -42,7 +42,7 @@ export function loadCharacters(first = 'sarge', onFirst = () => {}) {
   const own = [], early = (id, job) => { if (id === first) own.push(job); return job; }, order = (list, id) => [...list].sort((a, b) => (id(b) === first) - (id(a) === first));
   const jobs = order(new Set(Object.values(outfits)), (n) => n.slice(3)).map((name) => early(name.slice(3), (async()=>{
     const gltf=await loader.loadAsync('/models/local/'+name+'.glb');
-    await wornOutfit(gltf.scene,name.slice(3)).catch((e)=>console.warn('worn look failed',name,e)); // dust, grime, folds (cloth.js)
+    if (name !== 'hf_ranger') /* (his own pictures have the dirt) */ await wornOutfit(gltf.scene,name.slice(3)).catch((e)=>console.warn('worn look failed',name,e)); // dust, grime, folds (cloth.js)
     skins.set(name,gltf.scene);
   })()));
   for (const [id, file] of order(Object.entries(CHARACTER_FILES), (e) => e[0])) {
@@ -169,13 +169,14 @@ export function makeCharacter(fighter,skin='default') {
     mixer, lower, upper, death, inner, bands, fingers,
     curUpper: 'aim', dead: false, size: t.scale, going: 0, low: false, phase: Math.random(), hip: 0, hipTo: 0, look: 0, tall: 0, chin: 0, side: 0, nod: 0, waist: 0, tilt: 0, armsUp: 1, feet: null, turned: new Map(),
     hips: findBone(inner, 'Hips'), back: ['Spine', 'Spine1', 'Spine2'].map((n) => findBone(inner, n)), neck: findBone(inner, 'Head'), throat: findBone(inner, 'Neck'),
-    arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)),
-    legs: ['Left', 'Right'].map((n) => ['UpLeg', 'Leg', 'Foot'].map((m) => findBone(inner, n + m))), baseY: inner.position.y, sink: SINK[fighter] || 0, slide: 0,
+    arms: ['RightArm', 'LeftArm'].map((n) => findBone(inner, n)), collars: ['RightShoulder', 'LeftShoulder'].map((n) => findBone(inner, n)), level: 1,
+    legs: ['Left', 'Right'].map((n) => ['UpLeg', 'Leg', 'Foot'].map((m) => findBone(inner, n + m))), baseY: inner.position.y, sink: SINK[fighter] || 0, down: LESS[fighter] ?? DOWN, rise: RISE[fighter] || 0, slide: 0,
     rightHand: findBone(inner, 'RightHand'),
     leftHand: findBone(inner, 'LeftHand'),
     rightKnuckle: findBone(inner, 'RightHandMiddle1') || findBone(inner, 'RightHandIndex1'),
     leftKnuckle: findBone(inner, 'LeftHandMiddle1') || findBone(inner, 'LeftHandIndex1'),
   };
+  c.who = fighter; inner.updateMatrixWorld(true); c.faceRest = c.neck && c.neck.getWorldQuaternion(new THREE.Quaternion()); if (c.collars[0] && c.collars[1] && c.throat) { const up = spineUp(c).clone(); c.restSlope = [0, 1].map((i) => slope(c, i, up, sD)); }
   c.pistol = pistolArms((n) => findBone(inner, n));
   root.userData.char = c;
   c.chest = chests.get(fighter);
@@ -262,6 +263,44 @@ const MIDDLE = { stand: [0.03, 0.06], run: [0.06, 0.09], crouch: [0.04, 0.1], cr
 // The last two: the small of the back turned forward and to the side over the hips (recorded, standing leans back 6 to 9 degrees); the chest gives half of it back.
 const TALL = { stand: [0.04, 0.07, 0.33, 0.04, 0.2, 0.12], run: [0.02, 0.24, 0.33, 0.12], crouch: [0.16, 0.1, 0.2, 0.06] }; // (the cheek on the stock, the eye behind the sight)
 const ARMS = [0.35, 1.3];
+// The recorded rifle hold lifts the right shoulder to the ear and drops the left one (5 to 9 degrees up, 8 to 12 down). Here both collar bones come back to where
+// they are on a body at rest and a little lower, so the neck runs down into the shoulders and the straps show. The arms then reach for the gun from there.
+// `c.dropped` is what the right shoulder came down by: the gun stays at the height it had, where the eye and the sight meet (holdLong in pistol_hold.js).
+const RELAX = { ranger: 0.05 }, RAISE = { ranger: 0.03 }, // (RAISE: his shoulders are further below his eyes than theirs)
+  sU = new THREE.Vector3(), sD = new THREE.Vector3(), sG = new THREE.Vector3(), sS = new THREE.Vector3();
+const slope = (c, i, up, out) => { c.collars[i].getWorldPosition(sS); c.arms[i].getWorldPosition(out).sub(sS); return Math.asin(Math.max(-1, Math.min(1, out.dot(up) / out.length()))); };
+const spineUp = (c) => { c.back[1].getWorldPosition(sS); return c.throat.getWorldPosition(sU).sub(sS).normalize(); };
+function shoulders(model, c, state) {
+  c.level += ((state.alive ? 1 : 0) - c.level) * (state.fresh ? 1 : 1 - Math.exp(-state.dt * 10)); (c.dropped ||= new THREE.Vector3()).set(0, 0, 0);
+  if (!c.restSlope || c.level < 0.01 || !c.collars[0] || !c.collars[1]) return;
+  model.updateMatrixWorld(true); const up = spineUp(c).clone();
+  for (const i of [0, 1]) {
+    const now = slope(c, i, up, sD), by = (c.restSlope[i] - (RELAX[c.who] ?? 0.05) - now) * c.level; if (Math.abs(by) < 0.003) continue;
+    if (i === 0) c.arms[0].getWorldPosition(c.dropped);
+    sG.copy(sD).applyAxisAngle(sS.crossVectors(sD, up).normalize(), by); const arm = c.arms[i].getWorldQuaternion(new THREE.Quaternion());
+    swing(c, c.collars[i], sD, sG);
+    // the arm keeps the direction it had
+    if (!c.turned.has(c.arms[i])) c.turned.set(c.arms[i], c.arms[i].quaternion.clone());
+    c.arms[i].quaternion.copy(c.collars[i].getWorldQuaternion(qB).invert().multiply(arm)); c.arms[i].updateWorldMatrix(false, true);
+    if (i === 0) { c.dropped.sub(c.arms[0].getWorldPosition(sS)); c.dropped.y += RAISE[c.who] || 0; }
+  }
+}
+// Carrying the gun across the chest, chest and eyes face ahead (the recorded hold stands sideways, one shoulder behind the other, the cheek on the stock).
+const carried = (c, state) => (state.firing || state.reloading || !state.alive || !state.carry ? 0 : state.ready ? 1 : c.going > 0.6 && !c.low && c.way === 'Fwd' && !state.ads ? Math.min(1, (c.going - 0.6) * 2.5) : 0);
+const turnQ = new THREE.Quaternion(), headQ = new THREE.Quaternion();
+function square(model, c, state) {
+  c.squared = (c.squared || 0) + (carried(c, state) - (c.squared || 0)) * (state.fresh ? 1 : 1 - Math.exp(-state.dt * (state.firing ? 30 : 10))); if (c.squared < 0.01 || !c.throat) return;
+  model.updateMatrixWorld(true); model.getWorldQuaternion(lF); RIGHT.set(1, 0, 0).applyQuaternion(lF); AHEAD.set(0, 0, -1).applyQuaternion(lF);
+  c.arms[0].getWorldPosition(sD).sub(c.arms[1].getWorldPosition(sS)); const by = (-0.1 - Math.atan2(sD.dot(AHEAD), sD.dot(RIGHT))) * c.squared; // (one shoulder a little back still)
+  c.throat.getWorldQuaternion(headQ);
+  if (c.faceRest) { sG.copy(AHEAD).applyQuaternion(lP.copy(lF).multiply(c.faceRest).invert()).applyQuaternion(c.neck.getWorldQuaternion(lQ)); headQ.premultiply(turnQ.setFromAxisAngle(UP, Math.atan2(sG.dot(RIGHT), sG.dot(AHEAD)) * c.squared)); } // and the eyes ahead
+  for (const b of [...c.back, c.throat]) {
+    if (!c.turned.has(b)) c.turned.set(b, b.quaternion.clone()); b.parent.getWorldQuaternion(lP);
+    if (b === c.throat) b.quaternion.copy(lP.invert()).multiply(headQ);
+    else { b.getWorldQuaternion(lQ).premultiply(turnQ.setFromAxisAngle(UP, by / 3)); b.quaternion.copy(lP.invert()).multiply(lQ); }
+    b.updateMatrixWorld(true);
+  }
+}
 function lean(model, c, state) {
   const { dt, alive, reloading } = state, k = state.fresh ? 1 : 1 - Math.exp(-dt * 12);
   c.hip += ((alive ? c.hipTo : 0) - c.hip) * k;
@@ -275,7 +314,7 @@ function lean(model, c, state) {
   const tall = window.__tall ?? TALL;
   const want = !alive ? [0, 0, 0, 0] : c.low ? tall.crouch : c.going > 0.5 ? tall.run : tall.stand;
   const to = c.low ? (c.going > 0.5 ? MIDDLE.creep : MIDDLE.crouch) : c.going > 0.5 ? (c.way === 'Fwd' ? MIDDLE.run : MIDDLE.aside) : MIDDLE.stand;
-  if (alive) { const p = c.inner.position; p.x += (-to[0] - p.x) * k; p.z += (to[1] - p.z) * k; }
+  if (alive) { const p = c.inner.position; p.x += (-to[0] + 0.065 * (c.squared || 0) - p.x) * k; p.z += (to[1] - p.z) * k; }
   c.tall += (want[0] - c.tall) * k; c.chin += (want[1] - c.chin) * k; c.side += (want[2] * (c.curUpper === 'aim' || c.curUpper === 'crouchAim' ? 1 : 0.5) - c.side) * k; /* firing and reloading hang over less */ c.nod += (want[3] - c.nod) * k; c.waist += ((want[4] || 0) - c.waist) * k; c.tilt += ((want[5] || 0) - c.tilt) * k;
   if (!alive && Math.abs(c.hip) < 0.003 && Math.abs(c.look) < 0.003 && calm < 0.01 && c.chin < 0.003 && c.side < 0.003 && c.waist < 0.003) return;
   const up = c.tall - c.waist / 2, over = c.side - c.tilt / 2; // what the chest is turned by in all: neck and arms take it back
@@ -302,7 +341,7 @@ function lean(model, c, state) {
 // Kneeling, knee and hind foot hung in the air, the foot as high as SINK (metres): the whole fighter comes down DOWN, the hind foot the
 // rest, and the front foot, which stood well, stays where it was. Sliding, a kneeling fighter glided over the ground: now the front leg goes out ahead, the other is tucked under, the
 // back leans away. The head stays near where shots hit it (crouchTop in shared/weapons.js), so the hips come down no further than that.
-const SINK = { sarge: 0.042, dash: 0.081, atlas: 0.089, breach: 0.087, whisper: 0.032 }, DOWN = 0.035;
+const SINK = { sarge: 0.042, dash: 0.081, atlas: 0.089, breach: 0.087, whisper: 0.032, ranger: 0.013 }, DOWN = 0.035, LESS = { ranger: -0.055 }, RISE = { ranger: 0.095 }; // (RISE: lying dead, on his pack. LESS: instead of DOWN; his thighs are long, he knelt too deep)
 const lA = new THREE.Vector3(), lB = new THREE.Vector3(), lC = new THREE.Vector3(), lT = new THREE.Vector3(), lK = new THREE.Vector3(), lU = new THREE.Vector3(), lN = new THREE.Vector3(), lQ = Q(), lP = Q(), lF = Q();
 function swing(c, bone, from, to) { // turns a bone so that what lay along `from` lies along `to` (both in the world)
   if (!c.turned.has(bone)) c.turned.set(bone, bone.quaternion.clone());
@@ -322,15 +361,15 @@ const KNEE = new THREE.Vector3(), SIDE = new THREE.Vector3();
 function kneel(model, c, state) {
   const k = state.fresh ? 1 : 1 - Math.exp(-state.dt * 14), rest = state.alive ? c.lower.crouchIdle?.getEffectiveWeight() || 0 : 0;
   c.slide += ((state.alive && state.slide ? 1 : 0) - c.slide) * k; const s = c.slide < 0.01 ? 0 : c.slide, still = rest * (1 - s);
-  c.inner.position.y = c.baseY - DOWN * still - 0.17 * s;
+  c.inner.position.y = c.baseY - c.down * still - 0.17 * s + (state.alive || !c.death ? 0 : c.rise * Math.min(1, c.death.time / c.death.getClip().duration));
   if (still < 0.02 && !s || !c.legs[0][2] || !c.legs[1][2]) return;
   model.updateMatrixWorld(true); model.getWorldQuaternion(lF); RIGHT.set(1, 0, 0).applyQuaternion(lF); AHEAD.set(0, 0, -1).applyQuaternion(lF);
   const ground = model.getWorldPosition(SIDE).y, [front, under] = c.legs, hip = c.hips.getWorldPosition(vK);
   const bent = ([thigh, shin], ahead, out, up) => { thigh.getWorldPosition(lA); shin.getWorldPosition(KNEE).sub(lA).normalize(); lN.set(0, up, 0).addScaledVector(AHEAD, ahead).addScaledVector(RIGHT, out).normalize(); return KNEE.lerp(lN, s).clone(); };
-  front[2].getWorldPosition(lT); lT.y += DOWN * still;
+  front[2].getWorldPosition(lT); lT.y += c.down * still;
   if (s) { lC.copy(hip).addScaledVector(AHEAD, 0.74).addScaledVector(RIGHT, -0.13).setY(ground + 0.13); lT.lerp(lC, s); }
   reach(c, front, lT, bent(front, 1, 0, 0.9), 0.5 * s);
-  under[2].getWorldPosition(lT); lT.y -= (c.sink - DOWN) * still;
+  under[2].getWorldPosition(lT); lT.y -= (c.sink - c.down) * still;
   if (s) { lC.copy(hip).addScaledVector(AHEAD, 0.2).addScaledVector(RIGHT, 0.06).setY(ground + 0.1); lT.lerp(lC, s); }
   reach(c, under, lT, bent(under, 1, 0.9, 0.35), 0);
 }
@@ -347,12 +386,12 @@ function palm(wrist, knuckle, out) {
 }
 
 // The hands that hold this gun (fpsArms.js), on this fighter's wrists, in his gloves' colour; the outfit's own stiff ones are cut off.
-const GLOVES = { sarge: 0xffffff, dash: 0xb0aca0, atlas: 0x6e6c6a, breach: 0x85827f, whisper: 0xffe6c0 }, gloves = new Map();
+const GLOVES = { sarge: 0xffffff, dash: 0xb0aca0, atlas: 0x6e6c6a, breach: 0x85827f, whisper: 0xffe6c0, ranger: 0xffffff }, gloves = new Map();
 export function wearHands(model, hold) {
   const c = model.userData.char, h = c?.pistol; if (!h) return; for (const m of c.hands || []) m.removeFromParent(); c.hands = [];
   c.inner.traverse((o) => { if (o.isSkinnedMesh && (o.userData.whole || o.geometry.userData.bare)) { o.userData.whole ||= o.geometry; o.geometry = hold ? o.userData.whole.userData.bare : o.userData.whole; } }); if (!hold) return;
   const s = new THREE.Vector3(), who = model.userData.fighter; c.inner.updateWorldMatrix(true, true);
-  h.fist = []; h.flat = []; for (const k of ['r', 'l', 'f']) { if (!hold.hands[k]) continue; const a = h[k === 'r' ? 'r' : 'l']; a.hand.getWorldScale(s); for (const [g, mat] of hold.hands[k]) { const key = mat.uuid + who; if (!gloves.has(key)) { const q = new THREE.MeshStandardMaterial({ name: 'worn_glove', map: mat.map, normalMap: mat.normalMap, roughness: 0.88, metalness: 0 }); if (mat.name === 'arms') { q.onBeforeCompile = mat.onBeforeCompile; q.customProgramCacheKey = mat.customProgramCacheKey; } /* plain: seen from metres away */ if (/^Hand/.test(mat.name)) q.color.set(0x7d8c8a); /* bare fingers: the picture is very pink */ else q.color.multiply(new THREE.Color(GLOVES[who] || 0xffffff)); gloves.set(key, q); }
+  h.fist = []; h.flat = []; for (const k of ['r', 'l', 'f']) { if (!hold.hands[k]) continue; const a = h[k === 'r' ? 'r' : 'l']; a.hand.getWorldScale(s); for (const [g, mat] of hold.hands[k]) { const key = mat.uuid + who; if (!gloves.has(key)) { const q = new THREE.MeshStandardMaterial({ name: 'worn_glove', map: mat.map, normalMap: mat.normalMap, roughness: 0.88, metalness: 0, vertexColors: !!g.attributes.color }); if (mat.name === 'arms') { q.onBeforeCompile = mat.onBeforeCompile; q.customProgramCacheKey = mat.customProgramCacheKey; } /* plain: seen from metres away */ if (/^Hand/.test(mat.name)) q.color.set(0x7d8c8a); /* bare fingers: the picture is very pink */ else q.color.multiply(new THREE.Color(GLOVES[who] || 0xffffff)); gloves.set(key, q); }
     const m = new THREE.Mesh(g, gloves.get(key)); m.name = 'hand_' + k; m.position.copy(a.palm); m.quaternion.copy(a.frame).invert(); m.scale.setScalar(1 / s.x); a.hand.add(m); c.hands.push(m); if (k === 'f') { h.fist.push(m); m.visible = false; } else if (k === 'l') h.flat.push(m); } }
 }
 
@@ -387,6 +426,8 @@ export function poseCharacter(model, state, gun) {
   c.mixer.update(dt);
   lean(model, c, state);
   kneel(model, c, state);
+  square(model, c, { ...state, carry: !!gun?.userData.hold && !gun.userData.grip });
+  shoulders(model, c, state);
   if (gun && gun.userData.grip && c.pistol) { holdPistol(model, c.pistol, gun.userData.grip, gun, { ...state, look: c.look, two: !state.reloading }); close(c, 1, c.pistol.left); return; }
   if (c.pistol) c.pistol.on = c.pistol.left = 0;
   // pack guns: right grip in the right palm, turned so the left grip points at the left palm
@@ -411,7 +452,7 @@ export function poseCharacter(model, state, gun) {
     gun.quaternion.copy(qA);
     gun.position.copy(vA);
     gun.scale.setScalar(1);
-    const on = !c.pistol ? 0 : gun.userData.hold ? holdLong(model, c.pistol, gun, { ...state, look: c.look, run: state.ready ? 0.8 : c.going > 0.6 && !c.low && c.way === 'Fwd' ? (c.going - 0.6) * 2.5 * (state.ads ? 0 : 1) : 0 }) : holdFore(model, c.pistol, gun, state); c.grip = (c.grip ?? 0) + ((state.alive ? 1 : 0) - (c.grip ?? 0)) * (1 - Math.exp(-dt * 12));
+    const on = !c.pistol ? 0 : gun.userData.hold ? holdLong(model, c.pistol, gun, { ...state, dropped: c.dropped, look: c.look, run: c.squared || 0 }) : holdFore(model, c.pistol, gun, state); c.grip = (c.grip ?? 0) + ((state.alive ? 1 : 0) - (c.grip ?? 0)) * (1 - Math.exp(-dt * 12));
     if (c.fingers) { curl(c.fingers.Right, 0.95 * c.grip, 1.15 * c.grip); curl(c.fingers.Left, 1.0 * on, 1.15 * on); }
     return;
   }

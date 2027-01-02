@@ -39,7 +39,7 @@ function rotate(bone, r) {
   bone.parent.getWorldQuaternion(pw); qw.copy(pw).invert().multiply(r).multiply(pw);
   bone.quaternion.premultiply(qw); bone.updateWorldMatrix(false, true);
 }
-function pull(a, palmAt, handTurn, weight) {
+function pull(a, palmAt, handTurn, weight, elbow, open = 0) { // (`elbow`: which way it points, `open`: how much of that)
   if (weight <= 0) return;
   // the hand as wanted, then the wrist that puts its palm in place
   goal.copy(handTurn).multiply(a.frame);
@@ -48,7 +48,7 @@ function pull(a, palmAt, handTurn, weight) {
   t.copy(a.palm).multiply(sc).applyQuaternion(goal).negate().add(palmAt).lerpVectors(w, t, weight);
   const A = s.distanceTo(e), B = e.distanceTo(w);
   d.subVectors(t, s); const D = Math.min(d.length(), (A + B) * 0.995); d.normalize();
-  u.subVectors(e, s); u.y -= 0.12 * weight; u.addScaledVector(d, -u.dot(d)).normalize(); // the elbow stays on its side, a little lower
+  u.subVectors(e, s); u.y -= 0.12 * weight; u.addScaledVector(d, -u.dot(d)).normalize(); if (open > 0) { u.lerp(n.copy(elbow).addScaledVector(d, -elbow.dot(d)).normalize(), open).normalize(); } // the elbow stays on its side, a little lower
   const along = (A * A - B * B + D * D) / (2 * D), out = Math.sqrt(Math.max(0, A * A - along * along));
   p1.copy(s).addScaledVector(d, along).addScaledVector(u, out);
   rotate(a.upper, turn.setFromUnitVectors(n.subVectors(e, s).normalize(), u.subVectors(p1, s).normalize()));
@@ -97,16 +97,22 @@ export function holdFore(model, h, gun, { alive, reloading, dt }) {
 // The same with the hands that came with the gun: both are turned as they lie on it, the arms follow. While reloading the left one goes its own way.
 // The gun points where he looks, its stock in the hollow of his right shoulder; running he carries it lower, the muzzle down and to the left.
 const SEAT = new THREE.Vector3(-0.035, 0.035, -0.075), Y = new THREE.Vector3(0, 1, 0), aQ = Q(), bP = V(), bQ = Q();
+// Carried (waiting in the lobby, running) the gun lies across the chest as a soldier's does on patrol: the stock at his right side, the muzzle to the left and
+// down, both elbows out, so the shoulders stay broad. The right palm from the middle of the shoulders (right, up, ahead, metres), then the gun's turn to the left, down, and its roll.
+const CARRY = [0.15, -0.285, -0.25, 1.2, 0.3, 0], cP = V(), cQ = Q(), eR = V(), eL = V();
 const LEVEL = { shotgun: -0.07 }; // (its rib climbs towards the muzzle)
 export function holdLong(model, h, gun, state) {
   const { alive, reloading, dt, firing, look = 0, run = 0, fresh } = state, open = loads(model, h, gun, state), short = gun.userData.butt?.z < 0.3;
-  { const k = fresh ? 1 : 1 - Math.exp(-dt * 10), b = gun.userData.butt; h.aim = (h.aim ?? 1) + ((alive && !reloading ? 1 : 0) - (h.aim ?? 1)) * k; h.carry = (h.carry || 0) + ((firing || open ? 0 : run) - (h.carry || 0)) * k; h.kick += ((firing ? 1 : 0) - h.kick) * (1 - Math.exp(-dt * (firing ? 40 : 9)));
-    if (h.aim > 0.01 && b) { model.getWorldQuaternion(face); aQ.copy(face).multiply(qw.setFromAxisAngle(X, look + 0.02 * h.kick + (LEVEL[gun.userData.id] || 0) + 0.16 * open)); if (open) aQ.multiply(qw.setFromAxisAngle(AHEAD, 0.45 * open)); aQ.multiply(qw.setFromAxisAngle(Y, 0.5 * h.carry)).multiply(qw.setFromAxisAngle(X, -0.42 * h.carry));
-      h.r.upper.getWorldPosition(bP); bP.add(palmR.copy(SEAT).add(palmL.set(-0.02, -0.1, -0.03).multiplyScalar(h.carry)).applyQuaternion(face)); palmR.set(short ? 0.025 : 0, (short ? -0.045 - Math.max(0, b.y) * 0.3 : -b.y) - 0.045 * open, -(short ? 0.37 : b.z) + 0.015 * h.kick - 0.03 * open).applyQuaternion(aQ); bP.add(palmR); // (a sawn-off has no stock: held out as if it had)
+  { const k = fresh ? 1 : 1 - Math.exp(-dt * 10), b = gun.userData.butt; h.aim = (h.aim ?? 1) + ((alive && !reloading ? 1 : 0) - (h.aim ?? 1)) * k; h.carry = (h.carry || 0) + ((firing || open ? 0 : run) - (h.carry || 0)) * (fresh ? 1 : 1 - Math.exp(-dt * (firing ? 30 : 10))); h.kick += ((firing ? 1 : 0) - h.kick) * (1 - Math.exp(-dt * (firing ? 40 : 9)));
+    if (h.aim > 0.01 && b) { model.getWorldQuaternion(face); aQ.copy(face).multiply(qw.setFromAxisAngle(X, look + 0.02 * h.kick + (LEVEL[gun.userData.id] || 0) + 0.16 * open)); if (open) aQ.multiply(qw.setFromAxisAngle(AHEAD, 0.45 * open)); 
+      h.r.upper.getWorldPosition(bP); if (state.dropped) bP.add(state.dropped); bP.add(palmR.copy(SEAT).applyQuaternion(face)); palmR.set(short ? 0.025 : 0, (short ? -0.045 - Math.max(0, b.y) * 0.3 : -b.y) - 0.045 * open, -(short ? 0.37 : b.z) + 0.015 * h.kick - 0.03 * open).applyQuaternion(aQ); bP.add(palmR); // (a sawn-off has no stock: held out as if it had)
+      if (h.carry > 0.01) { // carried: across the chest, in front of the middle of the shoulders
+        const [x, y, z, turn_, down, roll] = CARRY, k = h.carry * h.carry * (3 - 2 * h.carry); h.l.upper.getWorldPosition(cP); h.r.upper.getWorldPosition(palmL); cP.lerp(palmL, 0.5).add(palmL.set(x, y, z).applyQuaternion(face));
+        cQ.copy(face).multiply(qw.setFromAxisAngle(Y, turn_)).multiply(qw.setFromAxisAngle(X, -down)).multiply(qw.setFromAxisAngle(AHEAD, roll)); bP.lerp(cP, k); aQ.slerp(cQ, k); }
       bQ.copy(face).invert().multiply(aQ); gun.quaternion.slerp(bQ, h.aim); gun.position.lerp(model.worldToLocal(bP), h.aim); gun.updateMatrixWorld(true); } }
   const k = 1 - Math.exp(-dt * 12), { right, left } = gun.userData.hold; h.fore = (h.fore || 0) + ((alive && !reloading ? 1 : 0) - (h.fore || 0)) * k; h.main = (h.main ?? 1) + ((alive ? 1 : 0) - (h.main ?? 1)) * k;
   gun.updateWorldMatrix(true, false); [h.r, h.l].forEach((a) => { a.was[0].copy(a.upper.quaternion); a.was[1].copy(a.fore.quaternion); a.was[2].copy(a.hand.quaternion); }); h.posed = true;
-  gun.getWorldQuaternion(up); pull(h.r, gun.getWorldPosition(palmR), hq.copy(up).multiply(right), h.main); gun.updateMatrixWorld(true); pull(h.l, gun.localToWorld(palmL.copy(leftAt(model, h, gun, gun.userData.leftGrip, dt))), hq.copy(up).multiply(tipQ.setFromAxisAngle(X, gun.userData.tip && h.u > 0 ? 2.5 * ss(0.3, 0.44, h.u) * (1 - ss(0.68, 0.84, h.u)) : 0)).multiply(left), h.fore); // (palm down over the open barrels)
+  gun.getWorldQuaternion(up); model.getWorldQuaternion(face); eR.set(0.8, -0.55, 0.25).applyQuaternion(face); eL.set(-0.8, -0.6, 0.15).applyQuaternion(face); const wide = h.carry * (alive ? 1 : 0); pull(h.r, gun.getWorldPosition(palmR), hq.copy(up).multiply(right), h.main, eR, wide); gun.updateMatrixWorld(true); pull(h.l, gun.localToWorld(palmL.copy(leftAt(model, h, gun, gun.userData.leftGrip, dt))), hq.copy(up).multiply(tipQ.setFromAxisAngle(X, gun.userData.tip && h.u > 0 ? 2.5 * ss(0.3, 0.44, h.u) * (1 - ss(0.68, 0.84, h.u)) : 0)).multiply(left), h.fore, eL, wide); // (palm down over the open barrels)
   return h.fore;
 }
 

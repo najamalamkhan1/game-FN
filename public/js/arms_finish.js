@@ -8,7 +8,7 @@ import { CAMOS } from '/shared/skins.js';
 import { photo } from './photo_tex.js';
 
 // colour of the lower sleeves in the outfits' own pictures (the middle one over the forearm)
-const SLEEVE = { sarge: 0x585e47, dash: 0x46483b, atlas: 0x262724, breach: null, whisper: 0x574d3b };
+const SLEEVE = { sarge: 0x585e47, dash: 0x46483b, atlas: 0x262724, breach: null, whisper: 0x574d3b, ranger: 0x6b6549 };
 
 const NOISE = /* glsl */ `
 float ah(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }

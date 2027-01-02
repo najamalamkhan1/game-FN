@@ -1,3 +1,5 @@
+import { SECOND } from './weapons.js';
+
 // Camo skins for the fighters, chosen per fighter (so per gun). Server and client share this list: the server
 // only passes on ids it knows, the client draws them (public/js/skins.js).
 //
@@ -30,10 +32,11 @@ export const SKINS = {
   atlas: ['default', 'woodland', 'arctic', 'desert'],
   breach: ['default', 'urban', 'night', 'rust'],
   whisper: ['default', 'forest', 'snow', 'desert'],
+  ranger: ['default'],
 };
 
 // skins nobody has from the beginning: which mission has to be won for one. Then every fighter may wear it
 export const REWARDS = { iron: 'iron' };
 // missions: what this player has done (server/accounts.js), { iron: { stars, hard, best } }
 export const earned = (skin, missions) => Object.hasOwn(REWARDS, skin) && !!missions?.[REWARDS[skin]];
-export const validSkin = (fighter, skin, missions) => (SKINS[fighter] || []).includes(skin) || earned(skin, missions) ? skin : 'default';
+export const validSkin = (fighter, skin, missions) => (SKINS[fighter] || []).includes(skin) || (!!skin && SECOND[fighter]?.id === skin) || earned(skin, missions) ? skin : 'default';

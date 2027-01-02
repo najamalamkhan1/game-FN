@@ -9,7 +9,7 @@ import { WORLD } from './maps.js';
 import { gunReady } from './fpsArms.js';
 import { packPictures } from './small_tex.js';
 import { unpacked } from './picture_files.js';
-import { FIGHTERS } from '/shared/weapons.js';
+import { fighterFor, camoFor } from '/shared/weapons.js';
 
 // fov (up and down, of a 16:9 picture) and pitch of the picture's camera, 1.15 m above the ground; spots: metres to the
 // right, metres away, turn. The first is yours.
@@ -45,8 +45,8 @@ export function createShowcase(canvas, onPlace = () => {}) {
     for (let i = squad.length; i < stand.length; i++) leave(i);
     for (let i = 0; i < squad.length; i++) {
       const who = squad[i]; if (stand[i]?.key === nameOf(who)) continue;
-      if (!settled && !(fighterReady(FIGHTERS[who.w].id) && gunReady(who.w))) { leave(i); continue; }
-      const m = makePlayer(TEAM_COLORS.A, FIGHTERS[who.w].id, who.sk);
+      if (!settled && !(fighterReady(fighterFor(who.w, who.sk).id) && gunReady(who.w))) { leave(i); continue; }
+      const m = makePlayer(TEAM_COLORS.A, fighterFor(who.w, who.sk).id, camoFor(who.w, who.sk));
       setPlayerGun(m, who.w); WORLD.dressFighter?.(m); // (it shares its materials with the match, which adds this: once for all)
       await renderer.compileAsync(m, camera, scene).catch(() => {});
       const packAgain = await unpacked(m);

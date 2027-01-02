@@ -1,5 +1,5 @@
 // One match room on one map (loadMap in shared/maps.js): players (humans + bots), authoritative hits, grenades, smokes, scoring, respawns.
-import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, damageAtDistance } from '../shared/weapons.js';
+import { WEAPONS, PRIMARIES, GRENADES, PLAYER, FIGHTERS, SECOND, damageAtDistance } from '../shared/weapons.js';
 import { SKINS, validSkin } from '../shared/skins.js';
 import { bodyCollides, groundUnder, makeBody, stepBody, raycastMap, rayBox, hitboxes, hasLineOfSight, dirFromAngles, eyeHeight } from '../shared/physics.js';
 import { navOf } from './nav.js';
@@ -29,6 +29,9 @@ const now = () => performance.now() / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
 
 let nextEntityId = 1;
+
+// bots wear a random camo, or are the second fighter with that gun
+const botLook = (f) => { const all = [...SKINS[f], ...(SECOND[f] ? [SECOND[f].id] : [])]; return all[Math.floor(Math.random() * all.length)]; };
 
 export class Room {
   // humansOnly: friends came as a team, so no bots; it begins once there is somebody to play against. toLobby(id): takes a player out
@@ -115,7 +118,7 @@ export class Room {
       id, name, bot, ws, accountKey: accountKey || null, team: 'A',
       body: makeBody(0, 0, 0), yaw: 0, pitch: 0, ads: false,
       hp: PLAYER.maxHp, alive: false, respawnAt: 0, lastDamage: 0, spawnedAt: 0,
-      skin: bot ? SKINS[FIGHTERS[primary].id][Math.floor(Math.random() * 4)] : 'default', // bots wear a random camo
+      skin: bot ? botLook(FIGHTERS[primary].id) : 'default',
       primary, weapon: primary, mags: { [primary]: WEAPONS[primary].mag, pistol: WEAPONS.pistol.mag },
       reloadUntil: 0, nextFireAt: 0, frags: GRENADES.frag.perLife, smokes: GRENADES.smoke.perLife, nextNadeAt: 0,
       kills: 0, deaths: 0, assists: 0, score: 0, damagers: new Map(),

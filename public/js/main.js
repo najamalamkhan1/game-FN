@@ -2,7 +2,7 @@ import { MiniMap } from './minimap.js';
 import * as THREE from 'three';
 import './again.js'; // before whatever loads something
 import { MAP, WORLD, MISSION, addressOf, choices, goToMap, missionMap } from './maps.js';
-import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS } from '/shared/weapons.js';
+import { WEAPONS, PRIMARIES, PLAYER, FIGHTERS, SECOND, fighterFor, camoFor } from '/shared/weapons.js';
 import { CAMOS, SKINS, REWARDS, earned, validSkin } from '/shared/skins.js';
 import { applyGunSkin } from './skins.js';
 import { wearSleeve } from './arms_finish.js';
@@ -39,7 +39,7 @@ const nowS = () => performance.now() / 1000;
 // The lobby's own fighter and gun are asked for first, before the map's 60 MB get in line.
 const LOBBY = PRIMARIES.includes(localStorage.getItem('fl_primary')) ? localStorage.getItem('fl_primary') : 'ar';
 lobbyComes();
-const people = loadCharacters(FIGHTERS[LOBBY].id, () => showcase.refresh()), arms = loadFpsArms(LOBBY, () => showcase.refresh()), grenade = loadWeaponModels();
+const people = loadCharacters(ownFighter(LOBBY).id, () => showcase.refresh()), arms = loadFpsArms(LOBBY, () => showcase.refresh()), grenade = loadWeaponModels();
 const GAME_NAME = 'FIRELINE';
 
 // ---------------- settings ----------------
@@ -312,7 +312,7 @@ function enterGame(room, you) {
   buildViewmodel();
   const saved = localStorage.getItem('fl_primary');
   if (saved && saved !== G.primary && PRIMARIES.includes(saved)) chooseLoadout(saved);
-  else send({ t: 'skin', skin: skinFor(G.primary) });
+  else send({ t: 'skin', skin: lookFor(G.primary) });
   lockPointer();
   if (room.isPrivate) toast(`Room ${room.code} is ready, press Esc to copy the invite link`, 5000);
 }
@@ -366,7 +366,7 @@ const bodyFor = (id, team, fighter, skin) => { const m = makePlayer(playerColor(
 function createRemote(id) {
   const info = G.rosterById.get(id);
   const team = info ? info.team : 'F';
-  const fighter = fighterOf(info ? info.w : 'ar'), skin = info ? info.sk || 'default' : 'default';
+  const fighter = fighterFor(info?.w, info?.sk).id, skin = camoFor(info?.w, info?.sk);
   const model = bodyFor(id, team, fighter, skin);
   setBand(model, sideOf(team)); fitFighter(model); scene.add(model);
   const r = { id, model, buf: [], team, fighter, skin, name: null, tag: null, speed: 0, fresh: true };
@@ -379,8 +379,8 @@ function isEnemy(team) { return !G.room || G.room.mode === 'ffa' || team !== G.t
 function refreshRemoteTag(r) {
   const info = G.rosterById.get(r.id);
   if (!info) return;
-  const fighter = fighterOf(info.w);
-  const skin = info.sk || 'default';
+  const fighter = fighterFor(info.w, info.sk).id;
+  const skin = camoFor(info.w, info.sk);
   if (info.team !== r.team || fighter !== r.fighter || skin !== r.skin) { // team, fighter or skin changed: rebuild the model
     scene.remove(r.model);
     r.model = bodyFor(r.id, info.team, fighter, skin); setBand(r.model, sideOf(info.team)); fitFighter(r.model); scene.add(r.model);
@@ -593,7 +593,10 @@ function onKillFeed(m) {
   while (kf.children.length > 6) kf.lastChild.remove();
   setTimeout(() => el.remove(), 6000);
 }
-function fighterOf(w) { return (FIGHTERS[w] || FIGHTERS.ar).id; }
+function fighterOf(w) { return ownFighter(w).id; } // the one this player has chosen for a gun
+// which of the two fighters with a gun (SECOND in shared/weapons.js); what the others are told: his id, or the camo
+function ownFighter(w) { const f = FIGHTERS[w] || FIGHTERS.ar; return fighterFor(w, localStorage.getItem('fl_fighter_' + f.id)); }
+function lookFor(w) { const f = ownFighter(w); return f === FIGHTERS[w] ? skinFor(w) : f.id; }
 function teamClass(p) { return p ? sideClass(p.team) : ''; }
 function sideClass(team) { const side = sideOf(team); return side === 'enemy' ? 'c-them' : side === 'friend' ? 'c-us' : 'c-f'; } // friends are blue and enemies red, as their armbands
 
@@ -696,7 +699,7 @@ function switchTo(wid) {
 function chooseLoadout(primary) {
   G.primary = primary;
   G.mags[primary] ??= WEAPONS[primary].mag; // as the server: a gun had before in this life comes back as it was left
-  send({ t: 'loadout', primary, skin: skinFor(primary) });
+  send({ t: 'loadout', primary, skin: lookFor(primary) });
   if (G.alive) { G.weapon = primary; G.reloadEnd = 0; G.switchUntil = nowS() + 0.5; buildViewmodel(); A.playSwitch(); }
   localStorage.setItem('fl_primary', primary); sendLook();
   if (!$('death').classList.contains('hidden')) renderGuns($('deathGuns'));
@@ -1228,7 +1231,7 @@ function updateHud() {
 function ranked(roster) { const ffa = G.room?.mode === 'ffa'; return [...roster].sort((a, b) => (ffa && b.k - a.k) || b.s - a.s); }
 function renderBoard(el, roster = G.roster) {
   const ffa = G.room?.mode === 'ffa', all = ranked(roster);
-  const row = (p) => `<tr class="${p.id === myId ? 'me' : ''}"><td><b>${p.id === myId ? 'You' : esc(p.name)}</b><span>${FIGHTERS[p.w]?.name || ''}${p.bot ? ', bot' : ''}</span></td><td>${p.k}</td><td>${p.d}</td><td>${p.a}</td><td>${p.s.toLocaleString('en')}</td><td>${p.bot ? '' : p.ping}</td></tr>`;
+  const row = (p) => `<tr class="${p.id === myId ? 'me' : ''}"><td><b>${p.id === myId ? 'You' : esc(p.name)}</b><span>${fighterFor(p.w, p.sk).name}${p.bot ? ', bot' : ''}</span></td><td>${p.k}</td><td>${p.d}</td><td>${p.a}</td><td>${p.s.toLocaleString('en')}</td><td>${p.bot ? '' : p.ping}</td></tr>`;
   const table = (list) => `<table><tr><th>Player</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>Points</th><th>Ping</th></tr>${list.map(row).join('')}</table>`;
   const [us, them] = G.score || [0, 0];
   const side = (name, cls, n, list) => `<div class="board-side"><div class="board-head"><h2>${name}</h2><b class="${cls} num">${n}</b></div>${table(list)}</div>`;
@@ -1237,8 +1240,8 @@ function renderBoard(el, roster = G.roster) {
       : `<div class="board-sides">${side('Your team', 'us', us, all.filter((p) => p.team === G.team))}<div class="board-mid" style="--p:${frontAt(us, them) * 100}%"></div>${side('Enemy', 'them', them, all.filter((p) => p.team !== G.team))}</div>`);
 }
 // the fighters of the last screen are fetched while the match goes on
-const fighterPicture = (w) => `/images/fighters/${fighterOf(w)}.webp`;
-function readyPictures() { if (G.inGame) for (const w of PRIMARIES) new Image().src = fighterPicture(w); }
+const fighterPicture = (w, sk) => `/images/fighters/${fighterFor(w, sk).id}.webp`;
+function readyPictures() { if (G.inGame) for (const p of G.roster) new Image().src = fighterPicture(p.w, p.sk); }
 
 // The match is decided: first the moment itself, for OUTCOME seconds, in the match that has stopped; then the results.
 const OUTCOME = 5.5;
@@ -1268,7 +1271,7 @@ function showResults(m, how) {
   const THREE = [[-21, 94, 33], [-49, 80, 25], [12, 82, 26]], TWO = [[-37, 76, 22], [0, 73, 21]];
   const varied = (list) => { const had = new Set(); return [...list.filter((p) => !had.has(p.w) && had.add(p.w)), ...list.filter((p) => { const one = had.delete(p.w); return !one; })]; }; // the best, and different fighters as far as there are
   const praise = `<div class="best"${tdm ? '' : ' style="margin-left:22rem"'}><b>${best?.id === myId ? 'You were the best player' : `${esc(best?.name || '')} was the best player`}</b>${best?.k} kills, ${best?.s.toLocaleString('en')} points</div>`;
-  const half = (side, list, spots, lost) => `<div class="half ${side}${lost ? ' lost' : ''}"><div class="wall"></div><div>${varied(list).slice(0, spots.length).map((p, i) => `<img src="${fighterPicture(p.w)}" alt="" style="left:${spots[i][0]}rem;height:${spots[i][1]}rem;bottom:-${spots[i][2]}rem">`).reverse().join('')}</div>${best?.s > 0 && list.includes(best) ? praise : ''}</div>`;
+  const half = (side, list, spots, lost) => `<div class="half ${side}${lost ? ' lost' : ''}"><div class="wall"></div><div>${varied(list).slice(0, spots.length).map((p, i) => `<img src="${fighterPicture(p.w, p.sk)}" alt="" style="left:${spots[i][0]}rem;height:${spots[i][1]}rem;bottom:-${spots[i][2]}rem">`).reverse().join('')}</div>${best?.s > 0 && list.includes(best) ? praise : ''}</div>`;
   let title = draw ? 'Draw' : won ? 'Victory' : 'Defeat', field, score = '';
   if (tdm) {
     el.style.setProperty('--at', draw ? '50%' : won ? '57%' : '43%');
@@ -1350,7 +1353,7 @@ $('pCopy').onclick = async () => {
 
 function renderGuns(list) {
   const pick = !G.alive || !G.mags[G.primary] ? localStorage.getItem('fl_primary') || G.primary : G.primary;
-  list.innerHTML = PRIMARIES.map((id, i) => `<button class="wcard ${pick === id ? 'on' : ''}" data-id="${id}"><img src="/images/guns/s_${id}.webp" alt=""><div><span>${WEAPONS[id].name}<small>${FIGHTERS[id].name}</small></span><kbd>${i + 1}</kbd></div></button>`).join('');
+  list.innerHTML = PRIMARIES.map((id, i) => `<button class="wcard ${pick === id ? 'on' : ''}" data-id="${id}"><img src="/images/guns/s_${id}.webp" alt=""><div><span>${WEAPONS[id].name}<small>${ownFighter(id).name}</small></span><kbd>${i + 1}</kbd></div></button>`).join('');
   list.querySelectorAll('.wcard').forEach((el) => { el.onclick = () => chooseLoadout(el.dataset.id); });
 }
 function openLoadout() {
@@ -1429,7 +1432,7 @@ function fitName() { const n = $('fighterName'); n.style.fontSize = '10rem'; con
 addEventListener('resize', fitName); document.fonts.ready.then(fitName);
 const PAINT = { smg: '#e0a07c', ar: '#8fb0c4', lmg: '#a9b8a8', shotgun: '#d3988a', sniper: '#cdbf9c' }; // each fighter's wall
 // the party sees which fighter you are (server/parties.js)
-function sendLook() { const w = menuPrimary(); send({ t: 'look', w, sk: skinFor(w) }); }
+function sendLook() { const w = menuPrimary(); send({ t: 'look', w, sk: lookFor(w) }); }
 const showcase = createShowcase($('fighterView'), (spots) => { places = spots; placeParty(); }); showcase.first.then(() => intro).then(lobbyDone); // (the map is built after the logo's film, or the bullet would stumble)
 // camo skins (shared/skins.js): one choice kept per fighter
 function skinFor(primary) { const f = fighterOf(primary); return validSkin(f, localStorage.getItem('fl_skin_' + f) || 'default', missions); }
@@ -1440,22 +1443,25 @@ function skinSwatch(id) {
 }
 function renderSkinList(cur) {
   const f = fighterOf(cur), mine = skinFor(cur);
-  $('skinList').innerHTML = [...SKINS[f], ...Object.keys(REWARDS)].map((id) => { const shut = Object.hasOwn(REWARDS, id) && !earned(id, missions), name = id === 'default' ? 'Default' : shut ? `${CAMOS[id].name}: finish the mission Iron Commander to get it` : CAMOS[id].name; return `<button class="skin ${id === mine ? 'on' : ''}${shut ? ' shut' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" aria-label="${name}" title="${name}" style="${skinSwatch(id)}"></button>`; }).join('');
+  $('skinList').innerHTML = [...SKINS[f], ...(SKINS[f].length > 1 ? Object.keys(REWARDS) : [])].map((id) => { const shut = Object.hasOwn(REWARDS, id) && !earned(id, missions), name = id === 'default' ? 'Default' : shut ? `${CAMOS[id].name}: finish the mission Iron Commander to get it` : CAMOS[id].name; return `<button class="skin ${id === mine ? 'on' : ''}${shut ? ' shut' : ''}" data-skin="${id}" role="radio" aria-checked="${id === mine}" aria-label="${name}" title="${name}" style="${skinSwatch(id)}"></button>`; }).join('');
   $('skinList').querySelectorAll('.skin').forEach((el) => {
-    const pick = () => { if (el.classList.contains('shut')) { A.initAudio(); A.playUi(); return showView('missions'); } localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); sendLook(); if (G.inGame) send({ t: 'skin', skin: el.dataset.skin }); if (window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); };
+    const pick = () => { if (el.classList.contains('shut')) { A.initAudio(); A.playUi(); return showView('missions'); } localStorage.setItem('fl_skin_' + f, el.dataset.skin); A.initAudio(); A.playUi(); renderFighterList(); sendLook(); if (G.inGame) send({ t: 'skin', skin: lookFor(cur) }); if (window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); };
     el.onclick = pick;
   });
 }
 function menuPrimary() { const p = localStorage.getItem('fl_primary'); return PRIMARIES.includes(p) ? p : 'ar'; }
 function renderFighterList() {
-  const cur = menuPrimary();
-  $('fighterList').innerHTML = PRIMARIES.map((id) => `<button class="fcard ${id === cur ? 'on' : ''}" data-id="${id}" aria-pressed="${id === cur}"><b>${FIGHTERS[id].name}</b><span>${WEAPONS[id].name}</span></button>`).join('');
+  const cur = menuPrimary(), who = ownFighter(cur);
+  $('fighterList').innerHTML = PRIMARIES.flatMap((id) => [FIGHTERS[id], SECOND[FIGHTERS[id].id]].filter(Boolean).map((f) => `<button class="fcard ${f === who ? 'on' : ''}" data-id="${id}" data-who="${f.id}" aria-pressed="${f === who}"><b>${f.name}</b><span>${WEAPONS[id].name}</span></button>`)).join('');
   $('fighterList').querySelectorAll('.fcard').forEach((el) => {
-    el.onclick = () => { localStorage.setItem('fl_primary', el.dataset.id); A.initAudio(); A.playUi(); renderFighterList(); sendLook(); };
+    el.onclick = () => {
+      const was = ownFighter(el.dataset.id).id; localStorage.setItem('fl_primary', el.dataset.id); localStorage.setItem('fl_fighter_' + FIGHTERS[el.dataset.id].id, el.dataset.who); A.initAudio(); A.playUi(); renderFighterList(); sendLook();
+      if (was !== el.dataset.who && window.__warmed) readyArms().catch((e) => console.warn('arms not readied', e)); // (the gun changes its camo with him)
+    };
   });
   renderSkinList(cur);
-  $('fighterName').textContent = FIGHTERS[cur].name; $('fighterWall').style.setProperty('--c', PAINT[cur]);
-  $('gunName').textContent = WEAPONS[cur].name; $('btnUse').textContent = 'Play as ' + FIGHTERS[cur].name;
+  $('fighterName').textContent = who.name; $('fighterWall').style.setProperty('--c', PAINT[cur]);
+  $('gunName').textContent = WEAPONS[cur].name; $('btnUse').textContent = 'Play as ' + who.name;
   if ($('menu').dataset.view === 'fighters') { $('gunBig').src = `/images/guns/g_${cur}.webp`; fitName(); }
   renderWeaponStats(cur); renderParty();
 }
@@ -1493,12 +1499,12 @@ function renderParty() {
   const iLead = leader === myId;
   // you stand in the middle, then the others in the order they came
   const line = [...members.filter((m) => m.id === myId), ...members.filter((m) => m.id !== myId)], mine = menuPrimary();
-  const looks = line.map((m) => (m.id === myId ? { w: mine, sk: skinFor(mine) } : { w: PRIMARIES.includes(m.w) ? m.w : 'ar', sk: m.sk || 'default' }));
+  const looks = line.map((m) => (m.id === myId ? { w: mine, sk: lookFor(mine) } : { w: PRIMARIES.includes(m.w) ? m.w : 'ar', sk: m.sk || 'default' }));
   showcase.set(looks);
   $('partySlots').innerHTML = [0, 1, 2].map((i) => {
     const m = line[i]; if (!m) return waitingFor(p, iLead) || MISSION ? '' : `<button class="slot" data-invite data-at="${i}"><div class="plus"></div><b>Invite a friend</b><span>Copies your link</span></button>`;
     const me = m.id === myId;
-    return `<div class="tagn ${me ? 'you' : ''}" data-at="${i}"><b>${esc(m.name)}</b><span>${m.away ? 'On the way' : FIGHTERS[looks[i].w].name}${p && members.length > 1 && m.id === leader ? ', leader' : ''}</span>${iLead && !me ? `<button class="btn link kick" data-kick="${esc(m.id)}">Remove</button>` : ''}</div>`;
+    return `<div class="tagn ${me ? 'you' : ''}" data-at="${i}"><b>${esc(m.name)}</b><span>${m.away ? 'On the way' : fighterFor(looks[i].w, looks[i].sk).name}${p && members.length > 1 && m.id === leader ? ', leader' : ''}</span>${iLead && !me ? `<button class="btn link kick" data-kick="${esc(m.id)}">Remove</button>` : ''}</div>`;
   }).join('');
   placeParty(); renderMissions();
   $('partySlots').querySelectorAll('[data-invite]').forEach((el) => {
@@ -1619,8 +1625,8 @@ function panFor(p) {
 function* everybody(L) {
   // in every kind of camo (bots wear them; skins of one pattern share a shader)
   for (const w of PRIMARIES) {
-    const kinds = new Map([...SKINS[fighterOf(w)], ...Object.keys(REWARDS)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
-    for (const skin of kinds.values()) { const m = makePlayer(playerColor('A', 'warm'), fighterOf(w), skin); if (MISSION && w === 'lmg' && skin === 'iron') rankBoards(m); setBand(m, skin === 'default' ? 'friend' : 'enemy'); setPlayerGun(m, w); /* and the hands on it */ fitFighter(m, L); yield m; }
+    const first = FIGHTERS[w].id, second = SECOND[first]?.id, kinds = new Map([...SKINS[first], ...Object.keys(REWARDS)].map((k) => [CAMOS[k]?.pattern || 'none', k]));
+    for (const [who, skin] of [...[...kinds.values()].map((k) => [first, k]), ...(second ? [[second, 'default']] : [])]) { const m = makePlayer(playerColor('A', 'warm'), who, skin); if (MISSION && w === 'lmg' && skin === 'iron') rankBoards(m); setBand(m, skin === 'default' ? 'friend' : 'enemy'); setPlayerGun(m, w); /* and the hands on it */ fitFighter(m, L); yield m; }
   }
   // each third-person gun on its own (a character only holds one gun at a time)
   for (const g of Object.keys(WEAPONS)) for (const skin of ['default', 'woodland', 'digital', 'tiger']) {

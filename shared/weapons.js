@@ -49,6 +49,11 @@ export const FIGHTERS = {
   shotgun: { id: 'breach', name: 'Breach', role: 'Close-quarters breacher' },
   sniper: { id: 'whisper', name: 'Whisper', role: 'Long-range marksman' },
 };
+// A second fighter with the same gun, by the first one's id. On the line he goes where a camo goes (`sk` is his id),
+// so a gun still means one set of rules; he has no camos himself.
+export const SECOND = { sarge: { id: 'ranger', name: 'Ranger', role: 'Infantry rifleman' } };
+export function fighterFor(w, sk) { const f = FIGHTERS[w] || FIGHTERS.ar, s = SECOND[f.id]; return s && s.id === sk ? s : f; }
+export const camoFor = (w, sk) => (!sk || fighterFor(w, sk).id === sk ? 'default' : sk);
 
 export const GRENADES = {
   frag: { id: 'frag', fuse: 2.2, radius: 7, damage: 110, perLife: 2 },

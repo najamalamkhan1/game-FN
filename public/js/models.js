@@ -100,6 +100,7 @@ export const OUTFITS = {
   atlas:   { shirt: 0x2f3133, pants: 0x2a2c2e, boots: 0x18191a, skin: 0x8d5f43, width: 0.62, legW: 0.24, sleeve: 0x2f3133 },
   breach:  { shirt: 0x26292d, pants: 0x34373b, boots: 0x1a1b1d, skin: 0xb98763, width: 0.54, legW: 0.21, sleeve: 0x26292d },
   whisper: { shirt: 0x5b5a3c, pants: 0x4a4a32, boots: 0x2e2a22, skin: 0xe0b48e, width: 0.48, legW: 0.19, sleeve: 0x5b5a3c },
+  ranger:  { shirt: 0x6b6549, pants: 0x6b6549, boots: 0x7a6244, skin: 0xd7a77f, width: 0.54, legW: 0.2, sleeve: 0x6b6549 },
 };
 
 export function makePlayer(color, fighter = 'sarge', skin = 'default') {
